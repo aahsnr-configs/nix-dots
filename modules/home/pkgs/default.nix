@@ -1,7 +1,6 @@
 {pkgs, ...}: {
   home.packages = with pkgs; [
     bitwarden-desktop
-    fastfetch
     ferdium
     nwg-look
     nix-index

@@ -6,7 +6,6 @@
     cached-nix-shell
     cachix
     exfatprogs
-    fastfetch
     ffmpeg
     gnumake
     gst_all_1.gst-plugins-base
