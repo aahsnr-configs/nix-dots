@@ -2,7 +2,7 @@
 {...}: {
   programs.eza = {
     enable = true;
-    enableFishIntegration = true; # Manages aliases
+    enableZshIntegration = true;
     git = true;
     icons = "auto";
     extraOptions = [

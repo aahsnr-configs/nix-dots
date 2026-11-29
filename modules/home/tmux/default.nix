@@ -1,178 +1,83 @@
-# Home Manager configuration for tmux.
-
-# This module provides a comprehensive tmux setup, including base configuration,
-# plugins, project-specific session management, custom keybindings,
-# and an enhanced status line for a "tab-like" window experience.
-{ pkgs, ... }:
 {
+  lib,
+  pkgs,
+  ...
+}: {
   programs.tmux = {
     enable = true;
-    # Specifies the default shell for new tmux panes/windows.
-    shell = "${pkgs.fish}/bin/fish";
-    # Allows tmux to aggressively resize windows when the terminal size changes.
-    aggressiveResize = true;
-    # Start window numbering from 1 instead of 0, which is more human-friendly.
+    terminal = "tmux-256color";
     baseIndex = 1;
-    # Time in milliseconds to wait for a second escape sequence byte.
-    # Set to 0 for instant key-press recognition, avoiding delays for common shortcuts.
-    escapeTime = 0;
-    # Sets keybindings to vi mode, useful for users familiar with Vim.
+    shell = lib.getExe pkgs.zsh;
     keyMode = "vi";
-    # Enables mouse support for clicking panes, scrolling, and resizing.
     mouse = true;
-    # Automatically creates a new session if none are active when tmux is launched.
-    newSession = true;
-    # Sets the tmux prefix key to 'a'. (e.g., Ctrl-a instead of Ctrl-b).
-    shortcut = "a";
-    # Sets the default terminal type for tmux. 'screen-256color' is common for full color support.
-    terminal = "screen-256color";
-
-    # All custom tmux configuration is placed here, directly embedded into the generated tmux.conf.
-    extraConfig = ''
-      # ===============================================
-      # General Settings
-      # ===============================================
-
-      # Ensure true color support in terminals that advertise it.
-      set -ga terminal-overrides ",*256col*:Tc"
-
-      # ===============================================
-      # Custom Keybindings for "Tab-like" Windows
-      # ===============================================
-
-      # Reload config with 'Prefix-r'
-      bind r source-file ~/.config/tmux/tmux.conf \; display-message "Config reloaded!"
-
-      # Clear history/screen (useful for debugging, or just a quick clear of the current pane)
-      # Uses 'Ctrl-l' to send a clear screen command to the active pane.
-      bind -n C-l send-keys 'C-l'
-
-      # Prompt for window name when creating a new window.
-      # This makes new windows immediately feel like new "tabs" that you name.
-      # When you press 'Prefix-a c', it will prompt you for the new window's name.
-      bind c command-prompt -p "New window name:" "new-window -n '%%'"
-
-      # Prompt to rename the current window.
-      # When you press 'Prefix-a ,' (comma), it will prompt you to rename the current window.
-      bind , command-prompt -p "Rename window:" "rename-window '%%'"
-
-      # ===============================================
-      # Status Line Customization for Tab-like Display
-      # ===============================================
-
-      # Set status bar position (top or bottom).
-      set -g status-position bottom
-
-      # Set refresh interval for status line (in seconds).
-      set -g status-interval 1
-
-      # Center window list in the status bar.
-      set -g status-justify centre
-
-      # Status bar colors (using Nord-like palette for readability).
-      set -g status-bg '#2e3440' # Darker background
-      set -g status-fg '#eceff4' # Lighter foreground
-
-      # Left side of status bar (e.g., session name, hostname).
-      # Display current session name and local hostname.
-      set -g status-left '#[fg=#88c0d0][#S] #[fg=#8fbcbb]#H ' # Blueish session name, green hostname
-      set -g status-left-length 30
-
-      # Right side of status bar (e.g., date, time).
-      set -g status-right '#[fg=#a3be8c]%Y-%m-%d #[fg=#ebcb8b]%H:%M #[default]' # Green date, yellow time
-      set -g status-right-length 50
-
-      # Window list format for inactive windows ("tabs").
-      # I: window index, W: window name, F: flags (e.g., * for current, ! for bell, # for activity).
-      set -g window-status-format " #I:#W#F "
-      set -g window-status-bg '#4c566a' # Inactive window background (darker grey-blue)
-      set -g window-status-fg '#d8dee9' # Inactive window foreground (light grey)
-
-      # Current window format (active "tab").
-      set -g window-status-current-format " #[fg=#2e3440,bg=#81a1c1]#I:#W#F " # Dark text on brighter blue
-      set -g window-status-current-bg '#81a1c1' # Active window background (brighter blue)
-      set -g window-status-current-fg '#2e3440' # Active window foreground (dark text)
-
-      # Other window highlights (activity, bells).
-      set -g window-status-activity-bg '#2e3440'   # Background for windows with activity
-      set -g window-status-activity-fg '#ebcb8b'   # Foreground for windows with activity (yellow)
-      set -g window-status-bell-bg '#2e3440'       # Background for windows with bell
-      set -g window-status-bell-fg '#bf616a'       # Foreground for windows with bell (reddish)
-
-      # Message styling (e.g., when showing prompts or info messages).
-      set -g message-bg '#81a1c1' # Message background (blue)
-      set -g message-fg '#2e3440' # Message foreground (dark text)
-
-      # Command-prompt styling.
-      set -g display-panes-active-colour '#ebcb8b' # Active pane color in display-panes mode (yellow)
-      set -g display-panes-colour '#d8dee9'       # Inactive pane color in display-panes mode (light grey)
-      set -g pane-active-border-style fg=#81a1c1  # Active pane border (blue)
-      set -g pane-border-style fg=#4c566a         # Inactive pane border (grey-blue)
-
-      # ===============================================
-      # Plugin Specific Settings
-      # ===============================================
-
-      # tmux-resurrect settings
-      set -g @resurrect-dir '~/.tmux/resurrect' # Directory to save/restore sessions
-      set -g @resurrect-strategy 'default'      # Default strategy: saves panes, windows, sessions
-
-      # tmux-continuum settings
-      set -g @continuum-restore 'on'            # Restore sessions when tmux starts
-      set -g @continuum-save-interval '15'      # Save sessions every 15 minutes
-      set -g @continuum-boot 'on'               # Automatically start tmux server on system boot (if enabled by Continuum)
-      set -g @continuum-boot-options 'iterm,fullscreen' # Options for Continuum's boot process (e.g. for iTerm2)
-    '';
-
-    # Lists tmux plugins to be managed by Home Manager.
-    plugins = with pkgs; [
-      # sensible: A set of common, sensible tmux options.
-      tmuxPlugins.sensible
-      # vim-tmux-navigator: Seamless navigation between Vim panes and tmux panes.
-      tmuxPlugins.vim-tmux-navigator
-      # yank: Easy copying to system clipboard from tmux.
-      tmuxPlugins.yank
-      # resurrect: Saves and restores tmux environment after a server restart.
-      tmuxPlugins.resurrect
-      # continuum: Automatically saves and restores tmux environments at intervals.
-      tmuxPlugins.continuum
+    focusEvents = false;
+    aggressiveResize = true;
+    clock24 = false;
+    escapeTime = 0;
+    historyLimit = 2000;
+    plugins = [
+      {
+        plugin = pkgs.tmuxPlugins.catppuccin;
+        extraConfig = ''
+          set -g @catppuccin_flavor 'macchiato'
+          set -g @catppuccin_status_modules_right "application session user host date_time"
+          set -ga terminal-overrides ",*256col*:Tc"
+        '';
+      }
     ];
+    extraConfig = ''
+      new-session
+      unbind C-b
+      set -g prefix C-a
+      bind -n -N "Send the prefix key through to the application" \
+        C-a send-prefix
+
+      # Add to your OS-level ~/.tmux.conf
+      set -ga terminal-overrides ",xterm-ghostty:Tc"
+
+      # Noctalia theme
+      set -gq @noctalia_surface "#141315"
+      set -gq @noctalia_on_surface "#e5e1e4"
+      set -gq @noctalia_surface_container_low "#1c1b1d"
+      set -gq @noctalia_surface_container "#201f21"
+      set -gq @noctalia_surface_container_high "#2a2a2c"
+      set -gq @noctalia_surface_container_highest "#353436"
+      set -gq @noctalia_on_surface_variant "#c9c5ce"
+      set -gq @noctalia_outline "#928f97"
+      set -gq @noctalia_outline_variant "#47464d"
+      set -gq @noctalia_primary "#c7c3e3"
+      set -gq @noctalia_on_primary "#2f2e47"
+      set -gq @noctalia_primary_container "#3a3852"
+      set -gq @noctalia_on_primary_container "#a5a2c1"
+      set -gq @noctalia_secondary_container "#474551"
+      set -gq @noctalia_on_secondary_container "#b7b3c1"
+      set -gq @noctalia_tertiary_container "#4f3243"
+      set -gq @noctalia_on_tertiary_container "#c19aaf"
+      set -gq @noctalia_error_container "#93000a"
+      set -gq @noctalia_on_error_container "#ffdad6"
+
+      set -gqF status-style "bg=#{@noctalia_surface_container_low},fg=#{@noctalia_on_surface}"
+      if-shell -F '#{==:#{@noctalia_inactive_tabs_use_background},off}' \
+        'set -gqF window-status-style "fg=#{@noctalia_on_surface_variant}"' \
+        'set -gqF window-status-style "bg=#{@noctalia_surface_container},fg=#{@noctalia_on_surface_variant}"'
+      set -gqF window-status-current-style "bg=#{@noctalia_surface_container_highest},fg=#{@noctalia_on_surface},bold"
+      set -gqF window-status-last-style "fg=#{@noctalia_on_surface},bold"
+      set -gqF window-status-activity-style "bg=#{@noctalia_tertiary_container},fg=#{@noctalia_on_tertiary_container}"
+      set -gqF window-status-bell-style "bg=#{@noctalia_error_container},fg=#{@noctalia_on_error_container},bold"
+      set -gqF pane-border-style "fg=#{@noctalia_outline_variant}"
+      set -gqF pane-active-border-style "##{?synchronize-panes,fg=#{@noctalia_error_container},fg=#{@noctalia_primary}}"
+      set -gqF mode-style "bg=#{@noctalia_secondary_container},fg=#{@noctalia_on_secondary_container},bold"
+      set -gqF message-style "bg=#{@noctalia_primary_container},fg=#{@noctalia_on_primary_container}"
+      set -gqF message-command-style "bg=#{@noctalia_primary_container},fg=#{@noctalia_on_primary_container}"
+      set -gqF popup-style "bg=#{@noctalia_surface},fg=#{@noctalia_on_surface}"
+      set -gqF popup-border-style "fg=#{@noctalia_outline}"
+      set -gqF menu-style "bg=#{@noctalia_surface_container_high},fg=#{@noctalia_on_surface}"
+      set -gqF menu-selected-style "bg=#{@noctalia_primary},fg=#{@noctalia_on_primary},bold"
+      set -gqF menu-border-style "fg=#{@noctalia_outline}"
+      set -gqF copy-mode-match-style "bg=#{@noctalia_tertiary_container},fg=#{@noctalia_on_tertiary_container}"
+      set -gqF copy-mode-current-match-style "bg=#{@noctalia_primary_container},fg=#{@noctalia_on_primary_container},bold"
+      set -gqF copy-mode-selection-style "bg=#{@noctalia_secondary_container},fg=#{@noctalia_on_secondary_container}"
+      set -gqF clock-mode-colour "#{@noctalia_primary}"
+    '';
   };
-
-  home.packages = [
-    # Defines a custom shell application 'pux' to open tmux for the current project.
-    (pkgs.writeShellApplication {
-      name = "pux";
-      # Ensures tmux and zoxide are available in the runtime environment of the script.
-      runtimeInputs = [
-        pkgs.tmux
-        pkgs.zoxide
-      ];
-      # The actual script content.
-      text = ''
-        # Use zoxide to query for a project directory interactively.
-        # This allows selecting a project by typing part of its path.
-        PRJ_DIR="$(zoxide query -i)"
-
-        if [ -z "$PRJ_DIR" ]; then
-          echo "No project selected. Exiting."
-          exit 1
-        fi
-
-        # Generate a session name based on the project directory's basename.
-        # This ensures a clean name like "my-project" instead of a full path.
-        PRJ_NAME="$(basename "$PRJ_DIR")"
-
-        echo "Launching tmux for project: $PRJ_NAME (in $PRJ_DIR)"
-
-        # Change to the selected project directory.
-        cd "$PRJ_DIR" || { echo "Failed to change directory to $PRJ_DIR"; exit 1; }
-
-        # Attach to a tmux session named after the project.
-        # If the session doesn't exist, it will be created.
-        # Using exec replaces the current shell process with tmux, which is efficient.
-        exec tmux attach-session -t "$PRJ_NAME" || exec tmux new-session -s "$PRJ_NAME"
-      '';
-    })
-  ];
 }

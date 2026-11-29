@@ -1,6 +1,4 @@
-# ~/nix-dots/modules/home/bat/default.nix
-{ pkgs, ... }:
-{
+{pkgs, ...}: {
   programs.bat = {
     enable = true;
     extraPackages = with pkgs.bat-extras; [
@@ -9,21 +7,84 @@
       prettybat
     ];
     config = {
-      style = "numbers,changes,header";
-      "show-all" = true;
-      "italic-text" = "always";
       color = "always";
+      italic-text = "always";
+      style = "numbers,changes,header";
+      show-all = true;
+      theme = "noctalia";
     };
-    syntaxes = {
-      gleam = {
-        src = pkgs.fetchFromGitHub {
-          owner = "molnarmark";
-          repo = "sublime-gleam";
-          rev = "2e761cdb1a87539d827987f997a20a35efd68aa9";
-          hash = "sha256-Zj2DKTcO1t9g18qsNKtpHKElbRSc9nBRE2QBzRn9+qs=";
-        };
-        file = "syntax/gleam.sublime-syntax";
-      };
-    };
+    themes.noctalia.src = pkgs.writeText "bat-noctalia-theme.tmTheme" (import ./theme.nix);
+    syntaxes.gleam.src = pkgs.writeText "bat-gleam.sublime-syntax" ''
+      %YAML 1.2
+      ---
+      name: Gleam
+      file_extensions:
+        - gleam
+      scope: source.gleam
+      contexts:
+        main:
+          - match: '"'
+            scope: punctuation.definition.string.begin.gleam
+            push: double_quoted_string
+
+          - match: "//"
+            scope: punctuation.definition.comment.gleam
+            push: line_comment
+
+          - match: '\b(True|False|Nil)\b'
+            scope: constant.language.boolean.gleam
+
+          - match: "{.*?}"
+            scope: constant.language.type.gleam
+
+          - match: '\b(case|if|external|fn|import|let|assert|try|pub|type|opaque|const|todo)\b'
+            scope: keyword.control.gleam
+
+          - match: "->"
+            scope: keyword.operator.arrow.gleam
+
+          - match: '\|>'
+            scope: keyword.operator.pipe.gleam
+
+          - match: '\.\.'
+            scope: keyword.operator.splat.gleam
+
+          - match: '(<=\.|>=\.|==\.|!=\.|<\.|>\.)'
+            scope: keyword.operator.comparison.float.gleam
+
+          - match: "(<=|>=|==|!=|<|>)"
+            scope: keyword.operator.comparison.int.gleam
+
+          - match: '(&&|\|\|)'
+            scope: keyword.operator.logical.gleam
+
+          - match: '\|'
+            scope: keyword.operator.other.gleam
+
+          - match: '(\+\.|\-\.|/\.|\*\.|%\.)'
+            scope: keyword.operator.arithmetic.float.gleam
+
+          - match: '(\+|\-|/|\*|%)'
+            scope: keyword.operator.arithmetic.int.gleam
+
+          - match: "="
+            scope: keyword.operator.assignment.gleam
+
+          - match: '\b(-)?[0-9.]+\b'
+            scope: constant.numeric.gleam
+
+        double_quoted_string:
+          - meta_scope: string.quoted.double.gleam
+          - match: '\\.'
+            scope: constant.character.escape.gleam
+          - match: '"'
+            scope: punctuation.definition.string.end.gleam
+            pop: true
+
+        line_comment:
+          - meta_scope: comment.line.gleam
+          - match: $
+            pop: true
+    '';
   };
 }

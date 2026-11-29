@@ -10,6 +10,11 @@
 
     settings = {
       vim = {
+        extraPlugins.kitty-scrollback-nvim = {
+          package = pkgs.vimPlugins.kitty-scrollback-nvim;
+          setup = "require('kitty-scrollback').setup()";
+        };
+
         # Basic vim options
         viAlias = true;
         vimAlias = true;

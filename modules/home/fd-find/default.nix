@@ -1,16 +1,14 @@
-# ~/nix-dots/modules/home/fd-find/default.nix
-{ ... }:
-{
+_: {
   programs.fd = {
     enable = true;
-    extraOptions = [
-      "--no-ignore"
-      "--absolute-path"
-    ];
-    hidden = true;
     ignores = [
       ".git/"
       "*.bak"
+    ];
+    hidden = true;
+    extraOptions = [
+      "--no-ignore"
+      "--absolute-path"
     ];
   };
 }
