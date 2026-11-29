@@ -1,6 +1,5 @@
 # ~/.config/home-manager/catppuccin/default.nix
-{ ... }:
-{
+{...}: {
   catppuccin = {
     atuin = {
       enable = true;
@@ -29,16 +28,6 @@
     };
 
     delta = {
-      enable = true;
-      flavor = "mocha";
-    };
-
-    fish = {
-      enable = true;
-      flavor = "mocha";
-    };
-
-    foot = {
       enable = true;
       flavor = "mocha";
     };
