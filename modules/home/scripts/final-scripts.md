@@ -19,7 +19,6 @@ It's best practice to keep your scripts organized. A great way to do this is to 
         ├── setup-github-keys.fish
         ├── launch_first_available.fish
         ├── fuzzel-emoji.fish
-        ├── wsaction.fish
         ├── fe.fish
         ├── se.fish
         ├── fkill.fish
@@ -395,33 +394,6 @@ end
 
 ---
 
-#### `~/nix-config/home-manager/scripts/wsaction.fish`
-
-```fish
-#!/usr/bin/env fish
-if test "$argv[1]" = '-g'
- set group
- set -e $argv[1]
-end
-
-if test (count $argv) -ne 2
- echo 'Wrong number of arguments. Usage: ./wsaction.fish [-g] <dispatcher> <workspace>'
- exit 1
-end
-
-set -l active_ws (hyprctl activeworkspace -j | jq -r '.id')
-
-if set -q group
- # Move to group
- hyprctl dispatch $argv[1] (math "($argv[2] - 1) * 10 + $active_ws % 10")
-else
- # Move to ws in group
- hyprctl dispatch $argv[1] (math "floor(($active_ws - 1) / 10) * 10 + $argv[2]")
-end
-```
-
----
-
 #### `~/nix-config/home-manager/scripts/fe.fish`
 
 ```fish
@@ -588,12 +560,6 @@ let
       name = "fuzzel-emoji";
       text = builtins.readFile ./fuzzel-emoji.fish;
       runtimeInputs = [ pkgs.fuzzel pkgs.wtype pkgs.wl-clipboard ];
-    };
-
-    wsaction = mkFishScript {
-      name = "wsaction";
-      text = builtins.readFile ./wsaction.fish;
-      runtimeInputs = [ pkgs.hyprland pkgs.jq ];
     };
 
     fe = mkFishScript {

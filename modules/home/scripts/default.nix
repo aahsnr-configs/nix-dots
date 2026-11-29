@@ -56,7 +56,7 @@ let
     fuzzel-emoji = mkFishScript {
       name = "fuzzel-emoji";
       text = builtins.readFile ./bin/fuzzel-emoji.fish;
-      runtimeInputs = [ pkgs.hyprland pkgs.jq ];
+      runtimeInputs = [ pkgs.fuzzel pkgs.jq pkgs.wtype pkgs.wl-clipboard ];
     };
 
     launch_first_available = mkFishScript {
@@ -95,11 +95,6 @@ let
       runtimeInputs = [ pkgs.fzf pkgs.openssh pkgs.gawk ];
     };
 
-    wsaction = mkFishScript {
-      name = "wsaction";
-      text = builtins.readFile ./bin/wsaction.fish;
-      runtimeInputs = [ pkgs.fzf pkgs.openssh pkgs.gawk ];
-    };
   };
 
 in

@@ -6,7 +6,7 @@
     ./fonts
     #./greeter
     ./hardware
-    #./hyprland
+    ./hyprland
     ./kernel
     ./logind
     ./misc
@@ -16,7 +16,6 @@
     ./pkgs
     ./portal
     ./seatd
-    ./services
     ./security
     ./sound
     ./users

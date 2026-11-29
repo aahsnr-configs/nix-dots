@@ -6,13 +6,6 @@
     xdgOpenUsePortal = true;
     config = {
       common.default = [ "gnome" ];
-      niri = {
-        default = [
-          "gnome"
-          "gtk"
-        ];
-        "org.freedesktop.impl.portal.Secret" = [ "gnome-keyring" ];
-      };
     };
 
     extraPortals = [

@@ -2,42 +2,34 @@
   description = "NixOS configuration of Ahsanur Rahman";
 
   inputs = {
-    anyrun = {
-      url = "github:anyrun-org/anyrun";
+    catppuccin = {
+      url = "github:catppuccin/nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-
-    catppuccin.url = "github:catppuccin/nix";
 
     chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
 
     devshell.url = "github:numtide/devshell";
 
-    dgop = {
-      url = "github:AvengeMedia/dgop";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    dms-cli = {
-      url = "github:AvengeMedia/danklinux";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    dankMaterialShell = {
-      url = "github:AvengeMedia/DankMaterialShell";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.dgop.follows = "dgop";
-      inputs.dms-cli.follows = "dms-cli";
-    };
-
-    dsearch = {
-      url = "github:AvengeMedia/danksearch";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     emacs-overlay = {
       url = "github:nix-community/emacs-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    hyprland = {
+      url = "github:hyprwm/Hyprland";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    hy3 = {
+      url = "github:outfoxxed/hy3";
+      inputs.hyprland.follows = "hyprland";
+    };
+
+    hyprland-scroll-overview = {
+      url = "github:yayuuu/hyprland-scroll-overview";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.hyprland.follows = "hyprland";
     };
 
     flake-utils.url = "github:numtide/flake-utils";
@@ -47,19 +39,15 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    niri = {
-      url = "github:sodiboo/niri-flake";
+    nix-doom-emacs-unstraightened = {
+      url = "github:marienz/nix-doom-emacs-unstraightened";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    niri-switch.url = "github:Kiki-Bouba-Team/niri-switch";
-
-    nix-doom-emacs-unstraightened = {
-      url = "github:marienz/nix-doom-emacs-unstraightened";
-      inputs.nixpkgs.follows = "";
+    nix-gaming = {
+      url = "github:fufexan/nix-gaming";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
-
-    nix-gaming.url = "github:fufexan/nix-gaming";
 
     nixos-hardware.url = "github:nixos/nixos-hardware";
 
@@ -67,6 +55,11 @@
 
     nixpkgs-wayland = {
       url = "github:nix-community/nixpkgs-wayland";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    pyprland = {
+      url = "github:hyprland-community/pyprland";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -85,12 +78,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    quickshell = {
-      url = "git+https://git.outfoxxed.me/outfoxxed/quickshell";
+    schizofox = {
+      url = "github:schizofox/schizofox";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-
-    schizofox.url = "github:schizofox/schizofox";
 
     systems.url = "github:nix-systems/default-linux";
 
@@ -105,29 +96,7 @@
     };
   };
 
-  outputs = {
-    self,
-    home-manager,
-    emacs-overlay,
-    nixpkgs,
-    nix-doom-emacs-unstraightened,
-    pyprland,
-    anyrun,
-    chaotic,
-    nvf,
-    niri,
-    ...
-  } @ inputs: let
-    system = "x86_64-linux";
-  in {
+  outputs = inputs: {
     nixosConfigurations = import ./hosts inputs;
-
-    packages.${system} = {
-      #catppuccin-folders = pkgs.callPackage ./pkgs/catppuccin-folders.nix {};
-      #catppuccin-gtk = pkgs.callPackage ./pkgs/catppuccin-gtk.nix {};
-      #catppuccin-cursors = pkgs.callPackage ./pkgs/catppuccin-cursors.nix {};
-      #onlyoffice-deb = pkgs.callPackage ./pkgs/onlyoffice-bin.nix {};
-      #insync-deb = pkgs.callPackage ./pkgs/insync-deb.nix {};
-    };
   };
 }

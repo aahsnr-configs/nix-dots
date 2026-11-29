@@ -25,17 +25,19 @@
       x11.enable = true;
     };
 
-    shell.enableFishIntegration = true;
-
     # Consolidate PATH from export.zsh
     sessionPath = [
+      "$HOME/bin"
       "$HOME/.cargo/bin"
       "$HOME/go/bin"
       "$HOME/.bun/bin"
+      "$HOME/.cache/.bun/bin"
       "$HOME/.local/bin"
-      "$HOME/.local/bin/hypr"
       "$HOME/.config/emacs/bin"
       "$HOME/.npm-global/bin"
+      "$HOME/.local/share/pnpm/bin"
+      "$HOME/.opencode/bin"
+      "$HOME/.bin"
       "$HOME/.local/share/flatpak/exports/bin"
     ];
   };
@@ -43,23 +45,24 @@
   imports = [
     ./atuin
     ./bat
-    ./brave
     ./btop
     ./cliphist
+    ./cava
+    ./direnv
     ./dev
     #./doom
     ./emacs
     ./eza
+    ./fastfetch
     ./fd-find
-    ./fish
     ./fzf
     ./git
+    ./hypr
     ./imv
     ./keyring
     ./kitty
     ./lazygit
     ./mpv
-    ./niri
     ./nvim
     ./pay-respects
     ./pkgs
@@ -78,6 +81,7 @@
     ./yazi
     ./zathura
     ./zen-browser
+    ./zsh
     ./zoxide
   ];
 
