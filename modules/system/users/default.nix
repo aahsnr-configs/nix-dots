@@ -1,5 +1,4 @@
-{ pkgs, ... }:
-{
+{pkgs, ...}: {
   users.users.root.initialPassword = "changeme";
   users.users.ahsan = {
     isNormalUser = true;
@@ -19,10 +18,9 @@
       "podman"
       "git"
     ];
-    useDefaultShell = true;
-    shell = pkgs.fish;
+    shell = pkgs.zsh;
     initialPassword = "changeme";
-    packages = with pkgs; [ git ];
+    packages = with pkgs; [git];
   };
-   programs.fish.enable = true;
+  programs.zsh.enable = true;
 }
