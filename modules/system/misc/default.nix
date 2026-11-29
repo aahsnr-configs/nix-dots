@@ -27,12 +27,12 @@
   environment = {
     homeBinInPath = true;
     localBinInPath = true;
-    shells = [pkgs.fish];
+    shells = [pkgs.zsh];
     # pathsToLink = [ "/share/zsh" ];
     variables = {
       EDITOR = "nvim";
       BROWSER = "zen";
-      TERMINAL = "footclient";
+      TERMINAL = "kitty";
     };
   };
 
