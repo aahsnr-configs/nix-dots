@@ -220,7 +220,7 @@ configuration from the attached modeline.el file.
   practices. search the web and the documentation for emacs-overlay to guide you
   in how to setup early-init.el file. keep in mind that normal home-manager
   options for programs.emacs and services.emacs provided by
-  https://home-manager-options.extranix.com/?query=&release=master may not work
+  https://home-manager-options.extranix.com/?query=&release=26.11 may not work
   in this scenario.
 - some of the defcustom and defun start with `+` which are doom emacs best
   practices. modify these to use emacs best practices based on the existing
