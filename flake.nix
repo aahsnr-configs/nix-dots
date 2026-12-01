@@ -2,6 +2,11 @@
   description = "NixOS configuration of Ahsanur Rahman";
 
   inputs = {
+    antigravity-nix = {
+      url = "github:jacopone/antigravity-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     catppuccin = {
       url = "github:catppuccin/nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -9,7 +14,17 @@
 
     chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
 
+    caveman = {
+      url = "github:JuliusBrussee/caveman";
+      flake = false;
+    };
+
     devshell.url = "github:numtide/devshell";
+
+    agy-fast = {
+      url = "github:INK-Q/agy-fast";
+      flake = false;
+    };
 
     emacs-overlay = {
       url = "github:nix-community/emacs-overlay";
@@ -39,9 +54,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    llm-agents-nix.url = "github:numtide/llm-agents.nix";
+
     nix-doom-emacs-unstraightened = {
       url = "github:marienz/nix-doom-emacs-unstraightened";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    ponytail = {
+      url = "github:DietrichGebert/ponytail";
+      flake = false;
     };
 
     nix-gaming = {
@@ -73,8 +95,13 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nvf = {
-      url = "github:NotAShelf/nvf";
+    superpowers = {
+      url = "github:obra/superpowers";
+      flake = false;
+    };
+
+    nixvim = {
+      url = "github:nix-community/nixvim";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -82,8 +109,6 @@
       url = "github:schizofox/schizofox";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-
-    systems.url = "github:nix-systems/default-linux";
 
     # yazi = {
     #   url = "github:sxyazi/yazi";
