@@ -26,15 +26,10 @@
       corefonts
       (google-fonts.override {fonts = ["Inter"];})
       jetbrains-mono
-      material-symbols
       nerd-fonts.jetbrains-mono
       nerd-fonts.sauce-code-pro
       noto-fonts
       noto-fonts-color-emoji
-      rubik
-      terminus_font
-      source-code-pro
-      cascadia-code
-    ];
+     ];
   };
 }

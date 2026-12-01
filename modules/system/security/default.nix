@@ -7,7 +7,6 @@
     jitterentropy-rngd.enable = true;
     haveged.enable = true;
     sysstat.enable = true;
-    networkd-dispatcher.enable = true;
     dbus.apparmor = "enabled";
   };
 

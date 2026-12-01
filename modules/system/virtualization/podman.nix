@@ -1,12 +1,9 @@
-{ pkgs, ... }:
-
-{
+{pkgs, ...}: {
   virtualisation = {
     containers.enable = true;
     podman = {
       enable = true;
       autoPrune.enable = true;
-      autoPrune.flags = [ "--all" ];
       defaultNetwork.settings = {
         dns_enabled = true;
       };
@@ -24,5 +21,4 @@
     pods
     podman-compose
   ];
-
 }

@@ -25,8 +25,7 @@
     poppler-utils
     resvg
     python313
-    gcc15
-    killall
+    gcc
     tree
     transmission_4-qt6
     typescript
@@ -39,7 +38,6 @@
     ddcutil
     lm_sensors
     libqalculate
-    app2unit
     fftw
     xkeyboard-config
     cmake

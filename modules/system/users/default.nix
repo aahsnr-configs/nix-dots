@@ -1,5 +1,4 @@
 {pkgs, ...}: {
-  users.users.root.initialPassword = "changeme";
   users.users.ahsan = {
     isNormalUser = true;
     uid = 1000;
@@ -19,7 +18,6 @@
       "git"
     ];
     shell = pkgs.zsh;
-    initialPassword = "changeme";
     packages = with pkgs; [git];
   };
   programs.zsh.enable = true;

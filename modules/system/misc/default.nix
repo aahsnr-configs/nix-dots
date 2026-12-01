@@ -31,7 +31,7 @@
     # pathsToLink = [ "/share/zsh" ];
     variables = {
       EDITOR = "nvim";
-      BROWSER = "zen";
+      BROWSER = "brave-browser";
       TERMINAL = "kitty";
     };
   };

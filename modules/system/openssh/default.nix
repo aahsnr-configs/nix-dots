@@ -1,14 +1,12 @@
-{ ... }:
-
-{
+{...}: {
   services.openssh = {
     enable = true;
     allowSFTP = false;
-    ports = [ 47 ];
+    ports = [47];
     settings = {
-      PasswordAuthentication = true;
-      AllowUsers = [ "ahsan" ];
-      AllowGroups = [ "@wheel" ];
+      PasswordAuthentication = false;
+      AllowUsers = ["ahsan"];
+      AllowGroups = ["@wheel"];
       UseDns = false;
       X11Forwarding = false;
       PermitRootLogin = "prohibit-password";
