@@ -355,9 +355,7 @@
     cabextract
     dust
     p7zip
-    pixi
     topgrade
-    uv
     xclip
     zsh-completions
   ];

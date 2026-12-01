@@ -2,7 +2,7 @@
   home = {
     username = "ahsan";
     homeDirectory = "/home/ahsan";
-    stateVersion = "25.11";
+    stateVersion = "26.11";
     extraOutputsToInstall = [
       "doc"
       "info"
@@ -43,6 +43,8 @@
   };
 
   imports = [
+    ./asdf
+    ./antigravity
     ./atuin
     ./bat
     ./btop
@@ -62,9 +64,11 @@
     ./keyring
     ./kitty
     ./lazygit
+    ./llm-agents
     ./mpv
     ./nvim
     ./pay-respects
+    ./pixi
     ./pkgs
     ./polkit
     ./python
@@ -77,6 +81,7 @@
     ./tldr
     ./tmux
     ./udiskie
+    ./uv
     ./xdg
     ./yazi
     ./zathura
