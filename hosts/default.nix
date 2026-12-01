@@ -29,12 +29,11 @@
     };
   };
 in {
-  #workstation
-  workstation = nixpkgs.lib.nixosSystem {
-    system = "x86_64-linux";
+  #aevora
+  aevora = nixpkgs.lib.nixosSystem {
     modules = [
-      {networking.hostName = "workstation";}
-      ./workstation/hardware-configuration.nix
+      {networking.hostName = "aevora";}
+      ./aevora/hardware-configuration.nix
       system
       hmModule
       caTppuccin
@@ -46,11 +45,13 @@ in {
 
   #zephyrus
   zephyrus = nixpkgs.lib.nixosSystem {
-    system = "x86_64-linux";
     modules = [
       {networking.hostName = "zephyrus";}
       ./zephyrus/hardware-configuration.nix
       system
+      {
+        boot.initrd.luks.devices."luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8".device = "/dev/disk/by-uuid/f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
+      }
       hmModule
       caTppuccin
       chaotic_nix

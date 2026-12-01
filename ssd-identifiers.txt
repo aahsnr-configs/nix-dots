@@ -1,0 +1,2 @@
+/dev/disk/by-id/nvme-Corsair_MP400_20428274000129552382_1
+/dev/disk/by-id/nvme-INTEL_SSDPEKNU512GZ_BTKA120508QF512A_1
