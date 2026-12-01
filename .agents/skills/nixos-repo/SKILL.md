@@ -9,7 +9,7 @@ Read the root `AGENTS.md` and the `nix-language` skill for shared rules. Use thi
 
 ## Configuration map
 
-- `flake.nix` exposes `nixosConfigurations`; `hosts/default.nix` defines `workstation` and `zephyrus`, both `x86_64-linux`.
+- `flake.nix` exposes `nixosConfigurations`; `hosts/default.nix` defines `aevora` and `zephyrus`, both `x86_64-linux`.
 - The host configurations share `modules/system/` and Home Manager for user `ahsan`. Each host imports a separate generated `hosts/<host>/hardware-configuration.nix` with machine-specific storage and boot values.
 - `modules/system/default.nix` and `modules/home/default.nix` are the authoritative shared import lists. Check them before editing or describing a module as active.
 - `modules/home/hypr/` configures Hyprland for both hosts. The shared system module enables Hyprland's session integration.
@@ -31,7 +31,6 @@ Read the root `AGENTS.md` and the `nix-language` skill for shared rules. Use thi
 - There is no existing test suite or GitHub Actions workflow. Do not run full host toplevel evaluations or builds. Use scoped module evaluation, `nix-instantiate --parse`, and focused formatting or lint checks for changed files, following root `AGENTS.md`.
 - NixOS VM tests are for requested integration behavior, not a default substitute for system evaluation/builds; they need a QEMU test environment. This repository currently defines no VM tests.
 - Never run `nixos-rebuild switch`, `home-manager switch`, or cleanup/destructive config scripts for build validation.
-- If using `shell.nix` for the tools listed in root `AGENTS.md`, first confirm a `<nixpkgs>` channel is configured; `shell.nix` imports that legacy channel path.
 
 ## Documentation
 
@@ -39,6 +38,6 @@ Read the root `AGENTS.md` and the `nix-language` skill for shared rules. Use thi
 - [NixOS module options](https://search.nixos.org/options)
 - [NixOS integration testing with virtual machines](https://nixos.org/guides/integration-testing-using-virtual-machines.html)
 - [Nix flake reference](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-flake)
-- [Home Manager as a NixOS module](https://home-manager.dev/manual/unstable/nix-flakes/nixos.html)
-- [Home Manager module tests](https://home-manager.dev/manual/unstable/contributing/tests.html)
+- [Home Manager as a NixOS module](https://home-manager.dev/manual/26.11/nix-flakes/nixos.html)
+- [Home Manager module tests](https://home-manager.dev/manual/26.11/contributing/tests.html)
 - [Codex repository skills](https://developers.openai.com/codex/skills)
