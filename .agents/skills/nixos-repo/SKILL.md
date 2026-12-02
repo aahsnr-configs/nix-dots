@@ -17,8 +17,7 @@ Follow the root `AGENTS.md` for repository guardrails and load `nix-language` fo
 - `modules/system/default.nix` and `modules/home/default.nix` — Authoritative shared import lists. Check them before treating any module as active.
 - `modules/home/hypr/` — Shared Hyprland user config; session integration is enabled in `modules/system/`.
 - `modules/home/scripts/` — Fish scripts in `bin/` packaged by `default.nix`; keep wrapper runtime inputs aligned with script commands.
-- `tests/` — Focused checks (`test_nixos_workflow.py`, `agent-home-modules.nix`).
-- `.github/workflows/nixos-build.yml` — CI workflow that builds both host toplevel closures.
+- `tests/` — Focused checks (`agent-home-modules.nix`).
 
 ## Home Manager Application Ports
 
@@ -34,11 +33,10 @@ When porting an application configuration to `modules/home/`:
 - **Host isolation**: Keep storage, LUKS, boot, and hardware edits scoped to the target host. Never copy UUIDs or hardware settings between `aevora` and `zephyrus`.
 - **Lockfile**: `flake.lock` is tracked for reproducible CI builds. Update it intentionally when `flake.nix` inputs change.
 - **No live switches or destructive scripts**: Never run `nixos-rebuild switch`, `home-manager switch`, `initial_setup.sh` (runs `sudo nixos-rebuild switch --upgrade` for `zephyrus`), or destructive scripts like `nuke-nvim` during validation.
-- **Focused local checks only**: Never evaluate or build full host toplevel derivations locally; leave full toplevel builds to `.github/workflows/nixos-build.yml`. Run:
+- **Focused local checks only**: Never evaluate or build full host toplevel derivations locally; leave full installs to live-ISO / VirtualBox testing. Run:
   - `nix-instantiate --parse <file>` and scoped `nix eval` for changed Nix expressions/modules.
   - `alejandra` (on changed Nix files only), `statix` (ignoring `{...}:` → `_:`), and `deadnix` when available.
   - `fish -n <file>` for Fish scripts.
-  - `python3 tests/test_nixos_workflow.py` when editing CI workflows.
 - **VM tests**: Only add NixOS VM tests when integration behavior is explicitly requested (requires QEMU; none are defined today).
 
 ## References

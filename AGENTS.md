@@ -10,8 +10,7 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 - `modules/system/` — Shared NixOS modules (`modules/system/default.nix` is the active import list).
 - `modules/home/` — Shared Home Manager modules (`modules/home/default.nix` is the active import list).
 - `modules/home/scripts/` — Fish scripts in `bin/` packaged by `default.nix` (keep runtime deps in sync).
-- `tests/` — Focused checks (`test_nixos_workflow.py`, `agent-home-modules.nix`).
-- `.github/workflows/nixos-build.yml` — CI workflow building both host toplevel closures.
+- `tests/` — Focused checks (`agent-home-modules.nix`).
 
 ## Skills (Load On Demand)
 
@@ -36,8 +35,7 @@ Workspace skills under `.agents/skills/` are auto-discovered; load the relevant 
 
 ## Validation
 
-Leave full host toplevel builds to CI (`.github/workflows/nixos-build.yml`). Locally, run only focused checks on changed files:
+Run focused local checks on changed files (leave full host builds to live-ISO / VirtualBox testing):
 - **Nix syntax & eval**: `nix-instantiate --parse <file>` and scoped `nix eval` where feasible (never evaluate or build full host toplevel derivations locally).
 - **Formatting & linting**: Format only changed Nix files with `alejandra`; run `statix` and `deadnix` when available (ignore Statix's `{...}:` → `_:` warning).
 - **Fish scripts**: `fish -n <file>` when available.
-- **Repo tests**: `python3 tests/test_nixos_workflow.py` for CI workflow changes.
