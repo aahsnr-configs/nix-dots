@@ -2,36 +2,48 @@
 
 ## TODO
 
-- [x] Read and understand https://github.com/xddxdd/nix-cachyos-kernel . Then setup and install cachyos kernel and nvidia gpus using this link as a flake. Make sure the setup is complete. And I am not interested in zfs.
-
 - [ ] Determine if there a cli, tool or a custom way to ingest files and feed the context to the LLM for the task in the prompt
 
-- [ ] Use `disk_setup-arch.md` and `ssd-identifiers.txt` as source-of-truth files to understand how I want my disks filesystem to be setup. But keep in mind that the disk_setup-arch.md file is optimized for an arch linux system and you need to optimize the disk filesystem for NixOS instead. Use disko from https://github.com/nix-community/disko to setup the disks configurations. And use identifiers from `ssd-identifiers.txt` instead of UUID to make the the process of disko setup more reproducible. Use the config files from the following nixos configurations in github as references for luks and btrfs. Also research on lvm as well. Since I want to use full-disk encryption, you also need to decide on how to partition the boot drive(s) and what bootloader to use. You can use systemd-boot, grub or limine.
+- [x] Confirm that nix-dots has a complete podman and distrobox setup. If not make the setup complete.
 
-1. (Recommended) LVM-on-LUKS: 2x LUKS2 -> LVM vg0 -> 24 GiB swap
-   LV (hibernation) + Btrfs root LV (matches disk_setup-arch.md;  
-   systemd-initrd caches passphrase so you type it once)
+- [x] Setup bees for my nixos setup
 
-(Recommended) systemd-boot on a 2 GiB FAT32 ESP (/boot) —
-native NixOS generation rollbacks, cleanest path to Lanzaboote
+- [x] Setup bat-extras in the existing bat module in ./modules/home/ directory
 
-Secure Boot + TPM2, already used in your repo
+- [ ] `Important:` Add bazzite's gaming related features to nix-dots. Perform proper research for this task.
 
-[Note: 2] I don't want secure boot + TPM2 at the moment.
-
-1. (Recommended) NixOS-optimized subvolumes (@, @home, @nix,
-   @log, @snapshots) + Snapper timeline snapshots + No-CoW for  
-   /var/lib/libvirt/images + btrfs autoScrub & fstrim
-
-[Note:3] Impermanence needs to be added.
-
-- [ ] Use disko to setup the following disks configuration I need the following storage configuration:
-
-- [ ] `Important` Use disko to setup lvm outside to combine both ssds and btrfs subvolume default layout inside. The two disks will setup full disk encryption but I will be applying it right in the first install. I need to make sure everything is correctly setup.
-- [ ] `Important` Use the config files from the following nixos configurations in github as references for luks, btrfs, and agenix setups:
+- [ ] `Important:` Setup impermanence for nix-dots Use it to manage all secrets using; use my custom git setup from the bash script git-setup as a reference for secrets that needs to managed. There might be other secrets that need protecting. You also have to determine that. Use the config files from the following nixos configurations in github as references agenix setups:
 
   - https://github.com/ryanbas21/nixos-configuration
   - https://github.com/ryan4yin/nix-config
+
+- [ ] `Important` Use the following nixos configurations for general purpose config files:
+  - https://github.com/mitchellh/nixos-config
+  - https://github.com/ryan4yin/nix-config
+  - https://github.com/hlissner/dotfiles
+  - https://github.com/anotherhadi/nixy
+  - https://github.com/fufexan/dotfiles
+  - https://github.com/Misterio77/Foundry
+
+- [ ] `Important` Use https://github.com/clementpoiret/nixos-config and https://github.com/ryan4yin/nix-config for security hardening
+
+- [ ] Determine if nixpak from https://github.com/nixpak/nixpak be useful. It will be useful for sandboxing gui applications since it is using bwrap.
+
+- [ ] Setup zoom in nixos
+
+- [ ] Also add repomix to package list
+
+- [ ] Use stylix to setup tokyonight colorscheme
+
+- [ ] Setup hp printer in nixos
+
+- [ ] Properly setup my new emacs configuration in nix. Use some emacs.nix code from hilsner
+
+- [ ] `Important` Finish the handoff tasks for antigravity module. Also determine if mcp configs, skills, etc., can be setup as well.
+
+- [ ] `Important`: Is there a tool that optimizes a prompt without the use of any LLM model?
+
+- [ ] Find all the electron based apps in the current repo and add `--ozone-platform=wayland` to their desktop launcher
 
 ## CURATED REGULAR SKILLS
 
@@ -67,47 +79,9 @@ Then only select skills that have the following prioritiies: essential, recommen
 
 ---
 
-- [ ] Confirm that must have a complete podman and distrobox setup. If not make the setup complete.
-
-- [ ] Use agenix to manage all secrets using gpg and ssh; use my custom git setup as a reference.
-
-- [ ] Setup bees for my nixos setup
-
-- [ ] Setup bat-extras in the existing bat module in ./modules/home/ directory
-
 - [ ] https://github.com/NicolasMartalog/docweave-mcp might be useful for the following purpose: Generate PDFs from HTML, a URL or a template with JSON data, and extract text or Markdown from PDFs.
 
 - [ ] Determine if there is a bridge that can be built to connect antigravity with gemini web app's tasks
-
-- [ ] `Important` Use the following nixos configurations for general purpose config files:
-  - https://github.com/mitchellh/nixos-config
-  - https://github.com/ryan4yin/nix-config
-  - https://github.com/hlissner/dotfiles
-  - https://github.com/anotherhadi/nixy
-  - https://github.com/fufexan/dotfiles
-  - https://github.com/Misterio77/Foundry
-
-- [ ] `Important` Use https://github.com/clementpoiret/nixos-config and https://github.com/ryan4yin/nix-config for security hardening
-
-- [ ] Determine if nixpak from https://github.com/nixpak/nixpak be useful
-
-- [ ] Setup zoom in nixos
-
-- [ ] Also add repomix to package list
-
-- [ ] Properly setup my new emacs configuration in nix. Use some emacs.nix code from hilsner
-
-- [ ] Use stylix to setup tokyonight colorscheme
-
-- [ ] Setup hp printer in nixos
-
-- [ ] `Important` Finish the handoff tasks for antigravity module. Also determine if mcp configs, skills, etc., can be setup as well.
-
-- [ ] Fix electron applications as well as (--ozone-platform=wayland )
-
-- [ ] install my nixos system directly using one flake command
-
-- [ ] Setup impermanence in my nixos setup
 
 - [ ] Learn how to setup pyrecrawl
 
@@ -118,8 +92,6 @@ Then only select skills that have the following prioritiies: essential, recommen
 - [ ] Are there are any deterministic cli or tools for git related tasks instead of letting the llm model to do it?
 
 - [ ] `Important`: Check https://github.com/MykytaStel/repopilot later.
-
-- [ ] `Important`: Is there a tool that optimizes a prompt without the use of any LLM model?
 
 ---
 
@@ -149,7 +121,9 @@ Then only select skills that have the following prioritiies: essential, recommen
 
 Since we are not configuring any of the above packages, the tree structure and workflow from https://github.com/jacopone/antigravity-nix might be a good start to get all the packages installed from their official upstream sources. But automatic update using github workflow is our top priority. Only x86_64-linux is needed. And use keenable for docs and web search.
 
-## Kernal and Storage Configuration
+- [x] Read and understand https://github.com/xddxdd/nix-cachyos-kernel . Then setup and install cachyos kernel and nvidia gpus using this link as a flake. Make sure the setup is complete. And I am not interested in zfs.
+
+- [x] Use `disk_setup-arch.md` and `ssd-identifiers.txt` as source-of-truth files to understand how I want my disks filesystem to be setup. But keep in mind that the disk_setup-arch.md file is optimized for an arch linux system and you need to optimize the disk filesystem for NixOS instead. Use disko from https://github.com/nix-community/disko to setup the disks configurations. And use identifiers from `ssd-identifiers.txt` instead of UUID to make the the process of disko setup more reproducible. Use the config files from the following nixos configurations in github as references for luks and btrfs. Also research on lvm as well. Since I want to use full-disk encryption, you also need to decide on how to partition the boot drive(s) and what bootloader to use. You can use systemd-boot, grub or limine.
 
 ## Configs to Port
 
@@ -186,4 +160,4 @@ Look at $HOME and $HOME/.config and port the following config files to NixOS
 
 - [ ] agy-fast + rtk + billion-context
 
-- [ ] token-optimizer [https://github.com/alexgreensh/token-optimizer] `TODO` Determmine if token-optimizer add any benefit alongside agy-fast + rtk + billion-context
+- [ ] token-optimizer [https://github.com/alexgreensh/token-optimizer] `TODO` Determmine if token-optimizer add any benefit alongside agy-fast + rtk + billion-context. [Answer:] token-optimizer cannot be used since it is in beta for antigravity.

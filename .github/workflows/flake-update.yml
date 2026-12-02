@@ -1,0 +1,41 @@
+name: Update flake.lock
+
+on:
+  schedule:
+    - cron: "0 22 * * 0" # Weekly on Sunday 22:00 UTC (Monday 04:00 Asia/Dhaka)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-flake-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Update flake.lock
+        run: nix flake update
+
+      - name: Evaluate NixOS configurations
+        run: |
+          nix eval --no-write-lock-file .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath
+          nix eval --no-write-lock-file .#nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore: update flake.lock"
+          title: "chore: update flake.lock"
+          body: "Automated weekly `flake.lock` update. Both `aevora` and `zephyrus` evaluated cleanly."
+          branch: chore/update-flake-lock
+          delete-branch: true
+          labels: |
+            dependencies
+            automated

@@ -1,6 +1,17 @@
 {pkgs, ...}: {
+  hardware.nvidia-container-toolkit.enable = true;
+
   virtualisation = {
-    containers.enable = true;
+    containers = {
+      enable = true;
+      registries.settings = {
+        unqualified-search-registries = [
+          "docker.io"
+          "ghcr.io"
+          "quay.io"
+        ];
+      };
+    };
     podman = {
       enable = true;
       autoPrune.enable = true;
@@ -12,13 +23,21 @@
     };
   };
 
-  environment.systemPackages = with pkgs; [
-    boxbuddy
-    distrobox
-    docker-compose
-    dive
-    podman-tui
-    pods
-    podman-compose
-  ];
+  environment = {
+    etc."distrobox/distrobox.conf".text = ''
+      container_manager="podman"
+      container_additional_volumes="/nix/store:/nix/store:ro /etc/profiles/per-user:/etc/profiles/per-user:ro /etc/static/profiles/per-user:/etc/static/profiles/per-user:ro"
+    '';
+
+    systemPackages = with pkgs; [
+      boxbuddy
+      distrobox
+      docker-compose
+      dive
+      podman-tui
+      pods
+      podman-compose
+      xhost
+    ];
+  };
 }

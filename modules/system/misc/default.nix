@@ -61,4 +61,67 @@
     timeZone = "Asia/Dhaka";
     hardwareClockInLocalTime = true;
   };
+
+  systemd = {
+    services = {
+      flatpak-repo = {
+        description = "Ensure Flathub remote is configured for Flatpak";
+        wantedBy = ["multi-user.target"];
+        after = ["network-online.target"];
+        wants = ["network-online.target"];
+        path = [pkgs.flatpak];
+        serviceConfig.Type = "oneshot";
+        script = ''
+          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+        '';
+      };
+
+      flatpak-update = {
+        description = "Update system Flatpak applications and runtimes";
+        after = ["network-online.target" "flatpak-repo.service"];
+        wants = ["network-online.target"];
+        path = [pkgs.flatpak];
+        serviceConfig.Type = "oneshot";
+        script = ''
+          flatpak update --system -y --noninteractive
+          flatpak uninstall --system --unused -y --noninteractive
+        '';
+      };
+    };
+
+    timers.flatpak-update = {
+      description = "Weekly system Flatpak update timer";
+      wantedBy = ["timers.target"];
+      timerConfig = {
+        OnCalendar = "weekly";
+        Persistent = true;
+        RandomizedDelaySec = "30min";
+      };
+    };
+
+    user = {
+      services.flatpak-update-user = {
+        description = "Update user Flatpak applications and runtimes";
+        after = ["network-online.target"];
+        wants = ["network-online.target"];
+        path = [pkgs.flatpak];
+        serviceConfig.Type = "oneshot";
+        script = ''
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak update --user -y --noninteractive
+          flatpak uninstall --user --unused -y --noninteractive
+        '';
+      };
+
+      timers.flatpak-update-user = {
+        description = "Weekly user Flatpak update timer";
+        wantedBy = ["timers.target"];
+        timerConfig = {
+          OnCalendar = "weekly";
+          Persistent = true;
+          RandomizedDelaySec = "30min";
+        };
+      };
+    };
+  };
 }

@@ -15,7 +15,6 @@
     ./openssh
     ./pkgs
     ./portal
-    ./seatd
     ./security
     ./sound
     ./users

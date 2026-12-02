@@ -17,6 +17,10 @@
     hunspell
     hunspellDicts.en_US
     cachix
+    rust-analyzer
+    typescript
+    gopls
+    ty
   ];
 
 }

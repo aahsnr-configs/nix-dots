@@ -29,6 +29,20 @@ in {
     fileSystems = ["/"];
   };
 
+  # Background block-level Btrfs deduplication across all subvolumes of vg0/root.
+  # Bare mountpoint spec causes NixOS's bees module to add RequiresMountsFor=/ automatically.
+  services.beesd.filesystems.root = {
+    spec = "/";
+    hashTableSizeMB = 512;
+    verbosity = "crit";
+    extraOptions = [
+      "--loadavg-target"
+      "4.0"
+      "--thread-min"
+      "0"
+    ];
+  };
+
   # Timeline-only Snapper snapshots (NixOS generations handle OS rollbacks).
   # /nix is a separate subvolume and is automatically excluded from root snapshots.
   services.snapper = {
