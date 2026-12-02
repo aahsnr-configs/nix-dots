@@ -1,30 +1,29 @@
 ---
-description: Load when writing, scaffolding or reviewing a `flake.nix`, or debugging a flake evaluation or build problem that looks structural. One set of language-agnostic conventions, with scripts that inventory a repository's flakes and detect its languages. Choosing a `*2nix` library belongs to `nix-language-packaging`.
-metadata:
-    github-path: skills/nix-flakes
-    github-ref: refs/heads/master
-    github-repo: https://github.com/nhooey/nix-skills
-    github-repo-id: "1221734714"
-    github-tree-sha: 50eed8a91ab54f6b6c40de434f453a3e3aefddc0
 name: nix-flakes
+description: >-
+  Language-agnostic Nix flake conventions, scaffolding, and structural debugging
+  with helper scripts to inventory flakes and detect project languages. Use when
+  writing, scaffolding, or reviewing a `flake.nix`, or debugging structural
+  flake evaluation/build issues. Choosing a `*2nix` library belongs to
+  `nix-language-packaging`.
 ---
-# Nix flake conventions
+# Nix Flake Conventions
 
-Language-agnostic guidance for `flake.nix` files. JVM specifics are in `nix-java`, Clojure and ClojureScript in `nix-clojure`.
+Language-agnostic guidance for `flake.nix` files. JVM specifics are in `nix-java`, Clojure/ClojureScript in `nix-clojure`.
 
-## On load: create or update
+## On Load: Create or Update
 
-Invoking this skill is a request to act on the current repo. Inventory its flakes first:
+Inventory the repo's flakes first by running [inventory-flakes.sh](./scripts/inventory-flakes.sh) from the repository root:
 
 ```sh
-"${CLAUDE_SKILL_DIR}/scripts/inventory-flakes.sh"
+.agents/skills/nix-flakes/scripts/inventory-flakes.sh
 ```
 
-It emits one TSV line per `flake.nix` with a `tracked` or `untracked` marker, and exits 1 if there are none. The scripts read the working directory, so run them by absolute path from the user's repo; an agent that doesn't substitute `${CLAUDE_SKILL_DIR}` uses the skill's installed folder.
+It emits one TSV line per `flake.nix` with a `tracked` or `untracked` marker, and exits `1` if there are none.
 
 Then:
 
-- **No flakes: create one without asking.** Detect the project's languages with `"${CLAUDE_SKILL_DIR}/scripts/detect-project-language.sh"`, which emits one slug per line (`rust`, `node-pnpm`, `python-poetry`, `clojure`, `java-gradle`, …), and scaffold a `flake.nix` that follows this skill:
+- **No flakes: create one without asking.** Detect the project's languages with [detect-project-language.sh](./scripts/detect-project-language.sh) (`.agents/skills/nix-flakes/scripts/detect-project-language.sh`), which emits one slug per line (`rust`, `node-pnpm`, `python-poetry`, `clojure`, `java-gradle`, …), and scaffold a `flake.nix` that follows this skill:
   - pinned, deduplicated inputs;
   - `flake-parts.lib.mkFlake` with `nix-systems/default`;
   - `numtide/devshell` and `numtide/treefmt-nix`;
@@ -63,7 +62,7 @@ Then:
   nix build "path:$dir#default"
   ```
 
-  `"${CLAUDE_SKILL_DIR}/scripts/check-symlinked-parent-path-flakeref.sh"` tests the installed Nix: exit 0 (`still-broken`) means this advice applies, 1 (`fixed`) means this bullet is stale, 2 is inconclusive. Sources and the last check are under [`[symlinked-path]`](#symlinked-path-path-flakerefs-under-a-symlinked-directory).
+  Run [check-symlinked-parent-path-flakeref.sh](./scripts/check-symlinked-parent-path-flakeref.sh) to test the installed Nix: exit `0` (`still-broken`) means this advice applies, `1` (`fixed`) means this bullet is stale, `2` is inconclusive. Issue history and verification notes are in [references/symlinked-path.md](./references/symlinked-path.md).
 
 - **Deduplicate the dependency graph.** Set `inputs.<x>.inputs.nixpkgs.follows = "nixpkgs"` on every secondary input: a smaller closure, and no drift between a dependency's nixpkgs and yours.
 - **Write an input with more than one attribute as a nested attrset.** Group `url`, `inputs.*.follows`, `flake = false` and the rest under one `<name> = { … };` block. A lone `<name>.url = …;` line is fine; repeated dotted paths scatter related facts and drift when one line moves without the others.
@@ -273,29 +272,12 @@ Resources for cross-checking this skill; where one conflicts with it, the upstre
 - [`numtide/treefmt-nix`](https://github.com/numtide/treefmt-nix): treefmt's flake integration.
 - [`numtide/devshell`](https://github.com/numtide/devshell): the dev shell module.
 
-### `[symlinked-path]`: `path:` flakerefs under a symlinked directory
+## Preferences & Related Skills
 
-- **Introduced by:** [NixOS/nix#9497](https://github.com/NixOS/nix/pull/9497), "Move restricted/pure-eval access control out of the evaluator and into the accessor" (in 2.20).
-- **Fixed for `nix-env` only:** [NixOS/nix#10247](https://github.com/NixOS/nix/issues/10247), "'/var is a symlink' error on macOS when using `nix-env -iA` under root" (fixed in 2.20.6).
-- **Fixed for bare paths only:** [NixOS/nix#12286](https://github.com/NixOS/nix/pull/12286), "Fix flakes follow symlinks" (in 2.27.0), resolves symlinks in `parsePathFlakeRefWithFragment`, so `nix build /tmp/x#a` works; `path:` URLs, `path:` inputs and `builtins.getFlake` still go through `PosixSourceAccessor::assertNoSymlinks`.
-- **Still open, nearest match:** [NixOS/nix#11567](https://github.com/NixOS/nix/issues/11567), "`path:` flake reference has some weird behavior" (its repro fails with `path '/var' is a symlink`, though it is mostly about the `.git/fsmonitor` socket). Also related: [NixOS/nix#5831](https://github.com/NixOS/nix/issues/5831), "Can't pass symlinks as flakerefs", and [NixOS/nix#9253](https://github.com/NixOS/nix/issues/9253), "Symlinks to flakes have poor UX". None covers a symlinked parent directory of a `path:` URL; once a dedicated issue exists, cite it here.
-- **Last verified:** 2026-11-16 on Nix 2.34.9 (aarch64-darwin), by `scripts/check-symlinked-parent-path-flakeref.sh`, which printed `still-broken` and `error: path '//private/var/…/link' is a symlink`. A `path:` input and `builtins.getFlake "path:…"` fail the same way; the bare path works.
-- **Re-verify:** run the script. Exit 1 (`fixed`) means the bullet in [Input management](#input-management) is stale: record the first fixed Nix version there and here, and keep the `pwd -P` advice only for older Nix.
-- **When Nix updates:** besides running the script, check the release notes for changes to `path:` flakerefs, symlinks or `assertNoSymlinks`, and the state of [NixOS/nix#11567](https://github.com/NixOS/nix/issues/11567) and any dedicated issue cited above. When one closes or a release fixes it, record the first fixed version and update **Last verified**.
+If `.agents/skills/nix-flakes.preferences.md` exists, read it first; project preferences override these defaults.
 
-## Your preferences
-
-!`cat "${CLAUDE_SKILL_DIR}/../nix-flakes.preferences.md" "${CLAUDE_PROJECT_DIR}/.agents/skills/nix-flakes.preferences.md" 2>/dev/null || true`
-
-If your agent doesn't run the line above, read these files yourself if they exist: `nix-flakes.preferences.md` next to this skill's folder, then `.agents/skills/nix-flakes.preferences.md` in the project.
-A project's file overrides the user's, and the user's overrides this skill's defaults.
-
-## Related skills
-
-When one of these applies and it's in your skill listing, load it without asking.
-If it isn't in your listing, tell the user which skill is missing and ask whether to install it from the same collection this skill came from; don't apply it from memory.
-
-- `nix-java`: JVM specifics: the JDK override argument per tool, the IDE-stable `nix-jdk` symlink and `lowPrio` for clashing wrappers.
-- `nix-clojure`: Clojure and ClojureScript packaging with clj-nix.
-- `nix-language-packaging`: choosing, with the user, the `*2nix` library that packages a project's dependencies, per language.
+Load these related workspace skills when applicable:
+- `nix-java`: JVM specifics (per-tool JDK overrides, IDE-stable `nix-jdk` symlink, `lib.lowPrio`).
+- `nix-clojure`: Clojure and ClojureScript packaging with `clj-nix`.
+- `nix-language-packaging`: Choosing a `*2nix` library for third-party dependencies.
 - `nix-flake-recursive-bump-input-versions`: bumping owned inputs across a multi-repo tree of flakes, leaves first.

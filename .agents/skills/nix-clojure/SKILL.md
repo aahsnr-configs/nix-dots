@@ -1,12 +1,11 @@
 ---
-description: Package Clojure and ClojureScript projects in Nix flakes with clj-nix. Covers `mkCljApp` and `mkCljsApp` with their defaults written out, committing `deps-lock.json` beside `flake.lock`, a JDK pinned through `clojure.override`, a deterministic `node_modules` for shadow-cljs, a comment on every overridden `buildCommand`, `cljfmt`, `clj-kondo` and tests wired as flake checks, and the tools the dev shell ships. Use when packaging a Clojure project with Nix, debugging a clj-nix build, or adding ClojureScript or shadow-cljs to a flake.
-metadata:
-    github-path: skills/nix-clojure
-    github-ref: refs/heads/master
-    github-repo: https://github.com/nhooey/nix-skills
-    github-repo-id: "1221734714"
-    github-tree-sha: e4ea4afc621f7ae4a216db77cd28844ef57e4900
 name: nix-clojure
+description: >-
+  Package Clojure and ClojureScript projects in Nix flakes with `clj-nix`
+  (`mkCljApp`, `mkCljsApp`, `deps-lock.json`, pinned JDK via `clojure.override`,
+  deterministic `node_modules` for shadow-cljs, and `cljfmt`/`clj-kondo` flake
+  checks). Use when packaging a Clojure project with Nix, debugging a `clj-nix`
+  build, or adding ClojureScript/shadow-cljs to a flake.
 ---
 # Nix + Clojure / ClojureScript
 
@@ -60,21 +59,10 @@ Ship every tool a contributor needs, so the README has no "install this globally
 - [`cljfmt`](https://github.com/weavejester/cljfmt) and [`clj-kondo`](https://github.com/clj-kondo/clj-kondo).
 - [shadow-cljs](https://github.com/thheller/shadow-cljs).
 
-## Your preferences
+## Preferences & Related Skills
 
-!`cat "${CLAUDE_SKILL_DIR}/../nix-clojure.preferences.md" "${CLAUDE_PROJECT_DIR}/.agents/skills/nix-clojure.preferences.md" 2>/dev/null || true`
+If `.agents/skills/nix-clojure.preferences.md` exists, read it first; project preferences override these defaults.
 
-If your agent doesn't run the line above, read these files yourself if they
-exist: `nix-clojure.preferences.md` next to this skill's folder, then
-`.agents/skills/nix-clojure.preferences.md` in the project. A project's
-file overrides the user's, and the user's overrides this skill's defaults.
-
-## Related skills
-
-When one of these applies and it's in your skill listing, load it
-without asking. If it isn't in your listing, tell the user which skill is
-missing and ask whether to install it from the same collection this skill
-came from; don't apply it from memory.
-
-- `nix-flakes`: flake conventions this skill builds on: input pinning, `flake-parts`, toolchain pinning, dev shell commands, `treefmt`.
-- `nix-java`: JDK pinning across JVM tools, the IDE-stable `nix-jdk` symlink and `lowPrio` for clashing wrappers.
+Load these related workspace skills when applicable:
+- `nix-flakes`: Flake conventions (`flake-parts`, input/toolchain pinning, devshell, `treefmt`).
+- `nix-java`: JDK pinning across JVM tools, IDE-stable `nix-jdk` symlink, and `lib.lowPrio`.

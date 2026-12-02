@@ -1,12 +1,11 @@
 ---
-description: Pin the JDK for JVM projects packaged with Nix (Java, Kotlin, Scala, Clojure). Covers a `nix-jdk` symlink in the workspace that keeps IDEs working when the JDK's store path changes, the argument each JVM tool's `override` takes for its JDK (`jdk` on clojure, `java` on gradle, `jdk_headless` on maven, `jre` on sbt), and `lib.lowPrio` for two packages that put the same binary on `PATH`. Use when packaging anything JVM-based with Nix, when an IDE loses its JDK after a nixpkgs bump, or when JDK wrapper binaries clash on `PATH`.
-metadata:
-    github-path: skills/nix-java
-    github-ref: refs/heads/master
-    github-repo: https://github.com/nhooey/nix-skills
-    github-repo-id: "1221734714"
-    github-tree-sha: b397a6d6a0ae6b7d00d80000ac98fda7d92a422a
 name: nix-java
+description: >-
+  Pin the JDK for JVM projects packaged with Nix (Java, Kotlin, Scala, Clojure):
+  IDE-stable `nix-jdk` symlink, per-tool JDK override arguments (`jdk` on
+  clojure, `java` on gradle, `jdk_headless` on maven, `jre` on sbt), and
+  `lib.lowPrio` for clashing wrappers. Use when packaging JVM projects with Nix,
+  fixing broken IDE JDK paths after nixpkgs bumps, or resolving `PATH` clashes.
 ---
 # Nix + JVM / Java
 
@@ -59,21 +58,10 @@ Both stay installed, and the other one wins on `PATH`.
 
 - [Nixpkgs manual: Java](https://nixos.org/manual/nixpkgs/stable/#sec-language-java): JDK and JRE packages, and overriding the JRE a package uses.
 
-## Your preferences
+## Preferences & Related Skills
 
-!`cat "${CLAUDE_SKILL_DIR}/../nix-java.preferences.md" "${CLAUDE_PROJECT_DIR}/.agents/skills/nix-java.preferences.md" 2>/dev/null || true`
+If `.agents/skills/nix-java.preferences.md` exists, read it first; project preferences override these defaults.
 
-If your agent doesn't run the line above, read these files yourself if they
-exist: `nix-java.preferences.md` next to this skill's folder, then
-`.agents/skills/nix-java.preferences.md` in the project. A project's
-file overrides the user's, and the user's overrides this skill's defaults.
-
-## Related skills
-
-When one of these applies and it's in your skill listing, load it
-without asking. If it isn't in your listing, tell the user which skill is
-missing and ask whether to install it from the same collection this skill
-came from; don't apply it from memory.
-
-- `nix-flakes`: flake conventions this skill builds on, single-source toolchain pinning among them.
-- `nix-clojure`: Clojure and ClojureScript packaging with clj-nix, which takes the pinned JDK through `clojure.override`.
+Load these related workspace skills when applicable:
+- `nix-flakes`: Flake conventions and single-source toolchain pinning.
+- `nix-clojure`: Clojure and ClojureScript packaging with `clj-nix`.

@@ -1,43 +1,50 @@
 ---
 name: nixos-repo
-description: Use automatically for any NixOS, Home Manager, flake build, or system configuration task in this nix-dots repository, including edits, diagnosis, review, and CI validation.
+description: >-
+  Repository-specific NixOS, Home Manager, flake, and CI workflow for nix-dots
+  (hosts aevora and zephyrus). Use when editing, diagnosing, porting, reviewing,
+  or validating system or user modules in this repository.
 ---
 
-# nix-dots repository workflow
+# nix-dots Repository Workflow
 
-Read the root `AGENTS.md` and the `nix-language` skill for shared rules. Use this skill for repository-specific structure, validation, and safety.
+Follow the root `AGENTS.md` for repository guardrails and load `nix-language` for Nix evaluation and module-system semantics.
 
-## Configuration map
+## Configuration Map
 
-- `flake.nix` exposes `nixosConfigurations`; `hosts/default.nix` defines `aevora` and `zephyrus`, both `x86_64-linux`.
-- The host configurations share `modules/system/` and Home Manager for user `ahsan`. Each host imports a separate generated `hosts/<host>/hardware-configuration.nix` with machine-specific storage and boot values.
-- `modules/system/default.nix` and `modules/home/default.nix` are the authoritative shared import lists. Check them before editing or describing a module as active.
-- `modules/home/hypr/` configures Hyprland for both hosts. The shared system module enables Hyprland's session integration.
-- Fish programs under `modules/home/scripts/bin/` are packaged by `modules/home/scripts/default.nix`; keep each wrapper's runtime inputs aligned with its commands.
-- Root `AGENTS.md` records current evaluation caveats and local validation commands. Recheck those against the source before relying on them; update the notes when they change.
+- `flake.nix` / `flake.lock` — Flake inputs (tracked lockfile) and `nixosConfigurations` entry point.
+- `hosts/default.nix` — Authoritative host definitions (`aevora` and `zephyrus`, both `x86_64-linux`) and per-host overrides. Each host imports its own generated `hosts/<host>/hardware-configuration.nix`.
+- `modules/system/default.nix` and `modules/home/default.nix` — Authoritative shared import lists. Check them before treating any module as active.
+- `modules/home/hypr/` — Shared Hyprland user config; session integration is enabled in `modules/system/`.
+- `modules/home/scripts/` — Fish scripts in `bin/` packaged by `default.nix`; keep wrapper runtime inputs aligned with script commands.
+- `tests/` — Focused checks (`test_nixos_workflow.py`, `agent-home-modules.nix`).
+- `.github/workflows/nixos-build.yml` — CI workflow that builds both host toplevel closures.
 
-## Home Manager application ports
+## Home Manager Application Ports
 
-- When a user provides `~/.config` files for a port, use those files as the only source of the application's settings. Do not reuse settings from an existing module or an older Home Manager draft unless the user asks.
-- Prefer the application's native Home Manager options, but first confirm the option names and types in the Home Manager module source selected by this flake and confirm each package exists in the selected `pkgs` for the target system. Treat online docs and search results as supporting references, not proof that an option is available in this configuration.
-- For a Nix-native port, express configuration as Nix option values. Do not use `builtins.readFile`, `builtins.fromTOML`, or `xdg.configFile.source` to feed the original app config file back to the application. If no native program option exists, generate the config from Nix values with `xdg.configFile.<name>.text` or the module's `extraConfig`. Paths remain appropriate for non-config assets and executable plugin code.
-- Validate that settings reach the generated application files, not only that the Nix parses or the module evaluates. Compare generated output with the supplied source config where practical. Use scoped module evaluations when feasible; do not run full host evaluations or builds, as specified in the root `AGENTS.md`.
+When porting an application configuration to `modules/home/`:
 
-## Safe changes and validation
+1. **Source of truth**: When the user provides `~/.config` files, derive settings solely from those files; do not pull in older drafts unless asked.
+2. **Verify options against the locked flake**: Prefer native Home Manager options, but confirm option names, types, and package attributes against the locked Home Manager and Nixpkgs revisions rather than trusting online docs alone.
+3. **Express config in Nix**: Write native Nix option values instead of feeding raw files back with `builtins.readFile`, `builtins.fromTOML`, or `xdg.configFile.<name>.source`. When no native option exists, generate the file from Nix values via `xdg.configFile.<name>.text` or `extraConfig` (file paths remain appropriate for non-config assets and executable plugins).
+4. **Verify generated output**: Confirm settings reach the rendered config files with scoped module evaluation—not just syntax parsing—and compare against the source config where practical.
 
-- Keep host-specific storage, boot, and hardware changes scoped to the intended host. Do not copy UUIDs or hardware settings between hosts.
-- `.gitignore` excludes `flake.lock`. Preserve that policy unless the user asks to change it; if CI needs reproducible dependencies, make the lockfile policy explicit before relying on an ignored local lockfile.
-- `initial_setup.sh` performs a privileged `nixos-rebuild switch --upgrade` for `zephyrus`. It changes the live system and is not a test command. Do not switch or activate a generation unless the user explicitly asks.
-- There is no existing test suite or GitHub Actions workflow. Do not run full host toplevel evaluations or builds. Use scoped module evaluation, `nix-instantiate --parse`, and focused formatting or lint checks for changed files, following root `AGENTS.md`.
-- NixOS VM tests are for requested integration behavior, not a default substitute for system evaluation/builds; they need a QEMU test environment. This repository currently defines no VM tests.
-- Never run `nixos-rebuild switch`, `home-manager switch`, or cleanup/destructive config scripts for build validation.
+## Safety & Validation
 
-## Documentation
+- **Host isolation**: Keep storage, LUKS, boot, and hardware edits scoped to the target host. Never copy UUIDs or hardware settings between `aevora` and `zephyrus`.
+- **Lockfile**: `flake.lock` is tracked for reproducible CI builds. Update it intentionally when `flake.nix` inputs change.
+- **No live switches or destructive scripts**: Never run `nixos-rebuild switch`, `home-manager switch`, `initial_setup.sh` (runs `sudo nixos-rebuild switch --upgrade` for `zephyrus`), or destructive scripts like `nuke-nvim` during validation.
+- **Focused local checks only**: Never evaluate or build full host toplevel derivations locally; leave full toplevel builds to `.github/workflows/nixos-build.yml`. Run:
+  - `nix-instantiate --parse <file>` and scoped `nix eval` for changed Nix expressions/modules.
+  - `alejandra` (on changed Nix files only), `statix` (ignoring `{...}:` → `_:`), and `deadnix` when available.
+  - `fish -n <file>` for Fish scripts.
+  - `python3 tests/test_nixos_workflow.py` when editing CI workflows.
+- **VM tests**: Only add NixOS VM tests when integration behavior is explicitly requested (requires QEMU; none are defined today).
+
+## References
 
 - [NixOS manual: writing modules](https://nixos.org/manual/nixos/unstable/#sec-writing-modules)
 - [NixOS module options](https://search.nixos.org/options)
-- [NixOS integration testing with virtual machines](https://nixos.org/guides/integration-testing-using-virtual-machines.html)
 - [Nix flake reference](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-flake)
 - [Home Manager as a NixOS module](https://home-manager.dev/manual/26.11/nix-flakes/nixos.html)
 - [Home Manager module tests](https://home-manager.dev/manual/26.11/contributing/tests.html)
-- [Codex repository skills](https://developers.openai.com/codex/skills)

@@ -1,12 +1,11 @@
 ---
-description: Choose, with the user, the `*2nix` library that turns a project's language-native lockfile (`Cargo.lock`, `package-lock.json`, `uv.lock`, `Gemfile.lock`, …) into Nix derivations. Covers asking before writing any package output that depends on third-party dependencies, a table of the recommended library and its alternatives per ecosystem (Node, Python, Rust, Go, Haskell, Ruby, JVM, Clojure, Elixir, OCaml, PHP, .NET, R, Crystal, multi-language monorepos), checking a candidate is still maintained, and shortcuts for first-party builders, specialised tools, existing choices and languages with no good story. Use when a flake needs `packages` outputs for a project's own code, when picking or reviewing a language-packaging library, or when a language's `*2nix` tool has gone stale.
-metadata:
-    github-path: skills/nix-language-packaging
-    github-ref: refs/heads/master
-    github-repo: https://github.com/nhooey/nix-skills
-    github-repo-id: "1221734714"
-    github-tree-sha: f4bba92e3281f8b4f0c8d2bfee375c89a8224cec
 name: nix-language-packaging
+description: >-
+  Choose a `*2nix` library with the user to turn language-native lockfiles
+  (`Cargo.lock`, `package-lock.json`, `uv.lock`, `Gemfile.lock`, etc.) into Nix
+  derivations across ecosystems. Use when a flake needs `packages` outputs for
+  project code with third-party dependencies, when picking or reviewing a
+  language-packaging library, or when a `*2nix` tool has gone stale.
 ---
 # Nix language packaging: choosing a `*2nix` strategy
 
@@ -56,22 +55,11 @@ The table lists the most reliable, maintained and widely used option per ecosyst
 - **The project already uses a tool:** keep it, unless the user has put it up for review.
 - **The language has no good story** (Swift, R packages outside CRAN, niche DSLs): say so, and propose a fixed-output derivation that vendors the dependencies, or `dream2nix`. Don't invent a recommendation.
 
-## Your preferences
+## Preferences & Related Skills
 
-!`cat "${CLAUDE_SKILL_DIR}/../nix-language-packaging.preferences.md" "${CLAUDE_PROJECT_DIR}/.agents/skills/nix-language-packaging.preferences.md" 2>/dev/null || true`
+If `.agents/skills/nix-language-packaging.preferences.md` exists, read it first; project preferences override these defaults.
 
-If your agent doesn't run the line above, read these files yourself if they
-exist: `nix-language-packaging.preferences.md` next to this skill's folder, then
-`.agents/skills/nix-language-packaging.preferences.md` in the project. A project's
-file overrides the user's, and the user's overrides this skill's defaults.
-
-## Related skills
-
-When one of these applies and it's in your skill listing, load it
-without asking. If it isn't in your listing, tell the user which skill is
-missing and ask whether to install it from the same collection this skill
-came from; don't apply it from memory.
-
-- `nix-flakes`: the language-agnostic flake conventions the package outputs sit in, and scaffolding a flake with the project's languages detected.
-- `nix-java`: the JDK side of JVM packaging: one pinned JDK passed to each tool's `override`.
-- `nix-clojure`: Clojure and ClojureScript packaging with clj-nix.
+Load these related workspace skills when applicable:
+- `nix-flakes`: Language-agnostic flake conventions and project language detection.
+- `nix-java`: JVM JDK pinning across tools (`clojure`, `gradle`, `maven`, `sbt`).
+- `nix-clojure`: Clojure and ClojureScript packaging with `clj-nix`.
