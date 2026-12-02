@@ -13,7 +13,6 @@ in {
     zcode
     plannotator
     nono
-    skills
     pdfvision
     rtk
   ];

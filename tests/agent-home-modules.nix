@@ -11,7 +11,6 @@ let
       "zcode"
       "plannotator"
       "nono"
-      "skills"
       "pdfvision"
       "rtk"
     ]);
@@ -49,7 +48,6 @@ in
     "zcode"
     "plannotator"
     "nono"
-    "skills"
     "pdfvision"
     "rtk"
   ];
