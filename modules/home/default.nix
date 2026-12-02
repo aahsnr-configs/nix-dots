@@ -72,6 +72,7 @@
     ./pkgs
     ./polkit
     ./python
+    ./rclone
     ./ripgrep
     ./starship
     ./scripts
@@ -80,6 +81,7 @@
     ./texlive
     ./tldr
     ./tmux
+    ./topgrade
     ./udiskie
     ./uv
     ./xdg

@@ -115,12 +115,6 @@
       history = "fc -li 1";
     };
     initContent = lib.mkMerge [
-      (lib.mkOrder 550 ''
-        fpath=(
-          ''${ASDF_DATA_DIR:-$HOME/.asdf}/completions
-          $fpath
-        )
-      '')
       (lib.mkOrder 850 "AUTOPAIR_INHIBIT_INIT=1")
       (lib.mkOrder 1000 ''
         autoload -Uz bashcompinit && bashcompinit
@@ -313,15 +307,6 @@
         if (( $+commands[zoxide] )); then
           alias zz=zi
         fi
-        if (( $+commands[uv] )); then
-          eval "$(uv generate-shell-completion zsh)"
-        fi
-        if (( $+commands[uvx] )); then
-          eval "$(uvx --generate-shell-completion zsh)"
-        fi
-        if (( $+commands[pixi] )); then
-          eval "$(pixi completion --shell zsh)"
-        fi
         [[ -s "$HOME/.bun/_bun" ]] && source "$HOME/.bun/_bun"
         if (( $+commands[gpgconf] )); then
           export GPG_TTY="$(tty 2>/dev/null)"
@@ -355,7 +340,6 @@
     cabextract
     dust
     p7zip
-    topgrade
     xclip
     zsh-completions
   ];
