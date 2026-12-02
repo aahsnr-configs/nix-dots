@@ -121,7 +121,13 @@
     };
   };
 
-  outputs = inputs: {
+  outputs = inputs: let
     nixosConfigurations = import ./hosts inputs;
+  in {
+    inherit nixosConfigurations;
+    ciJobs = import ./ci.nix {
+      inherit (inputs.nixpkgs) lib;
+      inherit nixosConfigurations;
+    };
   };
 }
