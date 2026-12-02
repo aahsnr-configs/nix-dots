@@ -13,7 +13,7 @@
     gc = {
       automatic = true;
       dates = "daily";
-      options = "--delete-older-than 3d";
+      options = "--delete-older-than 14d";
     };
 
     # Make builds run with low priority so my system stays responsive
@@ -115,7 +115,20 @@
   };
 
   system = {
-    autoUpgrade.enable = true;
+    autoUpgrade = {
+      enable = true;
+      flake = "github:aahsnr-configs/nix-dots";
+      upgrade = false;
+      operation = "boot";
+      allowReboot = false;
+      dates = "04:00";
+      randomizedDelaySec = "45min";
+      fixedRandomDelay = true;
+      persistent = true;
+      flags = [
+        "--print-build-logs"
+      ];
+    };
     stateVersion = "26.11";
   };
 }
