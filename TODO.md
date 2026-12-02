@@ -2,17 +2,70 @@
 
 ## TODO
 
+- [x] Read and understand https://github.com/xddxdd/nix-cachyos-kernel . Then setup and install cachyos kernel and nvidia gpus using this link as a flake. Make sure the setup is complete. And I am not interested in zfs.
+
+- [ ] Determine if there a cli, tool or a custom way to ingest files and feed the context to the LLM for the task in the prompt
+
+- [ ] Use `disk_setup-arch.md` and `ssd-identifiers.txt` as source-of-truth files to understand how I want my disks filesystem to be setup. But keep in mind that the disk_setup-arch.md file is optimized for an arch linux system and you need to optimize the disk filesystem for NixOS instead. Use disko from https://github.com/nix-community/disko to setup the disks configurations. And use identifiers from `ssd-identifiers.txt` instead of UUID to make the the process of disko setup more reproducible. Use the config files from the following nixos configurations in github as references for luks and btrfs. Also research on lvm as well. Since I want to use full-disk encryption, you also need to decide on how to partition the boot drive(s) and what bootloader to use. You can use systemd-boot, grub or limine.
+
+1. (Recommended) LVM-on-LUKS: 2x LUKS2 -> LVM vg0 -> 24 GiB swap
+   LV (hibernation) + Btrfs root LV (matches disk_setup-arch.md;  
+   systemd-initrd caches passphrase so you type it once)
+
+(Recommended) systemd-boot on a 2 GiB FAT32 ESP (/boot) —
+native NixOS generation rollbacks, cleanest path to Lanzaboote
+
+Secure Boot + TPM2, already used in your repo
+
+[Note: 2] I don't want secure boot + TPM2 at the moment.
+
+1. (Recommended) NixOS-optimized subvolumes (@, @home, @nix,
+   @log, @snapshots) + Snapper timeline snapshots + No-CoW for  
+   /var/lib/libvirt/images + btrfs autoScrub & fstrim
+
+[Note:3] Impermanence needs to be added.
+
+- [ ] Use disko to setup the following disks configuration I need the following storage configuration:
+
+- [ ] `Important` Use disko to setup lvm outside to combine both ssds and btrfs subvolume default layout inside. The two disks will setup full disk encryption but I will be applying it right in the first install. I need to make sure everything is correctly setup.
+- [ ] `Important` Use the config files from the following nixos configurations in github as references for luks, btrfs, and agenix setups:
+
+  - https://github.com/ryanbas21/nixos-configuration
+  - https://github.com/ryan4yin/nix-config
+
+## CURATED REGULAR SKILLS
+
+---
+
 - [ ] Setup https://github.com/Kyure-A/agent-skills-nix so that directories containing SKILL.md can be managed declaratively.
 
-- [ ] Determine if ponytail, caveman and superpowers will the nix manager antigravity
-
-- [ ] `Ultra Important` Add select skills from the following links:
+- [ ] `Ultra Important` Read and understand the following repositories. Add select skills from the following links:
   1. https://github.com/JuliusBrussee/caveman/tree/main/skills
   2. https://github.com/DietrichGebert/ponytail/tree/main/skills
   3. https://github.com/obra/superpowers/tree/main/skills
   4. https://github.com/vercel-labs/skills
+  5. https://github.com/sickn33/agentic-awesome-skills
+  6. https://github.com/ComposioHQ/awesome-claude-skills
+
+You can look at https://github.com/VoltAgent/awesome-agent-skills but most of the skills listed are specific to the Company. So most of these skils are useless for me. So you can ignore almost most of it. Don't waste your tokens. However, I am mostly interest in Official Claude Skills and Skills by OpenAI
 
 Then only select skills that have the following prioritiies: essential, recommended, suggested
+
+- [ ] `Extremely Important`: The skills from https://github.com/NVIDIA/skills/tree/main/skillshttps://github.com/NVIDIA/skills/tree/main/skills mainly for the NVIDIA BioNemo but other tools may be useful
+
+- [ ] `Extremely Important`: https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering might be useful later on
+
+## SCIENTIFIC RESEARCH SKILLS
+
+---
+
+- [ ] `Recommended`: Look at https://github.com/Orchestra-Research/AI-Research-SKILLs. It provides comprehensive open-source library of AI research and engineering skills for any AI model.
+
+- [ ] `Recommended`: Look at https://github.com/KalarisLabs/research-agent-skills. It provides: Turn any AI agent into a research co-scientist: 280+ open-source agent skills for literature reviews, hypotheses, experimental design, data analysis, paper writing, citation verification and peer review. Claude Code, Codex, Cursor, Gemini CLI and any Agent Skills harness. npx skills add KalarisLabs/research-agent-skills
+
+- [ ] `Extremely Important`: I will look at https://github.com/K-Dense-AI/scientific-agent-skills myself instead of AI.
+
+---
 
 - [ ] Confirm that must have a complete podman and distrobox setup. If not make the setup complete.
 
@@ -21,6 +74,10 @@ Then only select skills that have the following prioritiies: essential, recommen
 - [ ] Setup bees for my nixos setup
 
 - [ ] Setup bat-extras in the existing bat module in ./modules/home/ directory
+
+- [ ] https://github.com/NicolasMartalog/docweave-mcp might be useful for the following purpose: Generate PDFs from HTML, a URL or a template with JSON data, and extract text or Markdown from PDFs.
+
+- [ ] Determine if there is a bridge that can be built to connect antigravity with gemini web app's tasks
 
 - [ ] `Important` Use the following nixos configurations for general purpose config files:
   - https://github.com/mitchellh/nixos-config
@@ -50,7 +107,19 @@ Then only select skills that have the following prioritiies: essential, recommen
 
 - [ ] install my nixos system directly using one flake command
 
-- [ ] Do I need impermanence?
+- [ ] Setup impermanence in my nixos setup
+
+- [ ] Learn how to setup pyrecrawl
+
+- [ ] Integrate google collab collection into my vscode ide and antigravity ecosystem
+
+- [ ] Will https://github.com/minipuft/claude-prompts-mcp work with antigravity? Ask gemini web
+
+- [ ] Are there are any deterministic cli or tools for git related tasks instead of letting the llm model to do it?
+
+- [ ] `Important`: Check https://github.com/MykytaStel/repopilot later.
+
+- [ ] `Important`: Is there a tool that optimizes a prompt without the use of any LLM model?
 
 ---
 
@@ -81,13 +150,6 @@ Then only select skills that have the following prioritiies: essential, recommen
 Since we are not configuring any of the above packages, the tree structure and workflow from https://github.com/jacopone/antigravity-nix might be a good start to get all the packages installed from their official upstream sources. But automatic update using github workflow is our top priority. Only x86_64-linux is needed. And use keenable for docs and web search.
 
 ## Kernal and Storage Configuration
-
-- [ ] I need the following storage configuration:
-- [ ] `Important` Use disko to setup lvm outside to combine both ssds and btrfs subvolume default layout inside. The two disks will setup full disk encryption but I will be applying it right in the first install. I need to make sure everything is correctly setup.
-- [ ] `Important` Use the config files from the following nixos configurations in github for luks, btrfs, and agenix setups:
-
-  - https://github.com/ryanbas21/nixos-configuration
-  - https://github.com/ryan4yin/nix-config
 
 ## Configs to Port
 
