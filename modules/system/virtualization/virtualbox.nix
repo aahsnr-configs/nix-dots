@@ -1,5 +1,5 @@
 # VirtualBox host setup using the KVM backend (Cyberus VirtualBox-KVM).
-# - Avoids out-of-tree vboxdrv kernel module breakage on linuxPackages_xanmod_latest.
+# - Avoids out-of-tree vboxdrv kernel module breakage on the CachyOS LTO kernel.
 # - Allows QEMU/KVM and VirtualBox VMs to run simultaneously.
 # - Do NOT add `pkgs.virtualbox` to `environment.systemPackages` (breaks VM launch).
 # - Do NOT enable `virtualisation.virtualbox.guest` on bare-metal hosts.

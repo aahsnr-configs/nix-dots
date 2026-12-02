@@ -25,7 +25,6 @@
 
     # Free up to 1GiB whenever there is less than 100MiB left.
     extraOptions = ''
-      experimental-features = nix-command flakes
       keep-outputs = false
       warn-dirty = true
       keep-derivations = false
@@ -54,11 +53,13 @@
       require-sigs = true;
       substituters = [
         "https://cache.nixos.org"
+        "https://install.determinate.systems"
         #"https://nix-community.cachix.org"
         "https://nixpkgs-unfree.cachix.org"
         "https://cuda-maintainers.cachix.org"
         "https://yazi.cachix.org"
         "https://cache.numtide.com"
+        "https://cache.lantian.pub/lantian"
         # TODO: Replace with your Cachix cache name once created (Option A Step 4)
         #"https://YOUR_CACHE_NAME.cachix.org"
       ];
@@ -70,6 +71,7 @@
         "cuda-maintainers.cachix.org-1:0dq3bujKpuEPMCX6U4WylrUDZ9JyUG0VpVZa7CNfq5E="
         "yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k="
         "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
+        "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
         # TODO: Replace with your Cachix cache name and public key once created (Option A Step 4)
         #"YOUR_CACHE_NAME.cachix.org-1:YOUR_PUBLIC_KEY"
       ];
@@ -95,6 +97,7 @@
       #yazi.overlays.default
       emacs-overlay.overlay
       nixpkgs-wayland.overlay
+      nix-cachyos-kernel.overlays.pinned
     ];
 
     # hostPlatform = {

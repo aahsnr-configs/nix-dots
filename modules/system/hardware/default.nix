@@ -7,13 +7,16 @@
     blacklistedKernelModules = ["nouveau"];
   };
 
+  services.xserver.videoDrivers = ["nvidia"];
+
   environment = {
     systemPackages = with pkgs; [
-      vulkan-loader
-      vulkan-validation-layers
-      vulkan-tools
-      xwayland
+      libva-utils
       nvidia-vaapi-driver
+      vulkan-loader
+      vulkan-tools
+      vulkan-validation-layers
+      xwayland
     ];
   };
 
@@ -21,23 +24,20 @@
     brillo.enable = false;
     graphics = {
       enable = true;
-      extraPackages = with pkgs; [
-        vulkan-loader
-        vulkan-validation-layers
-        vulkan-tools
-        xwayland
-        nvidia-vaapi-driver
-        mesa
-      ];
       enable32Bit = true;
+      extraPackages = with pkgs; [
+        egl-wayland
+        libva-vdpau-driver
+        libvdpau-va-gl
+        nvidia-vaapi-driver
+      ];
     };
     nvidia = {
       package = config.boot.kernelPackages.nvidiaPackages.latest;
       open = true;
-      # testing if the following 2 options fix cpu temp stuck at 82
+      modesetting.enable = true;
       powerManagement.enable = true;
       dynamicBoost.enable = true;
-      modesetting.enable = true;
       nvidiaSettings = true;
     };
   };
