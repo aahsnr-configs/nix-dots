@@ -19,7 +19,15 @@
       flake = false;
     };
 
+    # Do not override nixpkgs on determinate to preserve FlakeHub Cache hits.
+    determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
+
     devshell.url = "github:numtide/devshell";
+
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     agy-fast = {
       url = "github:INK-Q/agy-fast";
@@ -55,6 +63,9 @@
     };
 
     llm-agents-nix.url = "github:numtide/llm-agents.nix";
+
+    # Do not override nixpkgs on nix-cachyos-kernel so patches and binary cache match upstream.
+    nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
     nix-doom-emacs-unstraightened = {
       url = "github:marienz/nix-doom-emacs-unstraightened";
@@ -125,9 +136,6 @@
     nixosConfigurations = import ./hosts inputs;
   in {
     inherit nixosConfigurations;
-    ciJobs = import ./ci.nix {
-      inherit (inputs.nixpkgs) lib;
-      inherit nixosConfigurations;
-    };
+    diskoConfigurations.aevora = import ./hosts/aevora/disko.nix;
   };
 }
