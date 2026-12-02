@@ -19,6 +19,7 @@
     ./security
     ./sound
     ./users
+    ./virtualization
     ./zram
   ];
 }

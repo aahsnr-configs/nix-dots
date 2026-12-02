@@ -1,0 +1,63 @@
+# QEMU/KVM + libvirt host virtualization stack for AMD hosts (nixos-unstable).
+# Note: OVMF/UEFI + Secure Boot firmware images are wired automatically by libvirtd
+# in nixos-unstable under /run/libvirt/nix-ovmf/.
+{pkgs, ...}: {
+  virtualisation = {
+    libvirtd = {
+      enable = true;
+      # Do not auto-boot previously running VMs unless explicitly marked autostart.
+      onBoot = "ignore";
+      # Gracefully shut down guests via ACPI on host shutdown instead of suspending RAM.
+      onShutdown = "shutdown";
+
+      # Resolve VM hostnames and libvirt guest names via NSS (e.g. `ssh my-vm`).
+      nss = {
+        enable = true;
+        enableGuest = true;
+      };
+
+      qemu = {
+        package = pkgs.qemu_kvm;
+        runAsRoot = true;
+        # Emulated TPM 2.0 (required for Windows 11 and Secure Boot guests).
+        swtpm.enable = true;
+        # High-performance host-to-guest folder sharing via virtiofs.
+        vhostUserPackages = [pkgs.virtiofsd];
+      };
+    };
+
+    # Allow USB device passthrough into SPICE guests.
+    spiceUSBRedirection.enable = true;
+  };
+
+  # Installs virt-manager and enables dconf automatically.
+  programs.virt-manager.enable = true;
+
+  # Enable nested virtualization for AMD CPUs (aevora and zephyrus).
+  boot.extraModprobeConfig = ''
+    options kvm_amd nested=1
+  '';
+
+  # Allow guest DHCP/DNS traffic on libvirt's default NAT bridge.
+  networking.firewall.trustedInterfaces = ["virbr0"];
+
+  # Grant user access to KVM hardware acceleration and libvirtd.
+  users.users.ahsan.extraGroups = [
+    "kvm"
+    "libvirtd"
+  ];
+
+  # Popular QEMU, SPICE, disk-tool, and Windows guest driver packages.
+  environment.systemPackages = with pkgs; [
+    guestfs-tools
+    qemu_kvm
+    spice
+    spice-gtk
+    spice-protocol
+    swtpm
+    virt-viewer
+    virtio-win
+    virtiofsd
+    win-spice
+  ];
+}
