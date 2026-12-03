@@ -1,0 +1,68 @@
+name: Update upstream Emacs packages
+
+on:
+  schedule:
+    - cron: "0 23 * * 0" # Weekly on Sunday 23:00 UTC (Monday 05:00 Asia/Dhaka)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-emacs-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Update upstream Emacs lock.json
+        run: |
+          nix run .#update-emacs-packages -- --summary-file /tmp/emacs-update-summary.md
+
+      - name: Evaluate Emacs derivations for all hosts
+        run: |
+          nix eval --no-write-lock-file .#nixosConfigurations.aevora.config.home-manager.users.ahsan.programs.emacs.finalPackage.drvPath
+          nix eval --no-write-lock-file .#nixosConfigurations.zephyrus.config.home-manager.users.ahsan.programs.emacs.finalPackage.drvPath
+
+      - name: Build PR body
+        id: body
+        run: |
+          {
+            echo "Automated weekly update of upstream Git Emacs packages (\`modules/home/emacs/upstream/lock.json\`)."
+            echo ""
+            echo "Both \`aevora\` and \`zephyrus\` Emacs derivations evaluated cleanly."
+            echo ""
+            if [ -s /tmp/emacs-update-summary.md ]; then
+              cat /tmp/emacs-update-summary.md
+            fi
+          } > /tmp/pr-body.md
+
+      - name: Create Pull Request
+        id: cpr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          commit-message: "chore(emacs): update upstream Emacs packages"
+          title: "chore(emacs): update upstream Emacs packages"
+          body-path: /tmp/pr-body.md
+          branch: chore/update-emacs-packages
+          delete-branch: true
+          labels: |
+            dependencies
+            automated
+
+      - name: Auto-merge Pull Request
+        if: >-
+          steps.cpr.outputs.pull-request-url != '' &&
+          (steps.cpr.outputs.pull-request-operation == 'created' ||
+           steps.cpr.outputs.pull-request-operation == 'updated')
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
+        run: |
+          gh pr merge "$PR_URL" --auto --squash --delete-branch \
+            || gh pr merge "$PR_URL" --squash --delete-branch
