@@ -4,27 +4,9 @@
 
 - [ ] Determine if there a cli, tool or a custom way to ingest files and feed the context to the LLM for the task in the prompt
 
-- [x] Confirm that nix-dots has a complete podman and distrobox setup. If not make the setup complete.
-
-- [x] Setup bees for my nixos setup
-
-- [x] Setup bat-extras in the existing bat module in ./modules/home/ directory
-
-- [ ] Determine how power management is setup in nix-dots
-
-- [x] `Important`: Setup noctalia-shell for noctalia.dev, noctalia-greeter, and luciole. You must use flakes and home-manager for these setups
-
-  1.  For setting up noctalia-shell, read and understand from docs in https://docs.noctalia.dev/noctalia/ . Make sure to install v5 of noctalia-shell. More importantly read and understand at most of the files that contain config files in /var/home/ahsan/.local/state/noctalia so that you can write the noctalia-shell module. Look at the attached screenshot, which is the noctalia-shell config I want to have. You must use custom nix code and nix syntax for configuring noctalia-shell. The custom noctalia-shell module will be located in ./modules/home as shell.nix in noctalia folder in ./modules/home. Determine if it is possible to install plugins using nix as well. If yes, then install the plugins I alread have in ~/.local/state/noctalia using nix.
-
-  2.  For noctalia-greeter, read and understand its docs from https://docs.noctalia.dev/greeter/ .And the nix file will be greeter.nix in ./modules/home noctalia as well. You must use custom nix code and nix syntax for configuring noctalia greeter. Finally the noctalia greeter must sync with noctalia shell itself.
-
-  3.  Finally for luciole read and understand its docs from https://docs.noctalia.dev/luciole/settings/. The nix file will be luciole.nix in ./modules/home/noctalia as well. You must use custom nix code and nix syntax for configuring luciole.
-
-- [x] `Important`: Install the latest texlive packages from their upstream sources. But the packages must go through nix when being installed from upstream sources. Determine how to do that.
-
 - [ ] `Important:` Add bazzite's gaming related features to nix-dots. Perform proper research for this task.
 
-- [ ] `Important:` Setup impermanence for nix-dots Use it to manage all secrets using; use my custom git setup from the bash script git-setup as a reference for secrets that needs to managed. There might be other secrets that need protecting. You also have to determine that. Use the config files from the following nixos configurations in github as references agenix setups:
+- [ ] `Important:` Setup impermanence for nix-dots Use it to manage all secrets using; use my custom git setup from the bash script git-setup as a reference for secrets that needs to managed. There might be other secrets that need protecting. You also have to determine that. Read and understand the following nixos configuration repos. Use the config files as references agenix setups:
 
   - https://github.com/ryanbas21/nixos-configuration
   - https://github.com/ryan4yin/nix-config
@@ -41,13 +23,11 @@
 
 - [ ] Determine if nixpak from https://github.com/nixpak/nixpak be useful. It will be useful for sandboxing gui applications since it is using bwrap.
 
-- [ ] Setup zoom in nixos
+- [x] Setup zoom in nixos
 
-- [ ] Also add repomix to package list
+- [ ] Also add repomix, appflowy, bazaar, blender, brave-origin
 
-- [ ] Use stylix to setup tokyonight colorscheme
-
-- [ ] Setup hp printer in nixos
+- [x] Setup hp printer in nixos
 
 - [x] Properly setup my new emacs configuration in nix. Use some emacs.nix code from hilsner
 
@@ -55,7 +35,7 @@
 
 - [ ] `Important`: Is there a tool that optimizes a prompt without the use of any LLM model?
 
-- [ ] Find all the electron based apps in the current repo and add `--ozone-platform=wayland` to their desktop launcher
+- [ ] Find all the electron based apps in nix-dots and add `--ozone-platform=wayland` to their desktop launcher
 
 ## CURATED REGULAR SKILLS
 
@@ -136,6 +116,26 @@ Since we are not configuring any of the above packages, the tree structure and w
 - [x] Read and understand https://github.com/xddxdd/nix-cachyos-kernel . Then setup and install cachyos kernel and nvidia gpus using this link as a flake. Make sure the setup is complete. And I am not interested in zfs.
 
 - [x] Use `disk_setup-arch.md` and `ssd-identifiers.txt` as source-of-truth files to understand how I want my disks filesystem to be setup. But keep in mind that the disk_setup-arch.md file is optimized for an arch linux system and you need to optimize the disk filesystem for NixOS instead. Use disko from https://github.com/nix-community/disko to setup the disks configurations. And use identifiers from `ssd-identifiers.txt` instead of UUID to make the the process of disko setup more reproducible. Use the config files from the following nixos configurations in github as references for luks and btrfs. Also research on lvm as well. Since I want to use full-disk encryption, you also need to decide on how to partition the boot drive(s) and what bootloader to use. You can use systemd-boot, grub or limine.
+
+- [x] Use stylix to setup tokyonight colorscheme
+
+- [x] Confirm that nix-dots has a complete podman and distrobox setup. If not make the setup complete.
+
+- [x] Setup bees for my nixos setup
+
+- [x] Setup bat-extras in the existing bat module in ./modules/home/ directory
+
+- [x] Determine how power management is setup in nix-dots
+
+- [x] `Important`: Setup noctalia-shell for noctalia.dev, noctalia-greeter, and luciole. You must use flakes and home-manager for these setups
+
+  1.  For setting up noctalia-shell, read and understand from docs in https://docs.noctalia.dev/noctalia/ . Make sure to install v5 of noctalia-shell. More importantly read and understand at most of the files that contain config files in /var/home/ahsan/.local/state/noctalia so that you can write the noctalia-shell module. Look at the attached screenshot, which is the noctalia-shell config I want to have. You must use custom nix code and nix syntax for configuring noctalia-shell. The custom noctalia-shell module will be located in ./modules/home as shell.nix in noctalia folder in ./modules/home. Determine if it is possible to install plugins using nix as well. If yes, then install the plugins I alread have in ~/.local/state/noctalia using nix.
+
+  2.  For noctalia-greeter, read and understand its docs from https://docs.noctalia.dev/greeter/ .And the nix file will be greeter.nix in ./modules/home noctalia as well. You must use custom nix code and nix syntax for configuring noctalia greeter. Finally the noctalia greeter must sync with noctalia shell itself.
+
+  3.  Finally for luciole read and understand its docs from https://docs.noctalia.dev/luciole/settings/. The nix file will be luciole.nix in ./modules/home/noctalia as well. You must use custom nix code and nix syntax for configuring luciole.
+
+- [x] `Important`: Install the latest texlive packages from their upstream sources. But the packages must go through nix when being installed from upstream sources. Determine how to do that.
 
 ## Configs to Port
 
