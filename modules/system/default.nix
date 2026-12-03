@@ -13,6 +13,7 @@
     ./openssh
     ./pkgs
     ./portal
+    ./printing
     ./security
     ./sound
     ./stylix

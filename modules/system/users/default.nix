@@ -2,6 +2,7 @@
   users.users.ahsan = {
     isNormalUser = true;
     uid = 1000;
+    linger = true;
     description = "Ahsanur Rahman";
     extraGroups = [
       "wheel"
@@ -9,8 +10,9 @@
       "video"
       "input"
       "i2c"
+      "lp"
+      "scanner"
       "networkmanager"
-      "podman"
     ];
     shell = pkgs.zsh;
   };
