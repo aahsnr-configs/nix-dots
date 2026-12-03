@@ -10,6 +10,18 @@
 
 - [x] Setup bat-extras in the existing bat module in ./modules/home/ directory
 
+- [ ] Determine how power management is setup in nix-dots
+
+- [x] `Important`: Setup noctalia-shell for noctalia.dev, noctalia-greeter, and luciole. You must use flakes and home-manager for these setups
+
+  1.  For setting up noctalia-shell, read and understand from docs in https://docs.noctalia.dev/noctalia/ . Make sure to install v5 of noctalia-shell. More importantly read and understand at most of the files that contain config files in /var/home/ahsan/.local/state/noctalia so that you can write the noctalia-shell module. Look at the attached screenshot, which is the noctalia-shell config I want to have. You must use custom nix code and nix syntax for configuring noctalia-shell. The custom noctalia-shell module will be located in ./modules/home as shell.nix in noctalia folder in ./modules/home. Determine if it is possible to install plugins using nix as well. If yes, then install the plugins I alread have in ~/.local/state/noctalia using nix.
+
+  2.  For noctalia-greeter, read and understand its docs from https://docs.noctalia.dev/greeter/ .And the nix file will be greeter.nix in ./modules/home noctalia as well. You must use custom nix code and nix syntax for configuring noctalia greeter. Finally the noctalia greeter must sync with noctalia shell itself.
+
+  3.  Finally for luciole read and understand its docs from https://docs.noctalia.dev/luciole/settings/. The nix file will be luciole.nix in ./modules/home/noctalia as well. You must use custom nix code and nix syntax for configuring luciole.
+
+- [x] `Important`: Install the latest texlive packages from their upstream sources. But the packages must go through nix when being installed from upstream sources. Determine how to do that.
+
 - [ ] `Important:` Add bazzite's gaming related features to nix-dots. Perform proper research for this task.
 
 - [ ] `Important:` Setup impermanence for nix-dots Use it to manage all secrets using; use my custom git setup from the bash script git-setup as a reference for secrets that needs to managed. There might be other secrets that need protecting. You also have to determine that. Use the config files from the following nixos configurations in github as references agenix setups:
@@ -37,7 +49,7 @@
 
 - [ ] Setup hp printer in nixos
 
-- [ ] Properly setup my new emacs configuration in nix. Use some emacs.nix code from hilsner
+- [x] Properly setup my new emacs configuration in nix. Use some emacs.nix code from hilsner
 
 - [ ] `Important` Finish the handoff tasks for antigravity module. Also determine if mcp configs, skills, etc., can be setup as well.
 
@@ -129,27 +141,27 @@ Since we are not configuring any of the above packages, the tree structure and w
 
 Look at $HOME and $HOME/.config and port the following config files to NixOS
 
-- [ ] ~/.zshrc
-- [ ] atuin
-- [ ] bat + bat-extras
-- [ ] cava
-- [ ] direnv
-- [ ] fastfetch
-- [ ] fd
-- [ ] fzf
-- [ ] gh
+- [x] ~/.zshrc
+- [x] atuin
+- [x] bat + bat-extras
+- [x] cava
+- [x] direnv
+- [x] fastfetch
+- [x] fd
+- [x] fzf
+- [x] gh
 - [ ] ghostty
-- [ ] git
-- [ ] imv
-- [ ] kitty
-- [ ] lazygit
+- [x] git
+- [x] imv
+- [x] kitty
+- [x] lazygit
 - [ ] mise
-- [ ] noctalia
-- [ ] tealdeer
-- [ ] tmux
-- [ ] yazi
-- [ ] zathura
-- [ ] starship
+- [x] noctalia
+- [x] tealdeer
+- [x] tmux
+- [x] yazi
+- [x] zathura
+- [x] starship
 - [x] topgrade
 
 ## Flakes to write
@@ -160,4 +172,4 @@ Look at $HOME and $HOME/.config and port the following config files to NixOS
 
 - [ ] agy-fast + rtk + billion-context
 
-- [ ] token-optimizer [https://github.com/alexgreensh/token-optimizer] `TODO` Determmine if token-optimizer add any benefit alongside agy-fast + rtk + billion-context. [Answer:] token-optimizer cannot be used since it is in beta for antigravity.
+- [x] token-optimizer [https://github.com/alexgreensh/token-optimizer] `TODO` Determmine if token-optimizer add any benefit alongside agy-fast + rtk + billion-context. [Answer:] token-optimizer cannot be used since it is in beta for antigravity.
