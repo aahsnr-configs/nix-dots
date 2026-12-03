@@ -1,14 +1,15 @@
-{pkgs, ...}: {
+{
+  lib,
+  pkgs,
+  ...
+}: {
   boot = {
-    consoleLogLevel = 5;
+    consoleLogLevel = 3;
 
     kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-latest-lto-x86_64-v3;
 
     kernelParams = [
-      "splash"
-      "loglevel=3"
       "nowatchdog"
-      "amd_pstate=active"
     ];
 
     loader = {
@@ -20,7 +21,7 @@
       systemd-boot = {
         enable = true;
         editor = false;
-        configurationLimit = 50;
+        configurationLimit = lib.mkDefault 15;
       };
 
       timeout = 5;

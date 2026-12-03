@@ -1,6 +1,4 @@
-{ pkgs, ... }:
-
-{
+{pkgs, ...}: {
   programs = {
     thunar = {
       enable = true;
@@ -18,4 +16,7 @@
     tumbler.enable = true;
     gvfs.enable = true;
   };
+
+  # Archive manager backend for thunar-archive-plugin.
+  environment.systemPackages = [pkgs.file-roller];
 }

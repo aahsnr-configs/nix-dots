@@ -1,15 +1,15 @@
 {...}: {
   services.openssh = {
     enable = true;
-    allowSFTP = false;
     ports = [47];
     settings = {
       PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
       AllowUsers = ["ahsan"];
-      AllowGroups = ["@wheel"];
+      AllowGroups = ["wheel"];
       UseDns = false;
       X11Forwarding = false;
-      PermitRootLogin = "prohibit-password";
+      PermitRootLogin = "no";
       AllowTcpForwarding = false;
       ClientAliveCountMax = 2;
       LogLevel = "VERBOSE";

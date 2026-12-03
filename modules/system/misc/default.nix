@@ -27,11 +27,9 @@
   environment = {
     homeBinInPath = true;
     localBinInPath = true;
-    shells = [pkgs.zsh];
-    # pathsToLink = [ "/share/zsh" ];
     variables = {
       EDITOR = "nvim";
-      BROWSER = "brave-browser";
+      BROWSER = "brave";
       TERMINAL = "kitty";
     };
   };
@@ -49,79 +47,39 @@
       brokerPackage = pkgs.dbus-broker;
       dbusPackage = pkgs.dbus;
     };
-    power-profiles-daemon.enable = true;
     flatpak.enable = true;
     sysprof.enable = true;
     udisks2.enable = true;
-    acpid.enable = true;
     upower.enable = true;
   };
 
   time = {
     timeZone = "Asia/Dhaka";
-    hardwareClockInLocalTime = true;
   };
 
-  systemd = {
-    services = {
-      flatpak-repo = {
-        description = "Ensure Flathub remote is configured for Flatpak";
-        wantedBy = ["multi-user.target"];
-        after = ["network-online.target"];
-        wants = ["network-online.target"];
-        path = [pkgs.flatpak];
-        serviceConfig.Type = "oneshot";
-        script = ''
-          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-        '';
-      };
-
-      flatpak-update = {
-        description = "Update system Flatpak applications and runtimes";
-        after = ["network-online.target" "flatpak-repo.service"];
-        wants = ["network-online.target"];
-        path = [pkgs.flatpak];
-        serviceConfig.Type = "oneshot";
-        script = ''
-          flatpak update --system -y --noninteractive
-          flatpak uninstall --system --unused -y --noninteractive
-        '';
-      };
+  systemd.services.flatpak-repo = {
+    description = "Ensure Flathub remote is configured for Flatpak";
+    wantedBy = ["multi-user.target"];
+    after = ["network-online.target"];
+    wants = ["network-online.target"];
+    path = [
+      pkgs.flatpak
+      pkgs.gnugrep
+    ];
+    unitConfig = {
+      StartLimitBurst = 5;
+      StartLimitIntervalSec = 120;
     };
-
-    timers.flatpak-update = {
-      description = "Weekly system Flatpak update timer";
-      wantedBy = ["timers.target"];
-      timerConfig = {
-        OnCalendar = "weekly";
-        Persistent = true;
-        RandomizedDelaySec = "30min";
-      };
+    serviceConfig = {
+      Type = "exec";
+      Restart = "on-failure";
+      RestartSec = "15s";
     };
-
-    user = {
-      services.flatpak-update-user = {
-        description = "Update user Flatpak applications and runtimes";
-        after = ["network-online.target"];
-        wants = ["network-online.target"];
-        path = [pkgs.flatpak];
-        serviceConfig.Type = "oneshot";
-        script = ''
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak update --user -y --noninteractive
-          flatpak uninstall --user --unused -y --noninteractive
-        '';
-      };
-
-      timers.flatpak-update-user = {
-        description = "Weekly user Flatpak update timer";
-        wantedBy = ["timers.target"];
-        timerConfig = {
-          OnCalendar = "weekly";
-          Persistent = true;
-          RandomizedDelaySec = "30min";
-        };
-      };
-    };
+    script = ''
+      if flatpak remotes --system --columns=name | grep -qx flathub; then
+        exit 0
+      fi
+      flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    '';
   };
 }

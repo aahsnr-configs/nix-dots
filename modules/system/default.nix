@@ -2,9 +2,7 @@
   imports = [
     #./asus
     ./bluetooth
-    ./catppuccin
     ./fonts
-    #./greeter
     ./hardware
     ./hyprland
     ./kernel
@@ -17,8 +15,11 @@
     ./portal
     ./security
     ./sound
+    ./stylix
+    ./thunar
     ./users
     ./virtualization
     ./zram
+    ../home/noctalia/greeter.nix
   ];
 }

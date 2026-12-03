@@ -6,11 +6,6 @@
     };
     firewall = {
       enable = true;
-      allowedTCPPorts = [
-        8081
-        4321
-        47
-      ];
       allowPing = false;
       logReversePathDrops = true;
       checkReversePath = "loose";

@@ -6,8 +6,7 @@
 {...}: {
   virtualisation.virtualbox.host = {
     enable = true;
-    # Requires nixpkgs.config.allowUnfree = true (set in modules/system/nix/default.nix).
-    enableExtensionPack = true;
+    enableExtensionPack = false;
     enableHardening = true;
     enableKvm = true;
     # Required by VirtualBox KVM backend (uses NAT networking).

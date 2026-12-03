@@ -7,8 +7,7 @@
 in {
   home.packages = with packages; [
     kilocode-cli
-    opencode2
-    oh-my-opencode
+    gemini-cli
     t3code-desktop
     zcode
     plannotator

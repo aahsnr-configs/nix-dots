@@ -1,6 +1,9 @@
 {pkgs, ...}: {
+  # Required for piper (gaming mouse configuration) and non-root ddcutil (monitor brightness).
+  services.ratbagd.enable = true;
+  hardware.i2c.enable = true;
+
   environment.systemPackages = with pkgs; [
-    aide
     bleachbit
     btop
     cached-nix-shell
@@ -8,16 +11,11 @@
     exfatprogs
     ffmpeg
     gnumake
-    gst_all_1.gst-plugins-base
-    gst_all_1.gst-plugins-good
-    gst_all_1.gst-plugins-ugly
-    gst_all_1.gst-plugins-bad
     imagemagick
     go
     jq
     file
     killall
-    linux-firmware
     mu
     nodejs_24
     openssl
@@ -27,22 +25,15 @@
     python313
     gcc
     tree
-    transmission_4-qt6
+    transmission_4-qt
     typescript
     unzip
     wget
     wl-clipboard
-    libvterm
     aubio
     brightnessctl
     ddcutil
     lm_sensors
     libqalculate
-    fftw
-    xkeyboard-config
-    cmake
-    ninja
-    pkg-config
-    tuigreet
   ];
 }

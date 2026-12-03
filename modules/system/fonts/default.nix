@@ -5,9 +5,9 @@
     fontconfig = {
       enable = true;
       defaultFonts = {
-        emoji = ["Noto color emoji"];
+        emoji = ["Noto Color Emoji"];
         monospace = ["JetBrains Mono"];
-        sansSerif = ["Rubik Regular"];
+        sansSerif = ["Inter"];
         serif = [
           "Noto Serif"
           "Noto Color Emoji"
@@ -28,8 +28,8 @@
       jetbrains-mono
       nerd-fonts.jetbrains-mono
       nerd-fonts.sauce-code-pro
+      nerd-fonts.symbols-only
       noto-fonts
-      noto-fonts-color-emoji
-     ];
+    ];
   };
 }

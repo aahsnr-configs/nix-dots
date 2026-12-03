@@ -1,7 +1,6 @@
 {
   nixpkgs,
   self,
-  catppuccin,
   chaotic,
   nixos-hardware,
   ...
@@ -12,7 +11,7 @@
   chaotic_nix = chaotic.homeManagerModules.default;
   hmModule = inputs.home-manager.nixosModules.home-manager;
   determinateModule = inputs.determinate.nixosModules.default;
-  caTppuccin = catppuccin.nixosModules.catppuccin;
+  stylixModule = inputs.stylix.nixosModules.stylix;
 
   home-manager = {
     useUserPackages = true;
@@ -25,7 +24,6 @@
     users.ahsan = {
       imports = [
         (import ../modules/home)
-        catppuccin.homeModules.catppuccin
       ];
     };
   };
@@ -39,9 +37,30 @@ in {
       ./aevora/disko.nix
       ./aevora/storage.nix
       system
+      {
+        # Intel 13th gen (Raptor Lake) + RTX 2080 Ti (Turing) desktop optimizations.
+        services = {
+          thermald.enable = true;
+          tuned.ppdSettings.main.battery_detection = false;
+        };
+        boot = {
+          extraModprobeConfig = ''
+            options kvm_intel nested=1
+          '';
+          initrd.kernelModules = [
+            "nvidia"
+            "nvidia_modeset"
+            "nvidia_uvm"
+            "nvidia_drm"
+          ];
+          loader.systemd-boot.configurationLimit = 30;
+        };
+        # Btrfs bees handles block-level deduplication across /nix on aevora.
+        nix.settings.auto-optimise-store = false;
+      }
       determinateModule
       hmModule
-      caTppuccin
+      stylixModule
       chaotic_nix
       {inherit home-manager;}
     ];
@@ -55,11 +74,18 @@ in {
       ./zephyrus/hardware-configuration.nix
       system
       {
-        boot.initrd.luks.devices."luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8".device = "/dev/disk/by-uuid/f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
+        boot = {
+          initrd.luks.devices."luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8".device = "/dev/disk/by-uuid/f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
+          resumeDevice = "/dev/mapper/luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
+          extraModprobeConfig = ''
+            options kvm_amd nested=1
+          '';
+        };
+        hardware.nvidia.powerManagement.finegrained = true;
       }
       hmModule
       determinateModule
-      caTppuccin
+      stylixModule
       chaotic_nix
       laptop
       {inherit home-manager;}

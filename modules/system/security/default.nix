@@ -4,13 +4,15 @@
   systemd.coredump.enable = false;
 
   services = {
+    clamav.updater = {
+      enable = true;
+      interval = "daily";
+      frequency = 1;
+    };
     jitterentropy-rngd.enable = true;
-    haveged.enable = true;
     sysstat.enable = true;
-    dbus.apparmor = "enabled";
+    gnome.gnome-keyring.enable = true;
   };
-
-  programs.atop.atopacctService.enable = true;
 
   security = {
     protectKernelImage = false;
@@ -36,33 +38,13 @@
       '';
     };
     rtkit.enable = true;
-    virtualisation.flushL1DataCache = "always";
-    forcePageTableIsolation = true;
     sudo.package = pkgs.sudo.override {withInsults = true;};
     apparmor = {
       enable = true;
       enableCache = true;
-      killUnconfinedConfinables = true;
-      packages = with pkgs; [
-        apparmor-pam
-        apparmor-utils
-        apparmor-parser
-        apparmor-profiles
-        apparmor-bin-utils
-        #apparmor-kernel-patches
-        #roddhjav-apparmor-rules
-        libapparmor
-      ];
+      killUnconfinedConfinables = false;
     };
-    audit = {
-      enable = true;
-      rules = ["-a exit,always -F arch=b64 -S execve"];
-      backlogLimit = 32;
-      failureMode = "printk";
-    };
-    auditd.enable = true;
     pam = {
-      services.ahsan.enableGnomeKeyring = true;
       loginLimits = [
         {
           domain = "*";

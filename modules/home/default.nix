@@ -1,4 +1,4 @@
-{pkgs, ...}: {
+{...}: {
   home = {
     username = "ahsan";
     homeDirectory = "/home/ahsan";
@@ -15,14 +15,6 @@
       TERMINAL = "kitty";
       EDITOR = "emacsclient -t -a 'emacs'";
       VISUAL = "emacsclient -c -a 'emacs'";
-    };
-
-    pointerCursor = {
-      package = pkgs.bibata-cursors;
-      name = "Bibata-Modern-Ice";
-      size = 14;
-      gtk.enable = true;
-      x11.enable = true;
     };
 
     # Consolidate PATH from export.zsh
@@ -66,6 +58,7 @@
     ./lazygit
     ./llm-agents
     ./mpv
+    ./noctalia
     ./nvim
     ./pay-respects
     ./pixi

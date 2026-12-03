@@ -12,24 +12,18 @@
   environment = {
     systemPackages = with pkgs; [
       libva-utils
-      nvidia-vaapi-driver
-      vulkan-loader
       vulkan-tools
       vulkan-validation-layers
-      xwayland
     ];
   };
 
   hardware = {
-    brillo.enable = false;
     graphics = {
       enable = true;
       enable32Bit = true;
       extraPackages = with pkgs; [
         egl-wayland
-        libva-vdpau-driver
         libvdpau-va-gl
-        nvidia-vaapi-driver
       ];
     };
     nvidia = {
@@ -37,7 +31,6 @@
       open = true;
       modesetting.enable = true;
       powerManagement.enable = true;
-      dynamicBoost.enable = true;
       nvidiaSettings = true;
     };
   };

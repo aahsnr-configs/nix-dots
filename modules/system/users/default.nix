@@ -8,17 +8,11 @@
       "audio"
       "video"
       "input"
-      "network"
+      "i2c"
       "networkmanager"
-      "plugdev"
-      "libvirtd"
-      "mysql"
-      "docker"
       "podman"
-      "git"
     ];
     shell = pkgs.zsh;
-    packages = with pkgs; [git];
   };
   programs.zsh.enable = true;
 }

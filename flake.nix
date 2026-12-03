@@ -64,12 +64,27 @@
 
     llm-agents-nix.url = "github:numtide/llm-agents.nix";
 
+    luciole = {
+      url = "github:noctalia-dev/luciole";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Do not override nixpkgs on nix-cachyos-kernel so patches and binary cache match upstream.
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
-    nix-doom-emacs-unstraightened = {
-      url = "github:marienz/nix-doom-emacs-unstraightened";
+    noctalia = {
+      url = "github:noctalia-dev/noctalia";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    noctalia-greeter = {
+      url = "github:noctalia-dev/noctalia-greeter";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    noctalia-plugins = {
+      url = "github:noctalia-dev/official-plugins";
+      flake = false;
     };
 
     ponytail = {
@@ -121,6 +136,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    stylix = {
+      url = "github:nix-community/stylix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # yazi = {
     #   url = "github:sxyazi/yazi";
     #   inputs.nixpkgs.follows = "nixpkgs";
@@ -134,8 +154,43 @@
 
   outputs = inputs: let
     nixosConfigurations = import ./hosts inputs;
+    system = "x86_64-linux";
+    pkgs = inputs.nixpkgs.legacyPackages.${system};
+    updateEmacsPackages = pkgs.writeShellApplication {
+      name = "update-emacs-packages";
+      runtimeInputs = with pkgs; [
+        emacs-nox
+        git
+        nix
+        python3
+      ];
+      text = ''
+        exec python3 ${./modules/home/emacs/upstream/update.py} "$@"
+      '';
+    };
+    updateTexlivePackages = pkgs.writeShellApplication {
+      name = "update-texlive-packages";
+      runtimeInputs = with pkgs; [
+        git
+        nix
+        python3
+      ];
+      text = ''
+        exec python3 ${./modules/home/texlive/upstream/update.py} "$@"
+      '';
+    };
   in {
     inherit nixosConfigurations;
     diskoConfigurations.aevora = import ./hosts/aevora/disko.nix;
+    apps.${system} = {
+      update-emacs-packages = {
+        type = "app";
+        program = "${updateEmacsPackages}/bin/update-emacs-packages";
+      };
+      update-texlive-packages = {
+        type = "app";
+        program = "${updateTexlivePackages}/bin/update-texlive-packages";
+      };
+    };
   };
 }

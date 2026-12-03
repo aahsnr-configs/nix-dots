@@ -1,4 +1,4 @@
-# QEMU/KVM + libvirt host virtualization stack for AMD hosts (nixos-unstable).
+# QEMU/KVM + libvirt host virtualization stack (nixos-unstable).
 # Note: OVMF/UEFI + Secure Boot firmware images are wired automatically by libvirtd
 # in nixos-unstable under /run/libvirt/nix-ovmf/.
 {pkgs, ...}: {
@@ -18,7 +18,7 @@
 
       qemu = {
         package = pkgs.qemu_kvm;
-        runAsRoot = true;
+        runAsRoot = false;
         # Emulated TPM 2.0 (required for Windows 11 and Secure Boot guests).
         swtpm.enable = true;
         # High-performance host-to-guest folder sharing via virtiofs.
@@ -32,11 +32,6 @@
 
   # Installs virt-manager and enables dconf automatically.
   programs.virt-manager.enable = true;
-
-  # Enable nested virtualization for AMD CPUs (aevora and zephyrus).
-  boot.extraModprobeConfig = ''
-    options kvm_amd nested=1
-  '';
 
   # Allow guest DHCP/DNS traffic on libvirt's default NAT bridge.
   networking.firewall.trustedInterfaces = ["virbr0"];

@@ -1,6 +1,5 @@
-{ lib, ... }:
-with lib;
-{
+{lib, ...}:
+with lib; {
   boot.kernel.sysctl = {
     # Hide kptrs even for processes with CAP_SYSLOG
     "kernel.kptr_restrict" = mkOverride 500 2;
@@ -20,9 +19,9 @@ with lib;
     # Prevent bogus ICMP errors from filling up logs.
     "net.ipv4.icmp_ignore_bogus_error_responses" = mkDefault "1";
     # Reverse path filtering causes the kernel to do source validation of
-    # packets received from all interfaces. This can mitigate IP spoofing.
-    "net.ipv4.conf.default.rp_filter" = mkDefault "1";
-    "net.ipv4.conf.all.rp_filter" = mkDefault "1";
+    # packets received from all interfaces (2 = loose, matching firewall checkReversePath).
+    "net.ipv4.conf.default.rp_filter" = mkDefault "2";
+    "net.ipv4.conf.all.rp_filter" = mkDefault "2";
     # Do not accept IP source route packets (we're not a router)
     "net.ipv4.conf.all.accept_source_route" = mkDefault "0";
     "net.ipv6.conf.all.accept_source_route" = mkDefault "0";
@@ -65,10 +64,8 @@ with lib;
     "befs"
     "cramfs"
     "efs"
-    "erofs"
     "exofs"
     "freevxfs"
-    "f2fs"
     "hfs"
     "hpfs"
     "jfs"
