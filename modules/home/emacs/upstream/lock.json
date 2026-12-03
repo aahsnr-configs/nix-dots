@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T01:16:45Z",
+  "generatedAt": "2026-12-03T07:41:14Z",
   "packages": {
     "a": {
       "source": "melpa",
@@ -553,9 +553,9 @@
       "source": "gnu-elpa",
       "fetcher": "github",
       "url": "https://github.com/protesilaos/denote-org.git",
-      "rev": "bf72744331f8bc3d565d1e23ebc200174cd88bb4",
+      "rev": "a2e41458a014ebeefa19b197801ab7792b2ae05a",
       "date": "20261203",
-      "hash": "sha256-2VNOHXJmqBg3xuaDGaLEWnEyB1dqYPibXaeJe1agcYI=",
+      "hash": "sha256-4k6WVHs9EP7nGw+Wpvvl3/nSAU0bbWc3z5gu8kyiOk8=",
       "requires": [
         "denote"
       ],
@@ -690,9 +690,9 @@
       "source": "melpa",
       "fetcher": "github",
       "url": "https://github.com/seagle0128/doom-modeline.git",
-      "rev": "55b155c7175cbfb6665429f87b921398ac0e2140",
+      "rev": "057ec6d33bac21276829f667e74c49909e719ddd",
       "date": "20261203",
-      "hash": "sha256-tMs9m2Dj0H1Wb9rXJopGarVdDfhgA4FuRD1GW5Gyp74=",
+      "hash": "sha256-bsdFN1a6HhzsYABJ9Q4E723UrX+sQSMGpw066y9lRpY=",
       "requires": [
         "compat",
         "nerd-icons",
@@ -706,9 +706,9 @@
       "source": "custom",
       "fetcher": "github",
       "url": "https://github.com/doomemacs/snippets.git",
-      "rev": "03915f942cfdc3001b7f5cc38355e2a0ebcdeec0",
+      "rev": "888f0d309579c038e2e585ed52d1f85ff66a75c7",
       "date": "20261203",
-      "hash": "sha256-Uh5NGdUNThLde0c2eK5xrlHNk/8QhHLifeNchw4rVoo=",
+      "hash": "sha256-Fent2cOzpLW6ztjkfvJ+KXavK8vp6QTO0BT+gbekL00=",
       "requires": [
         "yasnippet"
       ],
