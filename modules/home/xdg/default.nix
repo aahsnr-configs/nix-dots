@@ -64,6 +64,11 @@
           "unknown"
         ]);
 
+      zoom = xdgAssociations "x-scheme-handler" ["Zoom"] [
+        "zoommtg"
+        "zoomus"
+      ];
+
       # XDG MIME types
       associations = builtins.mapAttrs (_: v: (map (e: "${e}.desktop") v)) (
         {
@@ -75,6 +80,7 @@
         // audio
         // video
         // browser
+        // zoom
       );
     in {
       enable = true;

@@ -15,6 +15,7 @@
       TERMINAL = "kitty";
       EDITOR = "emacsclient -t -a 'emacs'";
       VISUAL = "emacsclient -c -a 'emacs'";
+      DOCKER_HOST = "unix://$XDG_RUNTIME_DIR/podman/podman.sock";
     };
 
     # Consolidate PATH from export.zsh
@@ -81,6 +82,7 @@
     ./yazi
     ./zathura
     ./zen-browser
+    ./zoom
     ./zsh
     ./zoxide
   ];

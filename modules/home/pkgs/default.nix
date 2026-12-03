@@ -17,6 +17,7 @@
     ticktick
     onlyoffice-desktopeditors
     papirus-icon-theme
+    repomix
     tasks
   ];
 }
