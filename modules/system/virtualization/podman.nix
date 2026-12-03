@@ -19,7 +19,6 @@
         dns_enabled = true;
       };
       dockerCompat = true;
-      dockerSocket.enable = true;
     };
   };
 
@@ -36,7 +35,6 @@
       dive
       podman-tui
       pods
-      podman-compose
       xhost
     ];
   };

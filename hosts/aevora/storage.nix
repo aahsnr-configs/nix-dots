@@ -54,12 +54,18 @@ in {
     };
   };
 
-  # Enforce restrictive snapshot permissions and No-CoW (+C) on high-churn / VM directories.
+  # Enforce restrictive snapshot permissions, subvolume isolation, and No-CoW (+C) on high-churn / VM / container directories.
   systemd.tmpfiles.rules = [
     "z /.snapshots 0750 root root -"
     "z /home/.snapshots 0750 root root -"
     "d /var/lib/libvirt/images 0755 root root -"
     "h /var/lib/libvirt/images - - - - +C"
+    "v /var/lib/containers 0755 root root -"
+    "h /var/lib/containers - - - - +C"
+    "d /home/ahsan/.local 0755 ahsan users -"
+    "d /home/ahsan/.local/share 0755 ahsan users -"
+    "v /home/ahsan/.local/share/containers 0755 ahsan users -"
+    "h /home/ahsan/.local/share/containers - - - - +C"
     "h /var/log - - - - +C"
     "h /var/cache - - - - +C"
     "h /var/tmp - - - - +C"

@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -10,6 +11,7 @@
     "noctalia"
     (lib.getExe' pyprland "pypr")
     "thunar --daemon"
+    "${lib.getExe pkgs.xhost} +si:localuser:${config.home.username}"
   ];
 in {
   # Home Manager handles D-Bus, the session target, udiskie and cliphist.
