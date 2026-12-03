@@ -1,0 +1,826 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02",
+  "mirrors": {
+    "ctan": "https://mirror.ctan.org/systems/texlive/tlnet",
+    "archive": "https://texlive.info/tlnet-archive/2026/12/02/tlnet"
+  },
+  "packages": {
+    "aidisclose": {
+      "revision": 79452,
+      "version": "1.12.0",
+      "sha512": "8efb53fe22ba97465d92352674ba8123c412cbd98a5465dd7538b4b81c3803d90c6ea4409ceec05ab2b398c72baaa1554beae883f541d0699cf8907e1fa7d28d",
+      "shortdesc": "Generate disclosure statements and checklists for the use of generative AI",
+      "deps": [],
+      "fontMaps": []
+    },
+    "algorithm2e": {
+      "revision": 77682,
+      "version": "5.2",
+      "sha512": "f627d29db1607f59eac3885af7071de6365a7e5c90dd85d685cd97b2a9d5824fabeaafefde3cd6570a7f35afc560bf8a4238267b20a45414f2c75afc199f4d28",
+      "shortdesc": "Floating algorithm environment with algorithmic keywords",
+      "deps": [],
+      "fontMaps": []
+    },
+    "amscls": {
+      "revision": 77682,
+      "version": "2.20.6",
+      "sha512": "84f4f0dcd7844ed51c6f2ab5bfb97b78e4beabd77f6f037ba2b853fd048646f746a4b39218a0b36e5f67a63d563046a2c4aa2169c3131577f369927659531792",
+      "shortdesc": "AMS document classes for LaTeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "amsfonts": {
+      "revision": 77682,
+      "version": "3.04",
+      "sha512": "be514397b9844ae4a4f2e4f8c79d78e8b3b434bacffc18ccde3cbca462bfc49cbf7affd75b70fb013266c00f8f9be8636729ee18ee1274b0241ad74293751450",
+      "shortdesc": "TeX fonts from the American Mathematical Society",
+      "deps": [],
+      "fontMaps": [
+        "Map euler.map",
+        "MixedMap cm.map",
+        "MixedMap cmextra.map",
+        "MixedMap cyrillic.map",
+        "MixedMap latxfont.map",
+        "MixedMap symbols.map"
+      ]
+    },
+    "amsmath": {
+      "revision": 80868,
+      "version": "80868",
+      "sha512": "e86ea09fbde28557ee62aa7efe9153850591bda991f94b2eb8544e15a61d1bc6f995323f621cc35a80eb300bc03c6b265fba0b76844c932a7d96109c8d7a7ae4",
+      "shortdesc": "AMS mathematical facilities for LaTeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "atbegshi": {
+      "revision": 79461,
+      "version": "1.19",
+      "sha512": "35d16e9d0566ec7bf7928fc443f763a942e9e93499dbed4d83416bfa33cf39dd0a6003dfb3f220cac5b28b950bb3224887ffeeab94ba744098b63d23187fd66b",
+      "shortdesc": "Execute stuff at \\shipout time",
+      "deps": [],
+      "fontMaps": []
+    },
+    "atveryend": {
+      "revision": 79461,
+      "version": "1.12",
+      "sha512": "bf4e066a4b8c3a346471234ba1708a9c770d5ec761bfdd04beadff150b6b2be93bfc9f5756b4213059f65f8dc514d395afa021c1581dc786cc4fab5e0415fd15",
+      "shortdesc": "Hooks at the very end of a document",
+      "deps": [],
+      "fontMaps": []
+    },
+    "auxhook": {
+      "revision": 79461,
+      "version": "1.6",
+      "sha512": "0a81cff4887cad14b89839c85ef3ed7be06eebbe4c105b28b17f58198d04d630ea2351b9bc6bd7a10a5590bf2a1a660cd5d388b45a9180e01d72dbaada53742b",
+      "shortdesc": "Hooks for auxiliary files",
+      "deps": [],
+      "fontMaps": []
+    },
+    "beamer": {
+      "revision": 80053,
+      "version": "3.78",
+      "sha512": "9891fe308fcd19d8445b27f2bd2cde5e3f17c8162ed663954e5bbb336aa92709f2e6d28473c87390a6f398e4f8bb425682f757df0f968e3f7c88261e2ca7b92b",
+      "shortdesc": "A LaTeX class for producing presentations and slides",
+      "deps": [
+        "amscls",
+        "amsfonts",
+        "amsmath",
+        "atbegshi",
+        "etoolbox",
+        "geometry",
+        "hyperref",
+        "iftex",
+        "pgf",
+        "translator",
+        "xcolor"
+      ],
+      "fontMaps": []
+    },
+    "biblatex": {
+      "revision": 81371,
+      "version": "3.23",
+      "sha512": "640ea9e649955dd55b8a5960f412d9c4fd04b86a95e2094c6422af069f41210c15a236f7dc96d849741f2793267948790669f05ad5219cdb05993d256c3b43eb",
+      "shortdesc": "Sophisticated Bibliographies in LaTeX",
+      "deps": [
+        "etoolbox",
+        "kvoptions",
+        "logreq",
+        "pdftexcmds",
+        "url"
+      ],
+      "fontMaps": []
+    },
+    "bigintcalc": {
+      "revision": 79461,
+      "version": "1.5",
+      "sha512": "e7230b29a08d1ef9d84254eff59c4db1dce1a9afd2a8d70f8e71c14f34a2d8fdd7f87840d2df055fba1821170504a2519bc7d73e719cca33cc03e74e171a62c1",
+      "shortdesc": "Integer calculations on very large numbers",
+      "deps": [],
+      "fontMaps": []
+    },
+    "bitset": {
+      "revision": 79461,
+      "version": "1.3",
+      "sha512": "fec1098a0affe5ac333cf813ed2183b7c2975ffd9f1dc281bcc7f9c608592ce5139b40b5b65363378d079b9bb77ae4a837916d6641476f312f681815ad4141fa",
+      "shortdesc": "Handle bit-vector datatype",
+      "deps": [
+        "bigintcalc"
+      ],
+      "fontMaps": []
+    },
+    "bookmark": {
+      "revision": 80800,
+      "version": "1.33",
+      "sha512": "3bbe5ee2fb297396cf5fb9b356629cfc093126ff35f5068971e490b7f57978c0f150de2ade8600f6029854548dcbe4c7e886b7bc69207c6f7e27662cbad1b06e",
+      "shortdesc": "A new bookmark (outline) organization for hyperref",
+      "deps": [],
+      "fontMaps": []
+    },
+    "booktabs": {
+      "revision": 77682,
+      "version": "1.61803398",
+      "sha512": "9e0175d459c29cb5c13cbcdb966c45ef253c775f45d156ac5874bdf0b866e89652851411d9425e09c19287fb35bc255d588a3c59237b9d03179c0b91ba36ace7",
+      "shortdesc": "Publication quality tables in LaTeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "capt-of": {
+      "revision": 79618,
+      "version": "79618",
+      "sha512": "9efd83277da2b92149d6516ea6860bf09137a0bd62075a53759b09aaf3a8aa439cbd72d71592a4cf52919257961f7d3dd0ff002f1355ca9263efefdfc6bc9a1e",
+      "shortdesc": "Captions on more than floats",
+      "deps": [],
+      "fontMaps": []
+    },
+    "caption": {
+      "revision": 79618,
+      "version": "79618",
+      "sha512": "1d6fc7c2ca079fdeb6c6680d1cd7da86877fc4d4bfbca269fc4ebd58718e210856d52b17bc7599e6c3fb181c41ae8e45302ba86fe056f6c83fdfb513227041fe",
+      "shortdesc": "Customising captions in floating environments",
+      "deps": [],
+      "fontMaps": []
+    },
+    "chemgreek": {
+      "revision": 77682,
+      "version": "1.1a",
+      "sha512": "d49d94f008b65ceea1a457ba258a9747c020036192e94b29a5a61a0773f24cc3d44857f886184cda3bcc4fe8e52fba33b824fef1d4506877eab2375ef4c74d33",
+      "shortdesc": "Upright Greek letters in chemistry",
+      "deps": [],
+      "fontMaps": []
+    },
+    "cleveref": {
+      "revision": 79618,
+      "version": "0.21.4",
+      "sha512": "bd41ee9c370a3b2b7211397067970b0826571ef8c662526173f60b5f40c78ab10e771304e50d4e0d4c32413bbb229ba34cad49a04f601faf59af9d44edd8e17e",
+      "shortdesc": "Intelligent cross-referencing",
+      "deps": [],
+      "fontMaps": []
+    },
+    "csquotes": {
+      "revision": 79060,
+      "version": "5.2p",
+      "sha512": "32cf529ec20fa94d1f2789881ce10106850e0aab2ebf055a2ffe060dabc9621cd138d2f293ab89955fe2a5fe138d7117a50144a975764bd78836b6b76a9e2db1",
+      "shortdesc": "Context sensitive quotation facilities",
+      "deps": [
+        "etoolbox"
+      ],
+      "fontMaps": []
+    },
+    "datatool": {
+      "revision": 80133,
+      "version": "3.4.5",
+      "sha512": "4296e54bccfb8cdc3732653d126f25744f1c1ea22dc1337dcd4d716563bcf9d131d1bc698b09f67508b750ee50e3a1c7b6a00c298241ee00b3cb031c63818fe0",
+      "shortdesc": "Tools to load and manipulate data",
+      "deps": [
+        "fp",
+        "substr",
+        "xfor",
+        "xkeyval"
+      ],
+      "fontMaps": []
+    },
+    "enumitem": {
+      "revision": 79618,
+      "version": "3.11",
+      "sha512": "6bbdd89a92a18e8b59c9a9f1a2da203da7c34a73fefd4974a5b4dcd8c9ab457c20e8555a2f6c01eb55ef722ae8ee4a943dbca41b905d83c8eceba2b87917baa0",
+      "shortdesc": "Control layout of itemize, enumerate, description",
+      "deps": [],
+      "fontMaps": []
+    },
+    "environ": {
+      "revision": 79618,
+      "version": "0.3",
+      "sha512": "3205affa1fa7c1295488fbd81ced85dfda5f8d0e06566111a7c1001493b8e3ecf68c8ae7a98fcdb4b634af4444a220505751e21c6c595efa972e322158d8ffdd",
+      "shortdesc": "A new interface for environments in LaTeX",
+      "deps": [
+        "trimspaces"
+      ],
+      "fontMaps": []
+    },
+    "epstopdf": {
+      "revision": 71782,
+      "version": "2.36",
+      "sha512": "323b20d556be6e076303045a1484190c08deac0da6a9d31a0a4f24ec96da2f0fd159260b3a5e456500ee15727fff19d1dbc7e8c893adf88571f5ecf656d5afbd",
+      "shortdesc": "Convert EPS to PDF using Ghostscript",
+      "deps": [],
+      "fontMaps": []
+    },
+    "epstopdf-pkg": {
+      "revision": 79461,
+      "version": "2.11",
+      "sha512": "4a5121f3bc7e268b4e3201c2d441052cbc595b372bb49401844d313d24014e0021bef983b2ad1051cbc3ff165c93de0b8160548281e89e67a4abc3a8da5e12ee",
+      "shortdesc": "Call epstopdf \"on the fly\"",
+      "deps": [
+        "epstopdf"
+      ],
+      "fontMaps": []
+    },
+    "etexcmds": {
+      "revision": 79461,
+      "version": "1.7",
+      "sha512": "5d9d3fc05a3e097f4cf6bb486fde026e94d539fe3e7c3939468ab00127ce781308a12ab1bf58ffcac6dabe720e2f7176954baa46095b424b3c5b685a64a6ec33",
+      "shortdesc": "Avoid name clashes with e-TeX commands",
+      "deps": [],
+      "fontMaps": []
+    },
+    "etoolbox": {
+      "revision": 77682,
+      "version": "2.5m",
+      "sha512": "0de30a7f0329add368a764d28d5be57b23a5c552e80472d48b5e0c78be6c13c6e032bd09620ad2690198f88dbfcaa723dd22bdbf3054da1b63a8e115f7a45ecb",
+      "shortdesc": "e-TeX tools for LaTeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "euenc": {
+      "revision": 19795,
+      "version": "0.1h",
+      "sha512": "f5968e42b36d9c3ab7ae17d156283f8fc09f0c725dd1037cae3b232f94af11a8ee84507efd87cab901bdc8a34f0f72d831a078de205e9beec81c574bb65f79fb",
+      "shortdesc": "Unicode font encoding definitions for XeTeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "fancyhdr": {
+      "revision": 78348,
+      "version": "5.2",
+      "sha512": "2c27b7438d234a18f0128c52d43dce97dbba730db21f03ac61a33340cb2d2bdddd0447407920b51bfa3b3fc935048024ee0b7094fd184b079bb6ea38d76a0c70",
+      "shortdesc": "Extensive control of page headers and footers in LaTeX2e",
+      "deps": [],
+      "fontMaps": []
+    },
+    "filehook": {
+      "revision": 77682,
+      "version": "0.8b",
+      "sha512": "d1b88946c3c719dc65cb59b9f3a1add441aa033b05a446cdb05df42d6525e60ac45c8a09698259126b018819460e5c414d187a0d709da4b123b22fce0a8598a0",
+      "shortdesc": "Hooks for input files",
+      "deps": [],
+      "fontMaps": []
+    },
+    "fontspec": {
+      "revision": 79934,
+      "version": "2.9h",
+      "sha512": "e3841905e4babb74d2cdb74653cdc424b0ce353c3f9f9f17426654e539445cb763865a7a341dab21966bd3a17cfbfb4ca237f1257882d2901610c88e15e1deeb",
+      "shortdesc": "Advanced font selection in XeLaTeX and LuaLaTeX",
+      "deps": [
+        "euenc",
+        "iftex",
+        "l3kernel",
+        "l3packages",
+        "lm",
+        "xunicode"
+      ],
+      "fontMaps": []
+    },
+    "fp": {
+      "revision": 79618,
+      "version": "2.1d",
+      "sha512": "9399d3696aa91604c3cd80f6140d4670fbfb3b1ceddf2b340513ff1b28f220be06faf03a3e852bc4160b4dcaac24afd2ed3e3377b04b9779c21215811ca7bad2",
+      "shortdesc": "Fixed point arithmetic",
+      "deps": [],
+      "fontMaps": []
+    },
+    "geometry": {
+      "revision": 81301,
+      "version": "6.3a",
+      "sha512": "7d9738c04dd01584744ef3c66849bdeb857202bfccde3571d11a5c313262823acafdc7d144d3d7a8b2de492def6f4ff7ec9aa8957322849651d3e4f135d19c8a",
+      "shortdesc": "Flexible and complete interface to document dimensions",
+      "deps": [
+        "graphics",
+        "iftex"
+      ],
+      "fontMaps": []
+    },
+    "gettitlestring": {
+      "revision": 81207,
+      "version": "1.6a",
+      "sha512": "d74d33f5e21dfaa8c5445b6b49c7039da05298cfde8b3e66ec56f423d17aeee1cd8f3b266670331c9c5169848d3e28ac8b26d46e391923aa6b0b7f64de417afa",
+      "shortdesc": "Clean up title references",
+      "deps": [],
+      "fontMaps": []
+    },
+    "glossaries": {
+      "revision": 78800,
+      "version": "5.1",
+      "sha512": "52074c495960382f9436532aa2add8e578adb23595d5ce5b9f34fcfa16f4b339c7fa936de7f72a4c7481ff16c2b03e55c6426af9f272ddc1d3d1d8944a71ab6c",
+      "shortdesc": "Create glossaries and lists of acronyms",
+      "deps": [
+        "amsmath",
+        "datatool",
+        "etoolbox",
+        "mfirstuc",
+        "tracklang",
+        "xfor",
+        "xkeyval"
+      ],
+      "fontMaps": []
+    },
+    "graphics": {
+      "revision": 80868,
+      "version": "80868",
+      "sha512": "53c99e66f919de66df458f221f1e571c4cdd364dc8d9080affad641c1533cccaba05de924981b371a3436ca0bcc440db24cb65ae8cbadfc9c71280db94ca9d45",
+      "shortdesc": "The LaTeX standard graphics bundle",
+      "deps": [
+        "epstopdf-pkg",
+        "graphics-cfg",
+        "graphics-def"
+      ],
+      "fontMaps": []
+    },
+    "graphics-cfg": {
+      "revision": 41448,
+      "version": "41448",
+      "sha512": "e1015d360b56f63f1b9790daf16e2101e6af995bd1e45288ea604ae94e20196cab22e7e54d318aa79fa386123032a928be70a57154d409321e04f03ecf97ab75",
+      "shortdesc": "Sample configuration files for LaTeX color and graphics",
+      "deps": [],
+      "fontMaps": []
+    },
+    "graphics-def": {
+      "revision": 76719,
+      "version": "76719",
+      "sha512": "5fedc5bd4ac2313c920b23addb5753f6f90ec5def0b9f7e8fa6b31248c01a5246331f0d266d367d806931f61e824925099d9bf61f805f81c21385007f7f832b3",
+      "shortdesc": "Colour and graphics option files",
+      "deps": [],
+      "fontMaps": []
+    },
+    "hycolor": {
+      "revision": 79461,
+      "version": "1.10",
+      "sha512": "2da57e41723e7db7d610425d59eb290a1e20b6bcb0052fda9694fcd082f85d7d27e25f076932c1082ab608a7a6dcf2746cbc3fbfe51a0790b06298efdd48a6be",
+      "shortdesc": "Implements colour for packages hyperref and bookmark",
+      "deps": [],
+      "fontMaps": []
+    },
+    "hyperref": {
+      "revision": 80959,
+      "version": "7.01t",
+      "sha512": "9d44ae51ab4af005fd8c1abe9577ea617ca447bc9b24f4175cfdf157fb18ce631ccbc895a05aa27c899a269d0407ada2641c303fb0fb690e49240a0fcdda9254",
+      "shortdesc": "Extensive support for hypertext in LaTeX",
+      "deps": [
+        "atbegshi",
+        "auxhook",
+        "bitset",
+        "bookmark",
+        "etexcmds",
+        "gettitlestring",
+        "hycolor",
+        "iftex",
+        "infwarerr",
+        "intcalc",
+        "kvdefinekeys",
+        "kvoptions",
+        "kvsetkeys",
+        "letltxmacro",
+        "ltxcmds",
+        "nameref",
+        "pdfescape",
+        "pdftexcmds",
+        "refcount",
+        "rerunfilecheck",
+        "stringenc",
+        "url",
+        "zapfding"
+      ],
+      "fontMaps": []
+    },
+    "iftex": {
+      "revision": 81180,
+      "version": "1.0h",
+      "sha512": "5c64a42ca687120e5e5d8f0260ada903e60a79d5ca443ea8e7137c5953137a46421ab1f3d198ceb3103c6f9e59219e6d837adba2ac64c6e63efe7a4eb1d594f4",
+      "shortdesc": "Am I running under pdfTeX, XeTeX or LuaTeX?",
+      "deps": [],
+      "fontMaps": []
+    },
+    "infwarerr": {
+      "revision": 79461,
+      "version": "1.5",
+      "sha512": "646b6a43b4fe964192bcfe0b0af7149bcfdefbb1bd6f44806176c07e41fb3be17a6227329745e195649342a371f4044505c829f2075d5efb232ea93e5d535fa2",
+      "shortdesc": "Complete set of information/warning/error message macros",
+      "deps": [],
+      "fontMaps": []
+    },
+    "intcalc": {
+      "revision": 79461,
+      "version": "1.3",
+      "sha512": "94515d10212baead746e1fa1b39baca6146bf42eea09579a5b6c06a3649b08cc37a4dd0f9f4d2e4d1644e04ceaabdee0d26cc6c317e20450c06ddecd0e988bdb",
+      "shortdesc": "Expandable arithmetic operations with integers",
+      "deps": [],
+      "fontMaps": []
+    },
+    "ktbox": {
+      "revision": 76524,
+      "version": "0.0.1",
+      "sha512": "f7bcb8dd20328d9a6988c6eeab05e2994e0bdbf3dc5f1f6cc048f50c88589cbea2bfd80fa5abfb6cf2c3b7b3ccd22f472e4e7c2c4848a55065f5e53badb151f9",
+      "shortdesc": "Framework for semantic color, structured highlighting, and scholarly communication",
+      "deps": [],
+      "fontMaps": []
+    },
+    "kvdefinekeys": {
+      "revision": 79461,
+      "version": "1.6",
+      "sha512": "31c04dd6f185fdc807b4dc1901a04bdbba306ad4af95669ace38f9809bc15da5e60725993d16af60612797d5f74f1a09c40003a167293756abd4dffdb9afa1d7",
+      "shortdesc": "Define keys for use in the kvsetkeys package",
+      "deps": [],
+      "fontMaps": []
+    },
+    "kvoptions": {
+      "revision": 81194,
+      "version": "3.17",
+      "sha512": "6d62817dd3fde31212a589cadf6009bc5001e1ecb840f801a62ce0ae4a794be17823e51e1ac64797eeeb1ffdf1df6452c6d727363eb77f0d5a2deb2d8a8b1059",
+      "shortdesc": "Key value format for package options",
+      "deps": [],
+      "fontMaps": []
+    },
+    "kvsetkeys": {
+      "revision": 79461,
+      "version": "1.19",
+      "sha512": "2ed2a56d262ef1d14ad7de4ce580aa3dc12fa0d9358fabe56e1346617e7c8bd86aaa6e04d6101b3bf7515fbd7b4b48f0b8767f14f70db67c1c058c3af90ecfb1",
+      "shortdesc": "Key value parser with default handler support",
+      "deps": [],
+      "fontMaps": []
+    },
+    "latexmk": {
+      "revision": 81297,
+      "version": "4.90",
+      "sha512": "ac3b559457f7d5f5fcabf78176e492d523557a4b2877f98134c353734d6da0026cbaa4f0f63a272b0abeb3f157eb46a69911bed1f3ee655f1dc91c91e0d43e6c",
+      "shortdesc": "Fully automated LaTeX document generation",
+      "deps": [],
+      "fontMaps": []
+    },
+    "letltxmacro": {
+      "revision": 79461,
+      "version": "1.6",
+      "sha512": "7deeb4f044579ea2e80886fcedf12630f889ac40ca468c3195c3008d9258ca6212e96b10f3afb2c64c7f96d84291d23f85577415897e72faa5936ef2a82be7ff",
+      "shortdesc": "Let assignment for LaTeX macros",
+      "deps": [],
+      "fontMaps": []
+    },
+    "listings": {
+      "revision": 77682,
+      "version": "1.11b",
+      "sha512": "8426c11e86671f3f7c9e7bea477b56ba36111b562606737785eb96abb8fc26b872da6e78a4ec0c77a79de57fa7686bf664f5e672415b121a7e8296ac702c962e",
+      "shortdesc": "Typeset source code listings using LaTeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "lm": {
+      "revision": 77682,
+      "version": "2.005",
+      "sha512": "c4fae36dbf06177583c2dd3431176deca7f6fc1919a2aa9d7dbef89b77f26501e7d323dbda3a72fb3c9644074f8c4aec90d0389d72d87ab4dd38efd99b757d5b",
+      "shortdesc": "Latin modern fonts in outline formats",
+      "deps": [],
+      "fontMaps": [
+        "Map lm.map"
+      ]
+    },
+    "lm-math": {
+      "revision": 67718,
+      "version": "1.959",
+      "sha512": "2fad475b347824d564525de51ed5bd1cc7ab2fc27fd826a00e86ebabd7d85afce2f7a4c85d9620c9b66d14ea0c813a269a13843a0b27eb7d0ca3e294114aad26",
+      "shortdesc": "OpenType maths fonts for Latin Modern",
+      "deps": [],
+      "fontMaps": []
+    },
+    "logreq": {
+      "revision": 53003,
+      "version": "1.0",
+      "sha512": "df61c0c6c0b8520f5ec38780d8eb69cfd5fccd21f5120e48eee71e02b004d3da4cc9cb9371a36766852e3ca09a3db86655f1a2639a49741f00134cff1246acd2",
+      "shortdesc": "Support for automation of the LaTeX workflow",
+      "deps": [
+        "etoolbox"
+      ],
+      "fontMaps": []
+    },
+    "ltxcmds": {
+      "revision": 79461,
+      "version": "1.26",
+      "sha512": "e123a338ecffc630d5f2447e4f2fd5df05b1ee06d0a2d7630625b4528b83ae6e4972aa9417d51efbc0a41621611c5020e50d50b62d985991d22dcd08c55441d1",
+      "shortdesc": "Some LaTeX kernel commands for general use",
+      "deps": [],
+      "fontMaps": []
+    },
+    "lualatex-math": {
+      "revision": 77682,
+      "version": "1.12",
+      "sha512": "d20188549889ac56c1f3f886f56ca787247a7e323d4d0a1664bd0a95427ef70228e3ae0fe316faacf2107f37c22fe81f7945fdaee4be9ee7613216f95bc73f1e",
+      "shortdesc": "Fixes for mathematics-related LuaLaTeX issues",
+      "deps": [
+        "etoolbox",
+        "filehook"
+      ],
+      "fontMaps": []
+    },
+    "mathtools": {
+      "revision": 81118,
+      "version": "1.32",
+      "sha512": "5c24276e2a85e6b1494f00cc710f0aac72617fc9d120e92d05a91582a7e2b239e3c5ada4703e528cb1843932c928a33c9f3506f5445bea1aa82ed61c91726b73",
+      "shortdesc": "Mathematical tools to use with amsmath",
+      "deps": [
+        "amsmath",
+        "tools"
+      ],
+      "fontMaps": []
+    },
+    "mfirstuc": {
+      "revision": 77682,
+      "version": "2.09",
+      "sha512": "cc89f7ffc9989a84531ae6211259fad4311727c24a451e955ec5600abc37078f1975aa065d4ca7a9cd4ad4485ed76aee6d72752410dd094d74944302ee4dc820",
+      "shortdesc": "Uppercase the first letter of a word",
+      "deps": [],
+      "fontMaps": []
+    },
+    "mhchem": {
+      "revision": 69639,
+      "version": "69639",
+      "sha512": "5b85541e565ad80891ba56375bb3c2d6720c7e0acc9e96d611626eace4daafeb078fe08fe4e6db4875823bf570f8af1dd4b319d38b41fc4c3ae9696772e7996a",
+      "shortdesc": "Typeset chemical formulae/equations and H and P statements",
+      "deps": [
+        "amsmath",
+        "chemgreek",
+        "graphics",
+        "l3kernel",
+        "l3packages",
+        "tools"
+      ],
+      "fontMaps": []
+    },
+    "microtype": {
+      "revision": 78228,
+      "version": "3.2d",
+      "sha512": "ef69aab2e7cca9492a4e245f28428689140a627a44241b6ce0eaa9ba961856c32a81165c10cd6b8c3f7b00a8a173a1b15dc7b04a3f0996ba6c875b0707577c4a",
+      "shortdesc": "Subliminal refinements towards typographical perfection",
+      "deps": [
+        "etoolbox"
+      ],
+      "fontMaps": []
+    },
+    "nameref": {
+      "revision": 80948,
+      "version": "2.60",
+      "sha512": "97d7174b09c07b207704063107fc2282b7b2533f14cf3ffc24db02e1d173084f238eb3b840fff81c952f3ba212913074aebae42dc1bf98c707930dc42a47f91a",
+      "shortdesc": "Make reference to section names, etc.",
+      "deps": [],
+      "fontMaps": []
+    },
+    "pdfescape": {
+      "revision": 79461,
+      "version": "1.15",
+      "sha512": "25e9c69209cde2be2cbed5afeee2912023883ad245c7b69a817df1b7ce0ff0d9a47bcc4d0d5e9592f6f8b03db612ac5a24616ca86d08bcab9f44723b966ad890",
+      "shortdesc": "Implements pdfTeX's escape features using TeX or e-TeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "pdftexcmds": {
+      "revision": 81091,
+      "version": "0.34",
+      "sha512": "1adec4f5faedd0d6af9051dcdfa2bde4f608159de3a2c33974dea2eef612fd7e32a4dca090ebe3aaeeec40df0faf024c9b8e90882c158b156d727a993829f73c",
+      "shortdesc": "LuaTeX support for pdfTeX utility functions",
+      "deps": [],
+      "fontMaps": []
+    },
+    "pgf": {
+      "revision": 79866,
+      "version": "3.1.12",
+      "sha512": "03b616664e33bbe6dcf54e6cfe86fce58d4e08175c2b1d7dc37d493f61dfd0797ed0abcadafbd591c08c33b117dcee4362f82bf39787fd388dccb2117462dd0a",
+      "shortdesc": "Create PostScript and PDF graphics in TeX",
+      "deps": [
+        "atveryend",
+        "fp",
+        "graphics",
+        "pdftexcmds",
+        "xcolor"
+      ],
+      "fontMaps": []
+    },
+    "physics": {
+      "revision": 74247,
+      "version": "1.3",
+      "sha512": "dc929ccb814c7ac480a631f3c0bc143cff1627eeae9a4cd8a058ea634563bc1d7bd078775f5e6b24c0ef8e2dcff28cdf0f8940162f777bc283370b42da13214f",
+      "shortdesc": "Macros supporting the Mathematics of Physics",
+      "deps": [],
+      "fontMaps": []
+    },
+    "refcount": {
+      "revision": 79461,
+      "version": "3.6",
+      "sha512": "a3cf2f2dcea4641d19f96cee5631f3c218770f33eb4ffb9560f2c33e1e7911911039680c89aae98807f9509f2fdaa6c76ff8d2e240b1c7e99b99284b5628191c",
+      "shortdesc": "Counter operations with label references",
+      "deps": [],
+      "fontMaps": []
+    },
+    "rerunfilecheck": {
+      "revision": 79461,
+      "version": "1.11",
+      "sha512": "bdca3107b24a51cdc5b8284b25822a6f235723967a5dce8055ed34299b5ce4cb7cbd14f359f11c6ff7dbdce558ccdf5e2626adbd5f36bba83b26e37382b8d598",
+      "shortdesc": "Checksum based rerun checks on auxiliary files",
+      "deps": [
+        "atveryend",
+        "uniquecounter"
+      ],
+      "fontMaps": []
+    },
+    "setspace": {
+      "revision": 77682,
+      "version": "6.7b",
+      "sha512": "84ebbfe27f1eb70f76eba8397cd235868ea8a23d692e4b817bf81740e70f9cf273022ed763f2a23bc8a01b4de20c066d86880767426b63da7687cb005e7d456f",
+      "shortdesc": "Set space between lines",
+      "deps": [],
+      "fontMaps": []
+    },
+    "siunitx": {
+      "revision": 80998,
+      "version": "3.6.7",
+      "sha512": "28ffc890e41d90a1c97a6ed06912eea7ad557aa61181e1f5bf25e2838a753424592281e2ff9fc4874ea8e03711aa14a33e898567b3c04154cd242325194ddcd5",
+      "shortdesc": "A comprehensive (SI) units package",
+      "deps": [],
+      "fontMaps": []
+    },
+    "stringenc": {
+      "revision": 79461,
+      "version": "1.12",
+      "sha512": "581007b261584771dcaedefa982511c8e9869a085ae6da15b13fad86ec5b832ea17c96067eaa66c302f1af7624de0b4f3edf402abf54d8993b2d8e32ef73d1b2",
+      "shortdesc": "Converting a string between different encodings",
+      "deps": [],
+      "fontMaps": []
+    },
+    "substr": {
+      "revision": 77682,
+      "version": "1.2",
+      "sha512": "f7479088bfe88e65493e5d6e0ab9eca2f0f9a1bdb26bf8bbfb6d948fc2a0b3601f75f2791676e371994fe515051491998e4ff49d50a3d4c47d6fbedddcf48519",
+      "shortdesc": "Deal with substrings in strings",
+      "deps": [],
+      "fontMaps": []
+    },
+    "tcolorbox": {
+      "revision": 79191,
+      "version": "6.10.0",
+      "sha512": "ba3fc6a6ccd7dfae91199f4bdc429d201178c2ce71f076fee4af2583896a0c86a7d8cc3368fc3f788fc08cd8c0a46638db023fe396c9cd08ec1d65f461395a9b",
+      "shortdesc": "Coloured boxes, for LaTeX examples and theorems, etc.",
+      "deps": [
+        "environ",
+        "pgf",
+        "tools"
+      ],
+      "fontMaps": []
+    },
+    "tipa": {
+      "revision": 79618,
+      "version": "1.3",
+      "sha512": "6e9290916d8bb72e45d68fb988eb31ffc7dce0a51476af55a7b4d89f5d384c32a65b62d95ab3a0bc960696a0e2a264c05d2215bd2d4f3b3e9a5a09a09c8bdf9c",
+      "shortdesc": "Fonts and macros for IPA phonetics characters",
+      "deps": [],
+      "fontMaps": [
+        "MixedMap tipa.map"
+      ]
+    },
+    "titlesec": {
+      "revision": 77682,
+      "version": "2.17",
+      "sha512": "28a8326efdce33ae5f957c19488db30c45d332be0c7f8912a3f98cf7025d5ec04eb52024ae18e825d98af7ddaffe985248f4974a0499e81be505945b262065b0",
+      "shortdesc": "Select alternative section titles",
+      "deps": [],
+      "fontMaps": []
+    },
+    "tools": {
+      "revision": 80868,
+      "version": "80868",
+      "sha512": "3a9a104e254e20bb34413ed2e64d515d10ca01dc9e628a09ca792470eca687b60203da51ace2e7be11fe6a234cb866652f64b959b79bbddc7871558b71e27263",
+      "shortdesc": "The LaTeX standard tools bundle",
+      "deps": [],
+      "fontMaps": []
+    },
+    "tracklang": {
+      "revision": 79146,
+      "version": "1.6.8",
+      "sha512": "f63cf5689aa2c68284e58cb721019d661c67bd42d1992eaab81766cbd5cb5fa9918ddf8914c85dc8c4890d53c9794b80ed21379543413f210f669359237dddeb",
+      "shortdesc": "Language and dialect tracker",
+      "deps": [],
+      "fontMaps": []
+    },
+    "translator": {
+      "revision": 77682,
+      "version": "1.12d",
+      "sha512": "c2449e35834a2b42a8c0af1561601abbd19cc30d631cc0d6faa3cdade6c64951d11a181917d5212978e06be11651e46533c8c9c28517414bdcc4718822ec1143",
+      "shortdesc": "Easy translation of strings in LaTeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "trimspaces": {
+      "revision": 77682,
+      "version": "1.1",
+      "sha512": "999b334584d7a6114a9fba35fc8151b8874582bbb4cfb806c9027128ad7d7236187fc6da30cf9576e07f5bb33bacac12aebead1dc39482f1a9142fa71d4a7aa8",
+      "shortdesc": "Trim spaces around an argument or within a macro",
+      "deps": [],
+      "fontMaps": []
+    },
+    "ulem": {
+      "revision": 78931,
+      "version": "78931",
+      "sha512": "885857de612d2c43f05bae93653efa52b7ae658b3d1ddd83f5c39afb9a87cfab82872a65c99da1dde539bab02fb04628b80a4214f2b5d749606395493dade86b",
+      "shortdesc": "Package for underlining",
+      "deps": [],
+      "fontMaps": []
+    },
+    "unicode-math": {
+      "revision": 78251,
+      "version": "0.8r",
+      "sha512": "93fe2940832b0b06aa193b1d1986a3cfa5b24f1d9cb8de6609b4e11236b95858c0dce05ef50021c94764e26fc9b4d02c032461fce45f070bcb5b3ce99f8f43b5",
+      "shortdesc": "Unicode mathematics support for XeTeX and LuaTeX",
+      "deps": [
+        "amsmath",
+        "fontspec",
+        "lm-math",
+        "lualatex-math"
+      ],
+      "fontMaps": []
+    },
+    "uniquecounter": {
+      "revision": 79461,
+      "version": "1.4",
+      "sha512": "37e18ccc52fbb4c8acb84226af85da37d4ccc0775b5bf52cdac0568841e3c67bb26ee29711c60cbe01cbfc7a295ea584965b80c072c1bb793bc464de04436f90",
+      "shortdesc": "Provides unlimited unique counter",
+      "deps": [],
+      "fontMaps": []
+    },
+    "url": {
+      "revision": 77682,
+      "version": "3.4",
+      "sha512": "4d036b664abd4917c9237aaa84bd5f93baa5589fda698543ac31fe18ab686ec25926a127733435a0cb5f4230d0d3be05b392c0395eb57991e3e9f0b93fe4a35a",
+      "shortdesc": "Verbatim with URL-sensitive line breaks",
+      "deps": [],
+      "fontMaps": []
+    },
+    "wrapfig": {
+      "revision": 77682,
+      "version": "3.6",
+      "sha512": "ffa00259e8829c70cd76278c74c52807f174324e291ccdaa9e895b65d6fbeb77533bf85d5c0925ee224ffb6d0248e20f286fba9a3e8bbafdf24e7b93be332f2a",
+      "shortdesc": "Produces figures which text can flow around",
+      "deps": [],
+      "fontMaps": []
+    },
+    "xcolor": {
+      "revision": 77682,
+      "version": "3.02",
+      "sha512": "3ba03742b310e82e5d51df140ac1322afd46d0e18700e3b827f6d5771fd94ee2d82e3d284c548c8159f1360a8ec0c085c65e33c03dc71fb9f308ad66e4f930aa",
+      "shortdesc": "Driver-independent color extensions for LaTeX and pdfLaTeX",
+      "deps": [],
+      "fontMaps": []
+    },
+    "xfor": {
+      "revision": 79618,
+      "version": "1.05",
+      "sha512": "70fa6d53ebc28b5bffa182d8366f5df85bdeb2bfdcb42c8d157f50d80ad784bc71ab762e9f7902fb5061e3f826bb27be569f1412fb30b0340743acdf69c60c11",
+      "shortdesc": "A reimplementation of the LaTeX for-loop macro",
+      "deps": [],
+      "fontMaps": []
+    },
+    "xkeyval": {
+      "revision": 77682,
+      "version": "2.10",
+      "sha512": "e4f77650932e1ce95396fdf884dbda84ce3e95bb494825d231ab9e8441392efe3df5e1f5214e741ebf276619ab700fb313ea7304ab0be93121ec89a11377d8a8",
+      "shortdesc": "Extension of the keyval package",
+      "deps": [],
+      "fontMaps": []
+    },
+    "xunicode": {
+      "revision": 77682,
+      "version": "0.981",
+      "sha512": "6291b65553ff05b9abc52b4a07cc0ff7aeeed3b1cc565fdb27ceefe5a0fcbe438b0d916d30804e8fe31a750018ff2a993597f21810cc45473ad547b6742e903b",
+      "shortdesc": "Generate Unicode characters from accented glyphs",
+      "deps": [
+        "tipa"
+      ],
+      "fontMaps": []
+    },
+    "zapfding": {
+      "revision": 77161,
+      "version": "77161",
+      "sha512": "20b91c6136a12eb88b104d1171e1c9d7f09f592f70231404af9eadeee2c29d00e957a4628697649436476fd5385a39843bef0007959897c87a6789af3ab21eb5",
+      "shortdesc": "URW 'Base 35' font pack for LaTeX",
+      "deps": [],
+      "fontMaps": [
+        "Map uzd.map"
+      ]
+    }
+  },
+  "customSources": {}
+}
