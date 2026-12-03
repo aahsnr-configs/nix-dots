@@ -1,8 +1,11 @@
 {
+  config,
   lib,
   pkgs,
   ...
-}: {
+}: let
+  c = config.lib.stylix.colors.withHashtag;
+in {
   programs.kitty = {
     enable = true;
     shellIntegration.mode = null;
@@ -15,11 +18,9 @@
       sync_to_monitor = true;
       allow_remote_control = "socket-only";
       listen_on = "unix:/tmp/kitty";
-      font_family = "JetBrainsMono Nerd Font";
       bold_font = "auto";
       italic_font = "auto";
       bold_italic_font = "auto";
-      font_size = 13.0;
       disable_ligatures = "never";
       enabled_layouts = "splits,stack,tall,fat,grid,horizontal,vertical";
       window_resize_step_cells = 2;
@@ -34,7 +35,6 @@
       hide_window_decorations = true;
       confirm_os_window_close = 0;
       inactive_text_alpha = 0.7;
-      background_opacity = 0.95;
       cursor_trail = 3;
       cursor_trail_decay = "0.1 0.4";
       tab_bar_edge = "top";
@@ -44,38 +44,21 @@
       tab_activity_symbol = "\" ● \"";
       tab_title_template = "{fmt.fg.red}{bell_symbol}{activity_symbol}{fmt.fg.tab}{title[:30]}{title[30:] and '…'} [{index}]";
       active_tab_title_template = "{fmt.fg.red}{bell_symbol}{activity_symbol}{fmt.fg.tab}{title[:30]}{title[30:] and '…'} [{index}]";
-
-      color0 = "#47464d";
-      color1 = "#ffb4ab";
-      color2 = "#c7c3e3";
-      color3 = "#dfdaea";
-      color4 = "#e4bbd0";
-      color5 = "#b1cade";
-      color6 = "#b2aebd";
-      color7 = "#c9c5ce";
-      color8 = "#928f97";
-      color9 = "#ffcbc5";
-      color10 = "#d7d3ff";
-      color11 = "#f0ebff";
-      color12 = "#ffc7e5";
-      color13 = "#b6dcf9";
-      color14 = "#c2bed3";
-      color15 = "#e5e1e4";
-      cursor = "#e5e1e4";
-      cursor_text_color = "#141315";
-      background = "#141315";
-      foreground = "#e5e1e4";
-      selection_foreground = "#c9c5ce";
-      selection_background = "#47464d";
-      active_border_color = "#c7c3e3";
-      inactive_border_color = "#47464d";
-      url_color = "#c7c3e3";
-      active_tab_foreground = "#2f2e47";
-      active_tab_background = "#c7c3e3";
-      inactive_tab_foreground = "#c9c5ce";
-      inactive_tab_background = "#47464d";
-      cursor_trail_color = "#c9c5ce";
     };
+    # Append after Stylix's `include ...-base16-untitled.conf` so overrides take effect.
+    extraConfig = lib.mkAfter ''
+      # Distinctive Flamingo Haze terminal accents
+      cursor ${c.base0D}
+      cursor_text_color #3b2729
+      cursor_trail_color ${c.base0E}
+      active_border_color ${c.base0D}
+      url_color ${c.base0E}
+      active_tab_background ${c.base0D}
+      active_tab_foreground #3b2729
+      # Keep ANSI blue true to Flamingo-Haze.json terminal palette while base0D drives UI accents
+      color4 #a3b2d2
+      color12 #b6c2e0
+    '';
     actionAliases.kitty_scrollback_nvim = "kitten ${pkgs.vimPlugins.kitty-scrollback-nvim}/python/kitty_scrollback_nvim.py";
     keybindings = {
       "alt+enter" = "new_window_with_cwd";

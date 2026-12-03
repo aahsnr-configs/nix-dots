@@ -1,9 +1,14 @@
-_: {
+{config, ...}: let
+  c = config.lib.stylix.colors.withHashtag;
+in {
+  # Use custom Flamingo Haze palette driven by Stylix colors (defines extended named slots)
+  stylix.targets.starship.enable = false;
+
   programs.starship = {
     enable = true;
     enableZshIntegration = true;
     settings = {
-      palette = "noctalia";
+      palette = "flamingo_haze";
       add_newline = false;
       continuation_prompt = "[▸▹ ](dimmed white)";
       format = "($nix_shell$container$fill$git_metrics\n)$cmd_duration$hostname$localip$shlvl$shell$env_var$jobs$sudo$username$character";
@@ -242,37 +247,37 @@ _: {
         style_user = "bright-yellow bold italic";
       };
       palettes = {
-        noctalia = {
-          blue = "#7aa2f7";
-          red = "#f7768e";
-          green = "#9ece6a";
-          yellow = "#e0af68";
-          cyan = "#7dcfff";
-          magenta = "#bb9af7";
-          white = "#a9b1d6";
-          black = "#15161e";
-          rosewater = "#e0af68";
-          flamingo = "#f7768e";
-          pink = "#bb9af7";
-          mauve = "#bb9af7";
-          maroon = "#f7768e";
-          peach = "#e0af68";
-          teal = "#7dcfff";
-          sky = "#7dcfff";
-          sapphire = "#7aa2f7";
-          lavender = "#bb9af7";
-          text = "#c0caf5";
-          subtext1 = "#a9b1d6";
-          subtext0 = "#414868";
-          overlay2 = "#414868";
-          overlay1 = "#414868";
-          overlay0 = "#15161e";
-          surface2 = "#15161e";
-          surface1 = "#15161e";
-          surface0 = "#1a1b26";
-          base = "#1a1b26";
-          mantle = "#1a1b26";
-          crust = "#1a1b26";
+        flamingo_haze = {
+          blue = c.base0D;
+          red = c.base08;
+          green = c.base0B;
+          yellow = c.base0A;
+          cyan = c.base0C;
+          magenta = c.base0E;
+          white = c.base05;
+          black = c.base10;
+          rosewater = c.base09;
+          flamingo = c.base0D;
+          pink = c.base0F;
+          mauve = c.base0E;
+          maroon = c.base08;
+          peach = c.base09;
+          teal = c.base0C;
+          sky = c.base15;
+          sapphire = c.base16;
+          lavender = c.base0E;
+          text = c.base05;
+          subtext1 = c.base04;
+          subtext0 = c.base03;
+          overlay2 = c.base03;
+          overlay1 = c.base02;
+          overlay0 = c.base02;
+          surface2 = c.base02;
+          surface1 = c.base01;
+          surface0 = c.base01;
+          base = c.base00;
+          mantle = c.base00;
+          crust = c.base10;
         };
       };
     };

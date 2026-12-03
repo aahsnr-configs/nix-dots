@@ -2,6 +2,7 @@
   programs.bat = {
     enable = true;
     extraPackages = with pkgs.bat-extras; [
+      core
       batdiff
       batgrep
       batman
@@ -14,9 +15,7 @@
       italic-text = "always";
       style = "numbers,changes,header";
       show-all = true;
-      theme = "noctalia";
     };
-    themes.noctalia.src = pkgs.writeText "bat-noctalia-theme.tmTheme" (import ./theme.nix);
     syntaxes.gleam.src = pkgs.writeText "bat-gleam.sublime-syntax" ''
       %YAML 1.2
       ---

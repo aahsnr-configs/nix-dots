@@ -1,4 +1,4 @@
-_: {
+{...}: {
   programs.zathura = {
     enable = true;
     options = {
@@ -17,40 +17,12 @@ _: {
       statusbar-home-tilde = true;
       statusbar-h-padding = 8;
       statusbar-v-padding = 8;
-      font = "JetBrains Mono Medium 13";
       incremental-search = true;
       search-hadjust = true;
       selection-clipboard = "clipboard";
       dbus-service = true;
       synctex = true;
       synctex-editor-command = "emacsclient +%{line} %{input}";
-      default-bg = "rgba(26, 27, 38, 0.8)";
-      default-fg = "#c0caf5";
-      recolor-lightcolor = "rgba(0,0,0,0)";
-      recolor-darkcolor = "#c0caf5";
-      statusbar-bg = "#16161e";
-      statusbar-fg = "#7aa2f7";
-      inputbar-bg = "#16161e";
-      inputbar-fg = "#7aa2f7";
-      notification-bg = "#16161e";
-      notification-fg = "#7aa2f7";
-      notification-error-bg = "#16161e";
-      notification-error-fg = "#f7768e";
-      notification-warning-bg = "#b7cdfb";
-      notification-warning-fg = "#b20928";
-      index-bg = "rgba(0,0,0,0)";
-      index-fg = "#c0caf5";
-      index-active-bg = "#7aa2f7";
-      index-active-fg = "#16161e";
-      highlight-color = "rgba(183, 205, 251, 0.5)";
-      highlight-active-color = "rgba(135, 171, 248, 0.5)";
-      highlight-fg = "#16161e";
-      completion-bg = "#16161e";
-      completion-fg = "#7aa2f7";
-      completion-group-bg = "#16161e";
-      completion-group-fg = "#7aa2f7";
-      completion-highlight-fg = "#16161e";
-      completion-highlight-bg = "#7aa2f7";
     };
   };
 }

@@ -1,4 +1,6 @@
-_: {
+{config, ...}: let
+  c = config.lib.stylix.colors.withHashtag;
+in {
   programs.atuin = {
     enable = true;
     enableZshIntegration = true;
@@ -12,19 +14,19 @@ _: {
       enter_accept = false;
       keymap_mode = "vim-insert";
       sync.records = true;
-      theme.name = "catppuccin-macchiato-lavender";
+      theme.name = "flamingo-haze";
     };
-    themes.catppuccin-macchiato-lavender = {
-      theme.name = "catppuccin-macchiato-lavender";
+    themes.flamingo-haze = {
+      theme.name = "flamingo-haze";
       colors = {
-        AlertInfo = "#a6da95";
-        AlertWarn = "#f5a97f";
-        AlertError = "#ed8796";
-        Annotation = "#b7bdf8";
-        Base = "#cad3f5";
-        Guidance = "#939ab7";
-        Important = "#ed8796";
-        Title = "#b7bdf8";
+        AlertInfo = c.base0B;
+        AlertWarn = c.base09;
+        AlertError = c.base08;
+        Annotation = c.base0E;
+        Base = c.base05;
+        Guidance = c.base04;
+        Important = c.base0F;
+        Title = c.base0D;
       };
     };
   };

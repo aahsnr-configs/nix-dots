@@ -1,11 +1,4 @@
-{pkgs, ...}: let
-  toml = pkgs.formats.toml {};
-  noctaliaFlavor = pkgs.runCommand "yazi-noctalia-flavor" {} ''
-    mkdir -p $out
-    cp ${toml.generate "yazi-noctalia-flavor.toml" (import ./flavors/noctalia.yazi/flavor.nix)} $out/flavor.toml
-    cp ${./flavors/noctalia.yazi/tmtheme.xml} $out/tmtheme.xml
-  '';
-in {
+{pkgs, ...}: {
   programs.yazi = {
     enable = true;
     shellWrapperName = "yy";
@@ -21,7 +14,6 @@ in {
     ];
     settings = import ./settings.nix;
     keymap = import ./keymap.nix;
-    theme = import ./theme.nix;
     initLua = ''
       -- Core plugins
       require("full-border"):setup()
@@ -99,6 +91,5 @@ in {
       smart-enter = ./plugins/smart-enter.yazi;
       starship = ./plugins/starship.yazi;
     };
-    flavors.noctalia = noctaliaFlavor;
   };
 }

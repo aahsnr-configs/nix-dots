@@ -1,27 +1,7 @@
-# Theme, core UX, fuzzy finding, completion, snippets, and Tree-sitter plugins.
+# Core UX, fuzzy finding, completion, snippets, and Tree-sitter plugins.
+# Colorscheme is managed by Stylix (Flamingo Haze) via stylix.targets.nixvim.
 # Extension point: add new plugins here or split into `plugins/*.nix` as the list grows.
 {config, ...}: {
-  # Catppuccin Mocha matching the rest of nix-dots, with first-class plugin integrations.
-  colorschemes.catppuccin = {
-    enable = true;
-    settings = {
-      flavour = "mocha";
-      term_colors = true;
-      styles.comments = [];
-      integrations = {
-        blink_cmp = true;
-        fidget = true;
-        gitsigns = true;
-        lsp_trouble = true;
-        mini.enabled = true;
-        snacks.enabled = true;
-        telescope.enabled = true;
-        treesitter = true;
-        which_key = true;
-      };
-    };
-  };
-
   plugins = {
     # Detect tabstop and shiftwidth automatically.
     guess-indent.enable = true;
@@ -116,7 +96,7 @@
     # Fuzzy finder + native FZF sorter + vim.ui.select integration.
     telescope = {
       enable = true;
-      # Keep null so Nixvim does not set $BAT_THEME="catppuccin" and break modules/home/bat/.
+      # Keep null so Nixvim does not override $BAT_THEME and break modules/home/bat/.
       highlightTheme = null;
       extensions = {
         fzf-native.enable = true;
