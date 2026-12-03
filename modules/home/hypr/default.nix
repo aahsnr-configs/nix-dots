@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   pkgs,
   ...
@@ -9,7 +10,6 @@
     ./env.nix
     ./leftscroll.nix
     ./monitor.nix
-    ./noctalia.nix
     ./plugins.nix
     ./pyprland.nix
     ./rules.nix
@@ -20,27 +20,22 @@
 
   home.packages = [
     pkgs.nautilus
-    pkgs.noctalia
     inputs.pyprland.packages.${pkgs.stdenv.hostPlatform.system}.pyprland
-    pkgs.libsForQt5.qt5ct
-    pkgs.thunar
   ];
 
   gtk = {
     enable = true;
     iconTheme = {
-      name = "Papirus";
+      name = "Papirus-Dark";
       package = pkgs.papirus-icon-theme;
     };
-    font = {
-      name = "JetBrainsMono Nerd Font";
-      size = 13;
-      package = pkgs.nerd-fonts.jetbrains-mono;
-    };
-    theme = {
-      name = "adw-gtk3-dark";
-      package = pkgs.adw-gtk3;
-    };
+  };
+
+  qt.enable = true;
+
+  # Distinctive Flamingo Haze borders: Flamingo Pink active (base0D), Lavender Haze locked (base0E)
+  stylix.targets.hyprland.colors.override = {
+    base0C = config.lib.stylix.colors.base0E;
   };
 
   wayland.windowManager.hyprland = {

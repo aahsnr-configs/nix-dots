@@ -7,7 +7,7 @@
   inherit (import ./vars.nix {inherit lib;}) inline lua;
   pyprland = inputs.pyprland.packages.${pkgs.stdenv.hostPlatform.system}.pyprland;
   commands = [
-    (lib.getExe pkgs.noctalia)
+    "noctalia"
     (lib.getExe' pyprland "pypr")
     "thunar --daemon"
   ];

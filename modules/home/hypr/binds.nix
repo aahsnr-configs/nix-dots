@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   ...
@@ -24,7 +25,7 @@
   });
   commandLauncher = lib.getExe (pkgs.writeShellApplication {
     name = "hypr-command-launcher";
-    runtimeInputs = [pkgs.noctalia pkgs.bash];
+    runtimeInputs = [config.programs.noctalia.package pkgs.bash];
     text = ''
       command=$(noctalia dmenu --prompt "Run command" </dev/null) || exit 0
       [[ -n "$command" ]] || exit 0

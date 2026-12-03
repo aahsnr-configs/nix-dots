@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   inputs,
   pkgs,
@@ -15,7 +16,7 @@
         from_top = false;
         radius = 6;
         border_width = 2;
-        text_font = "Sans";
+        text_font = config.stylix.fonts.sansSerif.name;
         text_height = 8;
         text_padding = 3;
       };
@@ -49,7 +50,7 @@
       enabled = true;
       trail_length = 8;
       trail_opacity = 0.6;
-      trail_color = "0xffffffff";
+      trail_color = "0xff${config.lib.stylix.colors.base0D}";
       trail_blend = "add";
     };
   };
