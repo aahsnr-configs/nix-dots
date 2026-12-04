@@ -1,7 +1,25 @@
 {pkgs, ...}: {
+  imports = [
+    ./apparmor
+    ./auditd.nix
+    ./systemd-hardening.nix
+  ];
+
   hardware.ledger.enable = true;
 
-  systemd.coredump.enable = false;
+  # Capture zero-payload crash metadata in journald without ever writing core dumps
+  # (which can leak decrypted secrets/keys) to disk or working directories.
+  systemd = {
+    coredump = {
+      enable = true;
+      settings.Coredump = {
+        Storage = "none";
+        ProcessSizeMax = 0;
+      };
+    };
+    settings.Manager.DefaultLimitCORE = "0";
+    user.settings.Manager.DefaultLimitCORE = "0";
+  };
 
   services = {
     clamav.updater = {
@@ -9,12 +27,14 @@
       interval = "daily";
       frequency = 1;
     };
+    fwupd.enable = true;
     jitterentropy-rngd.enable = true;
     sysstat.enable = true;
     gnome.gnome-keyring.enable = true;
   };
 
   security = {
+    allowUserNamespaces = true;
     protectKernelImage = false;
     lockKernelModules = false;
     allowSimultaneousMultithreading = true;
@@ -38,11 +58,14 @@
       '';
     };
     rtkit.enable = true;
-    sudo.package = pkgs.sudo.override {withInsults = true;};
-    apparmor = {
-      enable = true;
-      enableCache = true;
-      killUnconfinedConfinables = false;
+    sudo = {
+      execWheelOnly = true;
+      package = pkgs.sudo.override {withInsults = true;};
+      extraConfig = ''
+        Defaults use_pty
+        Defaults timestamp_timeout=5
+        Defaults passwd_tries=3
+      '';
     };
     pam = {
       loginLimits = [
@@ -50,6 +73,12 @@
           domain = "*";
           item = "core";
           type = "hard";
+          value = "0";
+        }
+        {
+          domain = "*";
+          item = "core";
+          type = "soft";
           value = "0";
         }
       ];

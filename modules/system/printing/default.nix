@@ -3,7 +3,11 @@
     printing = {
       enable = true;
       drivers = [pkgs.hplipWithPlugin];
-      browsing = true;
+      # Keep cups-browsed disabled (UDP 631 RCE surface): `browsing = false` only
+      # updates cupsd.conf, while `browsed.enable = false` actually stops cups-browsed.service
+      # when Avahi is enabled. USB (ipp-usb), hp-setup, and Avahi still discover printers.
+      browsing = false;
+      browsed.enable = false;
       defaultShared = false;
     };
 
