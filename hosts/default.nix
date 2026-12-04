@@ -1,25 +1,29 @@
+# Authoritative NixOS host definitions for this flake (`aevora` desktop and `zephyrus` laptop).
+# Plain-English summary:
+# - Both machines share the same base system (`modules/system`) and user config (`modules/home`).
+# - Each host block adds only its own hardware, storage layout, and machine-specific toggles.
 {
   nixpkgs,
   self,
-  chaotic,
   nixos-hardware,
   ...
 }: let
-  inputs = self.inputs;
+  inherit (self) inputs;
   system = ../modules/system;
   laptop = nixos-hardware.nixosModules.asus-zephyrus-ga401;
-  chaotic_nix = chaotic.homeManagerModules.default;
   hmModule = inputs.home-manager.nixosModules.home-manager;
   determinateModule = inputs.determinate.nixosModules.default;
   stylixModule = inputs.stylix.nixosModules.stylix;
 
+  # Shared Home Manager setup for user `ahsan`.
+  # backupFileExtension prevents activation from failing if an old unmanaged dotfile exists.
   home-manager = {
     useUserPackages = true;
     useGlobalPkgs = true;
+    backupFileExtension = "hm-bak";
     extraSpecialArgs = {
       inherit inputs;
       inherit self;
-      inherit chaotic_nix;
     };
     users.ahsan = {
       imports = [
@@ -36,6 +40,7 @@ in {
       inputs.disko.nixosModules.disko
       ./aevora/disko.nix
       ./aevora/storage.nix
+      ./aevora/preservation.nix
       system
       {
         # Intel 13th gen (Raptor Lake) + RTX 2080 Ti (Turing) desktop optimizations.
@@ -55,16 +60,23 @@ in {
           ];
           loader.systemd-boot.configurationLimit = 30;
         };
+        # Bazzite-inspired desktop gaming stack (aevora only).
+        nixDots.gaming = {
+          enable = true;
+          scx.enable = true;
+          lact.enable = true;
+          inputRemapper.enable = true;
+          peripherals.openRgb = true;
+        };
         # Btrfs bees handles block-level deduplication across /nix on aevora.
         nix.settings.auto-optimise-store = false;
       }
       determinateModule
       hmModule
       stylixModule
-      chaotic_nix
       {inherit home-manager;}
     ];
-    specialArgs = {inherit inputs;};
+    specialArgs = {inherit inputs self;};
   };
 
   #zephyrus
@@ -86,10 +98,9 @@ in {
       hmModule
       determinateModule
       stylixModule
-      chaotic_nix
       laptop
       {inherit home-manager;}
     ];
-    specialArgs = {inherit inputs;};
+    specialArgs = {inherit inputs self;};
   };
 }

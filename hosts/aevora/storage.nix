@@ -1,3 +1,10 @@
+# Storage maintenance, Btrfs snapshots, deduplication, and No-CoW tuning for aevora.
+# Plain-English summary:
+# - Trims the SSD automatically and runs a monthly Btrfs health check (scrub).
+# - Deduplicates identical data blocks in the background (beesd) to save NVMe space.
+# - Takes hourly/daily/weekly/monthly snapshots of /home and /persist via Snapper.
+# - Turns off Btrfs Copy-on-Write (+C) ONLY for big VM images and container storage
+#   (where random writes fragment fast), while keeping compression & checksums on logs/caches.
 {...}: let
   snapperTimeline = {
     FSTYPE = "btrfs";
@@ -15,59 +22,63 @@ in {
   # caching the LUKS passphrase in the kernel keyring so both cryptlvm and cryptlvm2
   # unlock with a single passphrase prompt at boot.
 
-  # Ensure /persist (for future Impermanence) and /var/log mount early during boot.
-  fileSystems."/persist".neededForBoot = true;
-  fileSystems."/var/log".neededForBoot = true;
-
-  # Periodic NVMe TRIM alongside Btrfs discard=async and LUKS allowDiscards.
-  services.fstrim.enable = true;
-
-  # Monthly Btrfs data/metadata checksum scrub.
-  services.btrfs.autoScrub = {
-    enable = true;
-    interval = "monthly";
-    fileSystems = ["/"];
+  # Ensure /persist (preservation) and /var/log mount early during boot.
+  fileSystems = {
+    "/persist".neededForBoot = true;
+    "/var/log".neededForBoot = true;
   };
 
-  # Background block-level Btrfs deduplication across all subvolumes of vg0/root.
-  # Bare mountpoint spec causes NixOS's bees module to add RequiresMountsFor=/ automatically.
-  services.beesd.filesystems.root = {
-    spec = "/";
-    hashTableSizeMB = 512;
-    verbosity = "crit";
-    extraOptions = [
-      "--loadavg-target"
-      "4.0"
-      "--thread-min"
-      "0"
-    ];
-  };
+  services = {
+    # Periodic NVMe TRIM alongside Btrfs discard=async and LUKS allowDiscards.
+    fstrim.enable = true;
 
-  # Timeline-only Snapper snapshots (NixOS generations handle OS rollbacks).
-  # /nix is a separate subvolume and is automatically excluded from root snapshots.
-  services.snapper = {
-    snapshotInterval = "hourly";
-    cleanupInterval = "daily";
-    configs = {
-      root = snapperTimeline // {SUBVOLUME = "/";};
-      home = snapperTimeline // {SUBVOLUME = "/home";};
+    # Monthly Btrfs data/metadata checksum scrub across the vg0/root pool.
+    btrfs.autoScrub = {
+      enable = true;
+      interval = "monthly";
+      fileSystems = ["/persist"];
+    };
+
+    # Background block-level Btrfs deduplication across all subvolumes of vg0/root.
+    # Target /persist (Btrfs) because / is tmpfs; NixOS's bees module adds RequiresMountsFor automatically.
+    beesd.filesystems.root = {
+      spec = "/persist";
+      hashTableSizeMB = 512;
+      verbosity = "crit";
+      extraOptions = [
+        "--loadavg-target"
+        "4.0"
+        "--thread-min"
+        "0"
+      ];
+    };
+
+    # Timeline-only Snapper snapshots for persistent Btrfs subvolumes (/ is ephemeral tmpfs;
+    # /nix is a separate subvolume and NixOS generations handle OS rollbacks).
+    snapper = {
+      snapshotInterval = "hourly";
+      cleanupInterval = "daily";
+      configs = {
+        persist = snapperTimeline // {SUBVOLUME = "/persist";};
+        home = snapperTimeline // {SUBVOLUME = "/home";};
+      };
     };
   };
 
-  # Enforce restrictive snapshot permissions, subvolume isolation, and No-CoW (+C) on high-churn / VM / container directories.
+  # Restrict snapshot folder permissions, isolate VM/container storage as nested Btrfs
+  # subvolumes (excluded from parent Snapper snapshots), and disable CoW (+C) only on
+  # VM disk images and container overlays. Keep CoW/zstd/checksums intact on /var/log,
+  # /var/cache, and /var/tmp so log compression and beesd dedup continue working.
   systemd.tmpfiles.rules = [
-    "z /.snapshots 0750 root root -"
+    "z /persist/.snapshots 0750 root root -"
     "z /home/.snapshots 0750 root root -"
-    "d /var/lib/libvirt/images 0755 root root -"
+    "v /var/lib/libvirt/images 0755 root root -"
     "h /var/lib/libvirt/images - - - - +C"
-    "v /var/lib/containers 0755 root root -"
     "h /var/lib/containers - - - - +C"
     "d /home/ahsan/.local 0755 ahsan users -"
     "d /home/ahsan/.local/share 0755 ahsan users -"
     "v /home/ahsan/.local/share/containers 0755 ahsan users -"
     "h /home/ahsan/.local/share/containers - - - - +C"
-    "h /var/log - - - - +C"
-    "h /var/cache - - - - +C"
-    "h /var/tmp - - - - +C"
+    "D! /var/tmp 1777 root root -"
   ];
 }

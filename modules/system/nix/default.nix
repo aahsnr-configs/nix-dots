@@ -1,7 +1,14 @@
+# Core Nix daemon settings, binary caches, automatic garbage collection, and overlays.
+# Plain-English summary:
+# - Cleans out Nix packages older than 14 days automatically and keeps builds low-priority
+#   so your desktop stays snappy while compiling.
+# - Uses trusted public binary caches so most software downloads pre-built instead of compiling.
+# - Runs a nightly `nixos-rebuild boot` check (at 04:00) without rebooting you automatically.
 {
   pkgs,
   lib,
   inputs,
+  self,
   ...
 }: {
   environment = {
@@ -36,7 +43,7 @@
       auto-optimise-store = lib.mkDefault true;
       builders-use-substitutes = true;
       allowed-users = ["@wheel"];
-      trusted-users = ["@wheel"];
+      trusted-users = ["root" "@wheel"];
       sandbox = true;
       max-jobs = "auto";
       cores = 0;
@@ -83,10 +90,14 @@
       allowUnfree = true;
     };
 
+    # Custom package overlays:
+    # - self.overlays.default: local custom packages in pkgs/ (Brave, Brave Origin, etc.)
+    # - emacs-overlay: newer Emacs builds and package sets
+    # - nix-cachyos-kernel: pinned CachyOS BORE/sched_ext desktop kernel
+    # (nixpkgs-wayland overlay intentionally omitted so grim/slurp/imv/wl-clipboard stay cached from nixpkgs)
     overlays = with inputs; [
-      #yazi.overlays.default
+      self.overlays.default
       emacs-overlay.overlays.default
-      nixpkgs-wayland.overlay
       nix-cachyos-kernel.overlays.pinned
     ];
 

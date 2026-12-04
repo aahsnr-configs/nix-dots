@@ -1,7 +1,18 @@
+# Top-level Nix flake entrypoint for nix-dots (`aevora` desktop + `zephyrus` laptop).
+# Plain-English summary:
+# - `inputs` pins every external repository (nixpkgs, Home Manager, Stylix, Hyprland, Noctalia,
+#   CachyOS kernel, NixPak, agenix, etc.) to exact commit hashes recorded in `flake.lock`.
+# - `outputs` builds the two NixOS systems, local package overrides (`pkgs/`), Disko disk layout,
+#   and helper updater apps (`nix run .#update-*`).
 {
   description = "NixOS configuration of Ahsanur Rahman";
 
   inputs = {
+    agenix = {
+      url = "github:ryantm/agenix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     antigravity-nix = {
       url = "github:jacopone/antigravity-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -92,6 +103,8 @@
       flake = false;
     };
 
+    preservation.url = "github:nix-community/preservation";
+
     nix-gaming = {
       url = "github:fufexan/nix-gaming";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -161,6 +174,14 @@
     nixosConfigurations = import ./hosts inputs;
     system = "x86_64-linux";
     pkgs = inputs.nixpkgs.legacyPackages.${system};
+    pkgsUnfree = import inputs.nixpkgs {
+      inherit system;
+      config.allowUnfree = true;
+    };
+    upstreamPackages = import ./pkgs {
+      pkgs = pkgsUnfree;
+      prev = pkgsUnfree;
+    };
     updateEmacsPackages = pkgs.writeShellApplication {
       name = "update-emacs-packages";
       runtimeInputs = with pkgs; [
@@ -184,8 +205,22 @@
         exec python3 ${./modules/home/texlive/upstream/update.py} "$@"
       '';
     };
+    updateUpstreamPackages = pkgs.writeShellApplication {
+      name = "update-upstream-packages";
+      runtimeInputs = with pkgs; [
+        git
+        nix
+        nix-update
+        python3
+      ];
+      text = ''
+        exec python3 ${./scripts/update-upstream-packages.py} "$@"
+      '';
+    };
   in {
     inherit nixosConfigurations;
+    overlays.default = import ./overlays;
+    packages.${system} = upstreamPackages;
     diskoConfigurations.aevora = import ./hosts/aevora/disko.nix;
     apps.${system} = {
       update-emacs-packages = {
@@ -195,6 +230,10 @@
       update-texlive-packages = {
         type = "app";
         program = "${updateTexlivePackages}/bin/update-texlive-packages";
+      };
+      update-upstream-packages = {
+        type = "app";
+        program = "${updateUpstreamPackages}/bin/update-upstream-packages";
       };
     };
   };

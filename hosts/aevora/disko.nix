@@ -1,3 +1,10 @@
+# Declarative disk partitioning and encryption layout for `aevora` (used by Disko on fresh install).
+# Plain-English summary:
+# - `/` (root) is an ephemeral 4 GiB RAM disk (tmpfs) reset on every reboot.
+# - Primary NVMe holds `/boot` (2 GiB EFI, locked down with 0077 permissions) + LUKS2 `cryptlvm`.
+# - Secondary NVMe holds LUKS2 `cryptlvm2`. Both LUKS partitions join LVM volume group `vg0`.
+# - Inside `vg0`: 16 GiB encrypted swap (hibernation enabled) + one Btrfs pool split into
+#   `@home`, `@nix`, `@persist`, `@log`, `@tmp`, and Snapper snapshot subvolumes.
 {...}: let
   btrfsMountOptions = [
     "compress=zstd:3"
@@ -26,6 +33,17 @@
   };
 in {
   disko.devices = {
+    nodev."/" = {
+      fsType = "tmpfs";
+      mountOptions = [
+        "nosuid"
+        "nodev"
+        "size=4G"
+        "relatime"
+        "mode=755"
+      ];
+    };
+
     disk = {
       primary = {
         type = "disk";
@@ -111,10 +129,6 @@ in {
               type = "btrfs";
               extraArgs = ["-f"];
               subvolumes = {
-                "@" = {
-                  mountpoint = "/";
-                  mountOptions = btrfsMountOptions;
-                };
                 "@home" = {
                   mountpoint = "/home";
                   mountOptions = btrfsMountOptions;
@@ -131,8 +145,17 @@ in {
                   mountpoint = "/var/log";
                   mountOptions = btrfsMountOptions;
                 };
-                "@snapshots" = {
-                  mountpoint = "/.snapshots";
+                "@tmp" = {
+                  mountpoint = "/tmp";
+                  mountOptions =
+                    [
+                      "nosuid"
+                      "nodev"
+                    ]
+                    ++ btrfsMountOptions;
+                };
+                "@persist-snapshots" = {
+                  mountpoint = "/persist/.snapshots";
                   mountOptions = btrfsMountOptions;
                 };
                 "@home-snapshots" = {
