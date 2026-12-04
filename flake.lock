@@ -36,6 +36,22 @@
         "type": "github"
       }
     },
+    "agy-memory": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795678843,
+        "narHash": "sha256-b+0cUm2b3gueY/CRJfmgZqgYiNuOL18badJggGQnkI4=",
+        "owner": "maxLWS",
+        "repo": "agy-memory",
+        "rev": "7acabb935004e38c386f5c0d3254cbccd1f75bb2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "maxLWS",
+        "repo": "agy-memory",
+        "type": "github"
+      }
+    },
     "antigravity-nix": {
       "inputs": {
         "flake-utils": "flake-utils",
@@ -264,6 +280,19 @@
         "ref": "nyxpkgs-unstable",
         "repo": "nyx",
         "type": "github"
+      }
+    },
+    "context-mode": {
+      "flake": false,
+      "locked": {
+        "lastModified": 499162500,
+        "narHash": "sha256-4AZ4WiqsACBWYdzeJ4MHUQxD2jdgKuKsyJeZRzwy+fA=",
+        "type": "tarball",
+        "url": "https://registry.npmjs.org/context-mode/-/context-mode-2.2.7.tgz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://registry.npmjs.org/context-mode/-/context-mode-2.2.7.tgz"
       }
     },
     "determinate": {
@@ -1339,6 +1368,38 @@
         "type": "github"
       }
     },
+    "keenable": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796062215,
+        "narHash": "sha256-Nwki1q+EF/sw0PRSsfyQdfZOchPeUnOVMGtK46D8IxY=",
+        "owner": "keenableai",
+        "repo": "keenable-antigravity",
+        "rev": "6ad9174c3bd7403c98cda1ec4d2d51aaceac7a0d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "keenableai",
+        "repo": "keenable-antigravity",
+        "type": "github"
+      }
+    },
+    "keenable-select": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796062533,
+        "narHash": "sha256-3Lzt3FX/EHUt0qDc79HTNUEuZC0A/11ECpy0AAzxOrk=",
+        "owner": "keenableai",
+        "repo": "keenable-select-antigravity",
+        "rev": "25db1cc457d1d9836d5ca1e87bc6b2651e39dc7c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "keenableai",
+        "repo": "keenable-select-antigravity",
+        "type": "github"
+      }
+    },
     "lib-aggregate": {
       "inputs": {
         "flake-utils": "flake-utils_3",
@@ -2010,10 +2071,12 @@
       "inputs": {
         "agenix": "agenix",
         "agy-fast": "agy-fast",
+        "agy-memory": "agy-memory",
         "antigravity-nix": "antigravity-nix",
         "catppuccin": "catppuccin",
         "caveman": "caveman",
         "chaotic": "chaotic",
+        "context-mode": "context-mode",
         "determinate": "determinate",
         "devshell": "devshell",
         "disko": "disko",
@@ -2023,6 +2086,8 @@
         "hy3": "hy3",
         "hyprland": "hyprland",
         "hyprland-scroll-overview": "hyprland-scroll-overview",
+        "keenable": "keenable",
+        "keenable-select": "keenable-select",
         "llm-agents-nix": "llm-agents-nix",
         "luciole": "luciole",
         "nix-cachyos-kernel": "nix-cachyos-kernel",

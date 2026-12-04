@@ -45,6 +45,26 @@
       flake = false;
     };
 
+    agy-memory = {
+      url = "github:maxLWS/agy-memory";
+      flake = false;
+    };
+
+    context-mode = {
+      url = "https://registry.npmjs.org/context-mode/-/context-mode-2.2.7.tgz";
+      flake = false;
+    };
+
+    keenable = {
+      url = "github:keenableai/keenable-antigravity";
+      flake = false;
+    };
+
+    keenable-select = {
+      url = "github:keenableai/keenable-select-antigravity";
+      flake = false;
+    };
+
     emacs-overlay = {
       url = "github:nix-community/emacs-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
