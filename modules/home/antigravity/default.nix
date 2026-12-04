@@ -1,3 +1,4 @@
+# Google Antigravity desktop app, IDE, and CLI packages from the `antigravity-nix` flake input.
 {
   inputs,
   pkgs,

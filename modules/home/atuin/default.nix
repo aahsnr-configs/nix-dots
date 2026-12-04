@@ -1,3 +1,7 @@
+# Atuin encrypted shell history search & sync.
+# Plain-English summary:
+# - Stores searchable command history with fuzzy matching and vim-insert keys.
+# - Disables self-update checks because NixOS/Home Manager manages the package version.
 {config, ...}: let
   c = config.lib.stylix.colors.withHashtag;
 in {
@@ -6,7 +10,7 @@ in {
     enableZshIntegration = true;
     settings = {
       auto_sync = true;
-      update_check = true;
+      update_check = false;
       sync_frequency = "10m";
       search_mode = "fuzzy";
       style = "auto";

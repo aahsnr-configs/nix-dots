@@ -102,11 +102,10 @@
     :custom
     (gptel-quick-word-count 60))
 
+  ;; Load gptel-magit immediately once both gptel and magit are active so its transient
+  ;; menu bindings are installed without needing a manual autoload call first.
   (use-package gptel-magit
     :after (gptel magit)
-    :commands (gptel-magit-commit-generate
-               gptel-magit-diff-explain
-               gptel-magit-tag-generate)
     :config
     (gptel-magit-install))
 

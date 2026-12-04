@@ -1,4 +1,4 @@
-# ~/.config/home-manager/dev/default.nix
+# Core developer CLI tools, Nix formatters/linters, and LSP servers (shared across Emacs, Nixvim, Zsh).
 {pkgs, ...}: {
   home.packages = with pkgs; [
     alejandra
@@ -22,5 +22,4 @@
     gopls
     ty
   ];
-
 }

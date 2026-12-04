@@ -25,9 +25,10 @@ in ''
   (setopt read-process-output-max (* 4 1024 1024)
           load-prefer-newer t)
 
-  ;; Nix manages all packages declaratively; skip package.el startup activation.
+  ;; Nix manages all packages declaratively; skip package.el and site default.el startup activation.
   (defvar native-comp-async-report-warnings-errors)
   (setq package-enable-at-startup nil
+        inhibit-default-init t
         native-comp-async-report-warnings-errors 'silent)
 
   ;; Match the compile-time LSP_USE_PLISTS="true" set in programs.emacs.overrides.

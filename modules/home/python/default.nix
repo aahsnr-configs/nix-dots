@@ -1,3 +1,5 @@
+# Global Python 3.13 scientific/testing environment plus typechecker (basedpyright) and linter (ruff).
+# Project-specific environments should still use `uv` or `pixi` (and `nix-ld` supports native wheels).
 {pkgs, ...}: {
   home.packages = with pkgs; [
     basedpyright
@@ -5,8 +7,6 @@
     mutmut
     (python313.withPackages (python-pkgs:
       with python-pkgs; [
-        pandas
-        requests
         jupyter
         numpy
         pandas

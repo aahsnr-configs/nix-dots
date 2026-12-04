@@ -1,3 +1,6 @@
+# uv fast Python package & project manager.
+# Uses NixOS's system Python (`only-system`, never downloads unmanaged prebuilt Python binaries)
+# while `programs.nix-ld` handles C-extension wheels smoothly.
 {
   config,
   lib,

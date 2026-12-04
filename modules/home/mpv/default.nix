@@ -1,9 +1,9 @@
-{ pkgs, ... }:
-
-{
+{...}: {
+  # programs.mpv.package (with mpris, thumbnail, sponsorblock bundled) is set in
+  # modules/home/nixpak/default.nix to satisfy Home Manager's mutual-exclusion
+  # assertion between programs.mpv.package and programs.mpv.scripts.
   programs.mpv = {
     enable = true;
-    scripts = with pkgs.mpvScripts; [mpris thumbnail sponsorblock];
     config = {
       gpu-context = "wayland";
       hwdec = "auto";

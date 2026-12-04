@@ -1,3 +1,7 @@
+# Topgrade updater for non-Nix tools (Flatpak, containers, language caches).
+# Plain-English summary:
+# - Explicitly disables steps managed declaratively by NixOS/Home Manager so Topgrade
+#   never tries to overwrite read-only /nix/store tools or duplicate fwupd/freshclam timers.
 {...}: {
   programs.topgrade = {
     enable = true;
@@ -21,6 +25,16 @@
           "tmux"
           "hyprpm"
           "tlmgr"
+          "atuin"
+          "asdf"
+          "pixi"
+          "uv"
+          "vscodium"
+          "claude_code"
+          "codex"
+          "tldr"
+          "clam_av_db"
+          "firmware"
         ];
       };
       containers.runtime = "podman";

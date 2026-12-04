@@ -1,3 +1,5 @@
+# Pixi cross-platform package/environment manager (conda-forge default, Zsh completions).
+# Leaves your prompt clean (`change-ps1 = false`) so Starship handles prompt formatting.
 {
   config,
   lib,

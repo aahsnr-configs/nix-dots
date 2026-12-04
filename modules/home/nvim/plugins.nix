@@ -66,10 +66,13 @@
       modules = {
         icons = {};
         ai = {
-          # Avoid conflicts with Neovim 0.12's built-in incremental selection (`an`/`in`).
+          # Avoid conflicts with Neovim 0.12's built-in incremental selection (`an`/`in`)
+          # without clobbering `aa`/`ii` textobjects (`aN`/`iN` for next, `aL`/`iL` for last).
           mappings = {
-            around_next = "aa";
-            inside_next = "ii";
+            around_next = "aN";
+            inside_next = "iN";
+            around_last = "aL";
+            inside_last = "iL";
           };
           n_lines = 500;
         };

@@ -1,3 +1,5 @@
+# Yazi settings (yazi.toml): layout ratios, preview limits, worker pool, file openers, and git fetcher.
+# Updated for Yazi 26.9.1 schema (typed worker counts and %s / %s1 opener placeholders).
 {
   mgr = {
     ratio = [
@@ -26,8 +28,11 @@
     cache_dir = "";
   };
   tasks = {
-    micro_workers = 10;
-    macro_workers = 25;
+    file_workers = 4;
+    plugin_workers = 5;
+    fetch_workers = 4;
+    preload_workers = 4;
+    process_workers = 4;
     bizarre_retry = 5;
     suppress_preload = false;
   };
@@ -45,7 +50,7 @@
   opener = {
     edit = [
       {
-        run = "nvim \"$@\"";
+        run = "nvim %s";
         desc = "Neovim";
         block = true;
         for = "unix";
@@ -53,72 +58,72 @@
     ];
     view_pdf = [
       {
-        run = "zathura \"$@\"";
+        run = "zathura %s";
         desc = "Zathura";
         orphan = true;
         for = "linux";
       }
       {
-        run = "xdg-open \"$1\"";
+        run = "xdg-open %s1";
         desc = "Default PDF viewer";
         for = "linux";
       }
     ];
     view_image = [
       {
-        run = "nsxiv -a \"$@\"";
-        desc = "nsxiv";
+        run = "imv %s";
+        desc = "imv";
         orphan = true;
         for = "linux";
       }
       {
-        run = "xdg-open \"$1\"";
+        run = "xdg-open %s1";
         desc = "Default viewer";
         for = "linux";
       }
     ];
     view_video = [
       {
-        run = "mpv \"$@\"";
+        run = "mpv %s";
         desc = "mpv";
         orphan = true;
         for = "linux";
       }
       {
-        run = "xdg-open \"$1\"";
+        run = "xdg-open %s1";
         desc = "Default player";
         for = "linux";
       }
     ];
     view_audio = [
       {
-        run = "mpv --no-video \"$@\"";
+        run = "mpv --no-video %s";
         desc = "mpv (audio)";
         orphan = true;
         for = "linux";
       }
       {
-        run = "xdg-open \"$1\"";
+        run = "xdg-open %s1";
         desc = "Default player";
         for = "linux";
       }
     ];
     view_office = [
       {
-        run = "libreoffice \"$@\"";
-        desc = "LibreOffice";
+        run = "onlyoffice-desktopeditors %s";
+        desc = "ONLYOFFICE";
         orphan = true;
         for = "linux";
       }
       {
-        run = "xdg-open \"$1\"";
+        run = "xdg-open %s1";
         desc = "Default viewer";
         for = "linux";
       }
     ];
     open = [
       {
-        run = "xdg-open \"$1\"";
+        run = "xdg-open %s1";
         desc = "Open with system default";
         for = "linux";
       }
@@ -288,20 +293,15 @@
   plugin = {
     prepend_fetchers = [
       {
-        id = "git";
         url = "*";
         run = "git";
         group = "git";
       }
       {
-        id = "git";
         url = "*/";
         run = "git";
         group = "git";
       }
     ];
-  };
-  log = {
-    enabled = false;
   };
 }

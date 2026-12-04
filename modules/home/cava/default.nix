@@ -1,3 +1,4 @@
+# Cava terminal audio spectrum visualizer styled with the Flamingo Haze gradient from Stylix.
 {
   config,
   lib,

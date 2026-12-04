@@ -1,4 +1,7 @@
-_: {
+# imv offline Wayland image viewer (sandboxed via NixPak in modules/home/nixpak/apps/media.nix).
+# Plain-English summary:
+# - Replaces default keys with vim-style bindings (h/l prev/next, j/k pan, i/o zoom, r rotate, q quit).
+{...}: {
   programs.imv = {
     enable = true;
     settings = {

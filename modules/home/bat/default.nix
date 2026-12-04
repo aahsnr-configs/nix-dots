@@ -1,3 +1,8 @@
+# Bat (syntax-highlighted `cat` replacement) configuration.
+# Plain-English summary:
+# - Uses color only when printing to a terminal (`color = "auto"`) so piping bat into
+#   other commands doesn't leak raw ANSI color escape codes.
+# - Adds a custom Gleam syntax definition alongside bat-extras helpers (batdiff, batgrep, batman).
 {pkgs, ...}: {
   programs.bat = {
     enable = true;
@@ -11,10 +16,9 @@
       prettybat
     ];
     config = {
-      color = "always";
+      color = "auto";
       italic-text = "always";
       style = "numbers,changes,header";
-      show-all = true;
     };
     syntaxes.gleam.src = pkgs.writeText "bat-gleam.sublime-syntax" ''
       %YAML 1.2

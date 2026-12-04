@@ -1,11 +1,14 @@
+# Yazi terminal file manager configuration.
+# Plain-English summary:
+# - Uses `yy` shell wrapper so exiting Yazi changes your terminal directory.
+# - Opens images with NixPak-sandboxed `imv` and Office files with NixPak `onlyoffice-desktopeditors`.
+# - Enables local plugins: archive, bunny bookmarks, bypass, chmod, full-border, git, mount, smart-enter, starship.
 {pkgs, ...}: {
   programs.yazi = {
     enable = true;
     shellWrapperName = "yy";
     enableZshIntegration = true;
     extraPackages = with pkgs; [
-      nsxiv
-      libreoffice
       xdg-utils
       libarchive
       p7zip
@@ -26,7 +29,7 @@
               { key = "~", path = "~", desc = "Home" },
               { key = "d", path = "~/Downloads", desc = "Downloads" },
               { key = "D", path = "~/Desktop", desc = "Desktop" },
-              { key = ".", path = "~/dotfiles", desc = "Dotfiles" },
+              { key = ".", path = "~/Git/configs/nix-dots", desc = "nix-dots" },
               { key = "c", path = "~/.config", desc = "~/.config" },
               { key = "p", path = "~/Pictures", desc = "Pictures" },
               { key = "P", path = "~/Projects", desc = "Projects" },

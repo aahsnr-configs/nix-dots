@@ -1,3 +1,4 @@
+# Fastfetch system information banner styled with custom ASCII art and Stylix Flamingo Haze colors.
 {config, ...}: let
   c = config.lib.stylix.colors.withHashtag;
 in {

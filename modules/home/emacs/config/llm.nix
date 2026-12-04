@@ -36,6 +36,16 @@
   (defvar agent-shell-antigravity-authentication)
   (defvar gptel-backend)
 
+  (defun ar/llm-read-secret-file (path)
+    "Return trimmed contents of secret file PATH if readable and non-empty, else nil."
+    (when (file-readable-p path)
+      (let ((value (string-trim
+                    (with-temp-buffer
+                      (insert-file-contents path)
+                      (buffer-string)))))
+        (unless (string-empty-p value)
+          value))))
+
   (defun ar/llm-check-prerequisites ()
     "Report external program availability for the configured Gemini LLM clients.
   Does not inspect login state, credentials, or network availability."
@@ -46,15 +56,21 @@
         (princ (format "%-13s %s\n" program
                        (or (executable-find program) "NOT FOUND"))))
       (princ (format "\n%-13s %s\n" "GEMINI_API_KEY"
-                     (if (getenv "GEMINI_API_KEY") "SET" "unset (auth-source/OAuth)")))
+                     (cond
+                      ((let ((k (getenv "GEMINI_API_KEY"))) (and k (not (string-empty-p k))))
+                       "SET (env)")
+                      ((file-readable-p "/run/agenix/gemini-api-key")
+                       "SET (/run/agenix/gemini-api-key)")
+                      (t "unset (auth-source/OAuth)"))))
       (princ "\nGemini CLI (ACP): run `gemini' once to authenticate with Google OAuth.\n")
       (princ "Antigravity (ACP): authenticate via `agy'.\n")
-      (princ "gptel (Gemini API): set GEMINI_API_KEY or add generativelanguage.googleapis.com to ~/.authinfo.gpg.\n")))
+      (princ "gptel (Gemini API): set GEMINI_API_KEY, enable nixDots.secrets.geminiApiKey, or use ~/.authinfo.gpg.\n")))
 
   (defun ar/llm-gemini-key ()
-    "Resolve Gemini API key from GEMINI_API_KEY or `auth-source'."
+    "Resolve Gemini API key from GEMINI_API_KEY, agenix secret file, or `auth-source'."
     (or (let ((env-key (getenv "GEMINI_API_KEY")))
           (and env-key (not (string-empty-p env-key)) env-key))
+        (ar/llm-read-secret-file "/run/agenix/gemini-api-key")
         (gptel-api-key-from-auth-source "generativelanguage.googleapis.com" "apikey")))
 
   (defun ar/llm-gemini-agent ()
@@ -76,7 +92,8 @@
                agent-shell-antigravity-start-agent)
     :config
     (setq agent-shell-google-authentication
-          (if (let ((k (getenv "GEMINI_API_KEY"))) (and k (not (string-empty-p k))))
+          (if (or (let ((k (getenv "GEMINI_API_KEY"))) (and k (not (string-empty-p k))))
+                  (ar/llm-read-secret-file "/run/agenix/gemini-api-key"))
               (agent-shell-google-make-authentication :api-key #'ar/llm-gemini-key)
             (agent-shell-google-make-authentication :login t))
           agent-shell-antigravity-authentication

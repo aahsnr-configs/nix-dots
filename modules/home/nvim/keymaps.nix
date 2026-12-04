@@ -72,18 +72,34 @@
       options.desc = "[S]earch [/] in Open Files";
     }
 
-    # Gitsigns (pure-Nix Ex-command bindings matching kickstart.nvim)
+    # Gitsigns hunk navigation (preserve built-in diff mode ]c/[c when in vimdiff)
     {
       mode = "n";
       key = "]c";
-      action = "<cmd>Gitsigns nav_hunk next<CR>";
-      options.desc = "Jump to next git [c]hange";
+      action.__raw = ''
+        function()
+          if vim.wo.diff then
+            vim.cmd.normal({ "]c", bang = true })
+          else
+            require("gitsigns").nav_hunk("next")
+          end
+        end
+      '';
+      options.desc = "Jump to next git [c]hange (or diff hunk)";
     }
     {
       mode = "n";
       key = "[c";
-      action = "<cmd>Gitsigns nav_hunk prev<CR>";
-      options.desc = "Jump to previous git [c]hange";
+      action.__raw = ''
+        function()
+          if vim.wo.diff then
+            vim.cmd.normal({ "[c", bang = true })
+          else
+            require("gitsigns").nav_hunk("prev")
+          end
+        end
+      '';
+      options.desc = "Jump to previous git [c]hange (or diff hunk)";
     }
     {
       mode = "n";

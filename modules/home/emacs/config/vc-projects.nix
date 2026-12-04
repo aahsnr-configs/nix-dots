@@ -703,7 +703,7 @@ in ''
           persp-auto-save-opt 3
           persp-auto-resume-time 0.0
           persp-save-dir (ar/var-file "persp/")
-          persp-auto-save-fname (ar/var-file "persp/persp-auto-save")
+          persp-auto-save-fname "persp-auto-save"
           persp-set-last-persp-for-new-frames t)
     :config
     (unless noninteractive

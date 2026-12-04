@@ -81,7 +81,8 @@ in {
     enable = true;
     startWithUserSession = "graphical";
     client.enable = true;
-    defaultEditor = false;
+    # Generates a clean, space-free emacsclient wrapper and exports it as $EDITOR.
+    defaultEditor = true;
   };
 
   stylix.targets.emacs = {

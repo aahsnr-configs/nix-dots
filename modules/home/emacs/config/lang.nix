@@ -135,11 +135,11 @@
     :commands (evil-markdown-mode)
     :hook (markdown-mode . evil-markdown-mode))
 
-  ;; nix
+  ;; nix (matches nix-dots's alejandra formatter)
   (use-package nix-mode
     :defer t
     :custom
-    (nix-nixfmt-bin "nixfmt"))
+    (nix-nixfmt-bin "alejandra"))
 
   (use-package nix-update
     :defer t

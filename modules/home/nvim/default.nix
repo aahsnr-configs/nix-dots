@@ -10,8 +10,10 @@
 
   programs.nixvim = {
     enable = true;
+    # Reuse the system/Home Manager pkgs set instead of evaluating a second nixpkgs instance.
+    nixpkgs.useGlobalPackages = true;
 
-    # Keep Emacs as EDITOR/VISUAL (configured in modules/home/default.nix),
+    # Keep Emacs as default EDITOR (configured via services.emacs.defaultEditor),
     # while aliasing vi/vim/vimdiff to this Nixvim build.
     defaultEditor = false;
     viAlias = true;

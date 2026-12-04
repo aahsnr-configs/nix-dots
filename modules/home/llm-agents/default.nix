@@ -1,3 +1,6 @@
+# AI coding CLI agents and helper tools from the `llm-agents-nix` flake input.
+# Tip: run untrusted sessions under AppArmor via `aa-run ai-agent-restricted -- gemini`
+# or inside an ephemeral Bubblewrap sandbox via `bwrap-run --rw --pasta -- <agent>`.
 {
   inputs,
   pkgs,

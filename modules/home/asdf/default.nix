@@ -1,3 +1,5 @@
+# asdf runtime version manager (supports `.tool-versions` and legacy version files like `.nvmrc`).
+# Works cleanly alongside `programs.nix-ld` when language shims download prebuilt native binaries.
 {
   config,
   lib,

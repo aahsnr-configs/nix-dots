@@ -1,3 +1,8 @@
+# Zsh interactive shell configuration (vi-mode, fzf-tab completion, history search, helper functions).
+# Plain-English summary:
+# - Uses vi insert mode (`jk` returns to normal mode with 200ms KEYTIMEOUT) and fzf-powered Tab previews.
+# - Keeps 50,000 deduplicated shared history lines under ~/.local/state/zsh/history.
+# - Auto-exports GEMINI_API_KEY in interactive shells when `/run/agenix/gemini-api-key` is readable.
 {
   config,
   lib,
@@ -75,10 +80,6 @@
     sessionVariables = {
       XDG_BIN_HOME = "${config.home.homeDirectory}/.local/bin";
       BACKUP_DIR = "${config.home.homeDirectory}/backup";
-      TERMINAL = "kitty";
-      BROWSER = lib.getExe pkgs.brave;
-      EDITOR = "nvim";
-      VISUAL = "nvim";
       PAGER = "less";
       BAT_PAGER = "less -R -F -K";
       QS_ICON_THEME = "Papirus-Dark";
@@ -149,7 +150,8 @@
         zstyle ':fzf-tab:*' switch-group ',' '.'
 
         bindkey -v
-        KEYTIMEOUT=1
+        # 200ms key timeout so pressing "jk" quickly enters vi normal mode cleanly.
+        KEYTIMEOUT=20
 
         zle-keymap-select() {
           if [[ $KEYMAP == vicmd || $1 == block ]]; then
@@ -310,9 +312,9 @@
         [[ -s "$HOME/.bun/_bun" ]] && source "$HOME/.bun/_bun"
         if (( $+commands[gpgconf] )); then
           export GPG_TTY="$(tty 2>/dev/null)"
-          export SSH_AUTH_SOCK="$(gpgconf --list-dirs agent-ssh-socket)"
-          gpgconf --launch gpg-agent
-          (( $+commands[gpg-connect-agent] )) && gpg-connect-agent updatestartuptty /bye >/dev/null
+        fi
+        if [[ -r /run/agenix/gemini-api-key ]]; then
+          export GEMINI_API_KEY="$(< /run/agenix/gemini-api-key)"
         fi
         if [[ ''${INSIDE_EMACS%%,*} == ghostel ]]; then
           alias e='ghostel_cmd find-file-other-window'

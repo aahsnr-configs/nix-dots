@@ -1,3 +1,5 @@
+# Yazi keybindings (keymap.toml): arrow navigation, quick jumps (`g`), archive/plugin chords (`z`), and tabs.
+# Updated for Yazi 26.9.1 (`plugin archive <ext>` positional args and %s1 shell placeholders).
 {
   mgr = {
     prepend_keymap = [
@@ -451,8 +453,8 @@
           "g"
           "."
         ];
-        run = "cd ~/dotfiles";
-        desc = "Go: dotfiles";
+        run = "cd ~/Git/configs/nix-dots";
+        desc = "Go: nix-dots";
       }
       {
         on = [
@@ -611,7 +613,7 @@
           "z"
           "z"
         ];
-        run = "plugin archive --args=zip";
+        run = "plugin archive zip";
         desc = "Compress → ZIP";
       }
       {
@@ -619,7 +621,7 @@
           "z"
           "g"
         ];
-        run = "plugin archive --args=tar.gz";
+        run = "plugin archive tar.gz";
         desc = "Compress → TAR.GZ";
       }
       {
@@ -627,7 +629,7 @@
           "z"
           "x"
         ];
-        run = "shell -- bsdtar -xvf \"$1\"";
+        run = "shell -- bsdtar -xvf %s1";
         desc = "Extract archive here";
       }
       {
@@ -635,7 +637,7 @@
           "z"
           "X"
         ];
-        run = "shell -- mkdir -p \"\${1%.*}\" && bsdtar -xvf \"$1\" -C \"\${1%.*}\"";
+        run = "shell -- sh -c 'dir=\"\${1%.*}\"; mkdir -p \"$dir\" && bsdtar -xvf \"$1\" -C \"$dir\"' _ %s1";
         desc = "Extract to subfolder";
       }
       {
@@ -653,14 +655,6 @@
         ];
         run = "plugin chmod";
         desc = "Chmod selected files";
-      }
-      {
-        on = [
-          "z"
-          "i"
-        ];
-        run = "plugin git";
-        desc = "Git status overlay";
       }
       {
         on = [
@@ -988,11 +982,6 @@
         on = "j";
         run = "arrow 1";
         desc = "Move cursor down (vim)";
-      }
-      {
-        on = "/";
-        run = "filter";
-        desc = "Filter help items";
       }
     ];
   };

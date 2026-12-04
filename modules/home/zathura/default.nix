@@ -1,3 +1,7 @@
+# Zathura lightweight PDF/document viewer with SyncTeX inverse search back to Emacs.
+# Plain-English summary:
+# - Recolors PDFs to match the desktop theme while preserving image hues (`recolor-keephue = true`).
+# - Ctrl-click inside a LaTeX PDF jumps straight to the matching `.tex` line via `emacsclient`.
 {...}: {
   programs.zathura = {
     enable = true;

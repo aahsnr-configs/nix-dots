@@ -1,6 +1,9 @@
-# ~/nix-dots/modules/home/lazygit/default.nix
-{ pkgs, ... }:
-{
+# Lazygit terminal Git UI configuration (updated for lazygit 0.66.3 schema).
+# Plain-English summary:
+# - Uses your Nixvim `nvim` from PATH (instead of bare unconfigured nixpkgs neovim) and Wayland clipboard.
+# - Quotes all custom command placeholders (`| quote`) and moves custom chords to Alt+key so they
+#   never collide with built-in push (`P`), open PR (`o`), stash menu (`S`), or tag (`T`).
+{...}: {
   programs.lazygit = {
     enable = true;
     settings = {
@@ -24,24 +27,20 @@
         animateExpansion = true;
       };
       os = {
-        editCommand = "${pkgs.neovim}/bin/nvim";
-        editCommandTemplate = ''{{editor}} "{{filename}}"'';
-        openCommand = "xdg-open";
-        openLinkCommand = "xdg-open {{link}}";
+        editPreset = "nvim";
+        open = "xdg-open {{filename}}";
+        openLink = "xdg-open {{link}}";
         copyToClipboardCmd = "wl-copy";
         readFromClipboardCmd = "wl-paste";
       };
       keybinding = {
         universal = {
           quit = "q";
-          "quit-alt1" = "<c-c>";
           "return" = "<esc>";
           quitWithoutChangingDirectory = "Q";
           togglePanel = "<tab>";
           prevItem = "k";
           nextItem = "j";
-          "prevItem-alt" = "<up>";
-          "nextItem-alt" = "<down>";
           prevPage = "<c-u>";
           nextPage = "<c-d>";
           gotoTop = "<home>";
@@ -54,7 +53,7 @@
           redo = "<c-z>";
           filteringMenu = "<c-s>";
           diffingMenu = "W";
-          copyToClipboard = "<c-o>";
+          copyToClipboard = "<c-y>";
           openRecentRepos = "<c-r>";
         };
         files = {
@@ -73,16 +72,12 @@
         };
         branches = {
           createPullRequest = "o";
-          checkoutBranch = "<space>";
           forceCheckoutBranch = "F";
           rebaseBranch = "r";
           renameBranch = "R";
           mergeIntoCurrentBranch = "m";
           fastForward = "f";
-          push = "P";
-          pull = "p";
           setUpstream = "u";
-          deleteBranch = "d";
         };
         commits = {
           squashDown = "s";
@@ -120,27 +115,27 @@
         }
         {
           key = "n";
-          command = "${pkgs.neovim}/bin/nvim {{.SelectedFile.Name}}";
+          command = "nvim {{.SelectedFile.Name | quote}}";
           context = "files";
           description = "Open file in Neovim";
           output = "terminal";
         }
         {
-          key = "T";
-          command = ''${pkgs.neovim}/bin/nvim -c "lua require(\"telescope.builtin\").git_files()"'';
+          key = "<a-t>";
+          command = ''nvim -c "lua require(\"telescope.builtin\").git_files()"'';
           context = "global";
-          description = "Open AstroNvim with Telescope git files";
+          description = "Open Neovim with Telescope git files";
           output = "terminal";
         }
         {
-          key = "P";
+          key = "<a-p>";
           command = "git push --force-with-lease";
-          context = "global";
-          description = "Force push with lease (safer)";
+          context = "localBranches";
+          description = "Force push current branch with lease (safer)";
         }
         {
-          key = "S";
-          command = ''git stash push -m "{{.Form.Message}}"'';
+          key = "<a-s>";
+          command = "git stash push -m {{.Form.Message | quote}}";
           context = "files";
           description = "Stash with custom message";
           prompts = [
@@ -153,15 +148,15 @@
           ];
         }
         {
-          key = "o";
-          command = "${pkgs.neovim}/bin/nvim .";
+          key = "<a-o>";
+          command = "nvim .";
           context = "global";
           description = "Open current repository in Neovim";
           output = "terminal";
         }
         {
           key = "N";
-          command = "git checkout -b {{.Form.BranchName}}";
+          command = "git checkout -b {{.Form.BranchName | quote}}";
           context = "localBranches";
           description = "Create new branch";
           prompts = [
