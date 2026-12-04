@@ -1,23 +1,20 @@
 {pkgs, ...}: {
+  # High-risk GUI apps (brave, brave-origin, obsidian, zoom, ferdium, ticktick,
+  # appflowy, onlyoffice-desktopeditors, blender, transmission_4-qt) are
+  # wrapped in modules/home/nixpak/, and repomix is wrapped in modules/home/bwrap/.
   home.packages = with pkgs; [
+    bazaar
     bitwarden-desktop
-    ferdium
     nwg-look
     nix-index
     nix-prefetch-git
     nix-prefetch-github
-    zotero
     adw-gtk3
     qt6Packages.qt6ct
     trash-cli
-    obsidian
     bottom
-    brave
-    protonvpn-gui
-    ticktick
-    onlyoffice-desktopeditors
+    proton-vpn
     papirus-icon-theme
-    repomix
     tasks
   ];
 }

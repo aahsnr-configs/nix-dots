@@ -1,3 +1,4 @@
+# Shared Hyprland variables and Lua helper constructors imported by `binds.nix`, `autostart.nix`, and `workspaces.nix`.
 {lib}: {
   inline = lib.generators.mkLuaInline;
   lua = lib.generators.toLua {};
@@ -5,7 +6,7 @@
   mainMod = "SUPER";
   terminal = "kitty";
   browser = "brave";
-  guiFileManager = "nautilus";
+  guiFileManager = "luciole";
   editor = "emacsclient -c -a 'emacs'";
   ipc = "noctalia msg";
   pypr = "pypr";

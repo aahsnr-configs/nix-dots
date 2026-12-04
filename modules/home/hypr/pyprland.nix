@@ -1,3 +1,7 @@
+# Pyprland plugin config (drop-down scratchpads, window expose, zoom magnify).
+# Plain-English summary:
+# - `Super+P` -> `T` / `N` / `Y` toggles drop-down Kitty, Luciole, or Yazi overlays that auto-hide on unfocus.
+# - `Super+Ctrl+B` triggers window expose; `Super+Z` zooms the screen.
 {pkgs, ...}: let
   config = {
     pyprland.plugins = [
@@ -20,27 +24,11 @@
         unfocus = "hide";
       };
       tuifm = {
-        command = "nautilus";
-        class = "org.gnome.Nautilus";
+        command = "luciole";
+        class = "dev.noctalia.luciole";
         size = "65% 65%";
         margin = 50;
         animation = "fromBottom";
-        unfocus = "hide";
-      };
-      "pi-code" = {
-        command = "kitty --class pypr-pi -e pi";
-        class = "pypr-pi";
-        size = "92% 92%";
-        margin = 50;
-        animation = "fromRight";
-        unfocus = "hide";
-      };
-      "codex-code" = {
-        command = "kitty --class pypr-codex -e codex";
-        class = "pypr-codex";
-        size = "92% 92%";
-        margin = 50;
-        animation = "fromRight";
         unfocus = "hide";
       };
       yazi = {

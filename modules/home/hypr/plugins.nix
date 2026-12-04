@@ -42,17 +42,6 @@
         range = 50;
       };
     };
-    hyprscroller = {
-      column_default_width = 0.4;
-      focus_wrap = true;
-    };
-    hyprtrails = {
-      enabled = true;
-      trail_length = 8;
-      trail_opacity = 0.6;
-      trail_color = "0xff${config.lib.stylix.colors.base0D}";
-      trail_blend = "add";
-    };
   };
   applyPluginSettings = name: settings: ''
     if hl.plugin.${name} ~= nil then

@@ -1,3 +1,7 @@
+# XDG base directories, custom user folders, and default applications per file type (MIME).
+# Plain-English summary:
+# - Moves XDG caches under ~/.local/cache (so AppArmor & cleanup rules match cleanly).
+# - Sets default apps: imv for images, mpv for audio/video, Brave for web/PDF, Luciole for folders.
 {config, ...}: {
   xdg = {
     enable = true;
@@ -9,7 +13,7 @@
         XDG_DEV_DIR = "${config.home.homeDirectory}/Dev";
         XDG_TMP_DIR = "${config.home.homeDirectory}/Tmp";
         XDG_GIT_DIR = "${config.home.homeDirectory}/Git";
-        XDG_PROJECTSD_DIR = "${config.home.homeDirectory}/Projects";
+        XDG_PROJECTS_DIR = "${config.home.homeDirectory}/Projects";
         XDG_SCREENSHOTS_DIR = "${config.xdg.userDirs.pictures}/Screenshots";
         XDG_WALLPAPERS_DIR = "${config.xdg.userDirs.pictures}/Wallpapers";
       };
@@ -31,20 +35,24 @@
 
       image = xdgAssociations "image" imageViewer [
         "png"
-        "svg"
+        "svg+xml"
         "jpeg"
         "gif"
+        "webp"
+        "avif"
       ];
       audio = xdgAssociations "audio" audioPlayer [
-        "mp3"
+        "mpeg"
         "flac"
         "wav"
         "aac"
+        "ogg"
       ];
       video = xdgAssociations "video" videoPlayer [
         "mp4"
-        "avi"
-        "mkv"
+        "webm"
+        "x-msvideo"
+        "x-matroska"
       ];
       browser =
         (xdgAssociations "application" webBrowser [
@@ -74,7 +82,7 @@
         {
           "text/html" = webBrowser;
           "text/plain" = ["codium"];
-          "inode/directory" = ["thunar"];
+          "inode/directory" = ["dev.noctalia.luciole"];
         }
         // image
         // audio

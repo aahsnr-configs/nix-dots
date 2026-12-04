@@ -1,5 +1,18 @@
-_: let
+# Hyprland window rules (floating, centering, sizing, opacity) and layer blur rules.
+# Plain-English summary:
+# - Rules are evaluated top-to-bottom (later matching rules override earlier ones), so
+#   general rules like `center-floating` and `noctalia_floating` go BEFORE specific overrides.
+{...}: let
   floatingRules = [
+    # Default-center native Wayland floating windows first; specific popups below can override position.
+    {
+      name = "center-floating";
+      match = {
+        float = true;
+        xwayland = false;
+      };
+      center = true;
+    }
     {
       name = "ghostty_opacity";
       match.class = "^(com\\.mitchellh\\.ghostty)$";
@@ -25,12 +38,12 @@ _: let
       float = true;
       animation = "slidein";
     }
+    # Broad Noctalia window rule comes BEFORE the more specific Noctalia Settings rule below.
     {
-      name = "shelly_floating";
-      match.class = "^(com\\.shellyorg\\.shelly)$";
+      name = "noctalia_floating";
+      match.class = "^(dev\\.noctalia\\.Noctalia)$";
       float = true;
-      animation = "popin";
-      size = "500 400";
+      size = "1080 920";
     }
     {
       name = "noctalia_settings_floating";
@@ -42,14 +55,6 @@ _: let
       center = true;
       animation = "popin";
       size = "600 600";
-    }
-    {
-      name = "lutris floating";
-      match.class = "^(net\\.lutris\\.Lutris)$";
-      float = true;
-      center = true;
-      animation = "popin";
-      size = "1000 800";
     }
     {
       name = "bitwarden_floating";
@@ -67,31 +72,6 @@ _: let
       size = "600 600";
       no_blur = true;
       no_anim = true;
-    }
-    {
-      name = "thunar_floating";
-      match.class = "^(thunar)$";
-      float = true;
-      animation = "popin";
-      size = "800 600";
-    }
-    {
-      name = "Thunar-Progress-bar";
-      match = {
-        class = "^(thunar)$";
-        title = "^(File Operation Progress)$";
-      };
-      float = true;
-      center = true;
-      move = "(cursor_x-(window_w*0.05)) (cursor_y-(window_h*0.6))";
-      size = "(monitor_w*0.26) (monitor_h*0.18)";
-    }
-    {
-      name = "qt5ct_floating";
-      match.class = "^(qt5ct)$";
-      float = true;
-      center = true;
-      size = "800 600";
     }
     {
       name = "qt6ct_floating";
@@ -120,29 +100,12 @@ _: let
       no_anim = true;
     }
     {
-      name = "google_signin_browser_popups";
-      match = {
-        class = "^(brave-browser|zen)$";
-        initial_title = "^(Untitled - Brave|Zen Browser)$";
-      };
-      float = true;
-      center = true;
-    }
-    {
       name = "xdg_desktop_portal_gtk";
       match.class = "^(xdg-desktop-portal-gtk)$";
       size = "600 600";
       float = true;
       move = "(cursor_x-(window_w*0.05)) (cursor_y-(window_h*0.6))";
       no_blur = true;
-    }
-    {
-      name = "center-floating";
-      match = {
-        float = true;
-        xwayland = false;
-      };
-      center = true;
     }
     {
       match.class = "org\\.gnome\\.FileRoller";
@@ -158,10 +121,6 @@ _: let
     }
     {
       match.class = "system-config-printer";
-      float = true;
-    }
-    {
-      match.class = "CachyOSHello";
       float = true;
     }
     {
@@ -184,10 +143,6 @@ _: let
     }
     {
       match.title = "Export Image as PNG";
-      float = true;
-    }
-    {
-      match.title = "GIMP Crash Debug";
       float = true;
     }
     {
@@ -217,11 +172,6 @@ _: let
       no_shadow = true;
       rounding = 10;
     }
-    {
-      match.class = "dev.noctalia.Noctalia";
-      float = true;
-      size = [1080 920];
-    }
   ];
 in {
   wayland.windowManager.hyprland.settings = {
@@ -235,12 +185,6 @@ in {
         ignore_alpha = 0.5;
         blur = true;
         blur_popups = true;
-      }
-      {
-        name = "blur_layers";
-        match.namespace = "^(rofi|notifications|quickshell:.*)$";
-        blur = true;
-        ignore_alpha = 1;
       }
       {
         match.namespace = "gtk4-layer-shell";

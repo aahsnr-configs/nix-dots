@@ -5,19 +5,26 @@
   ...
 }: let
   c = config.lib.stylix.colors.withHashtag;
+  lucioleBin =
+    if config.programs ? luciole && config.programs.luciole.package != null
+    then lib.getExe config.programs.luciole.package
+    else "luciole";
+  kittyScrollbackInit = pkgs.writeText "kitty-scrollback-init.lua" ''
+    vim.opt.runtimepath:append("${pkgs.vimPlugins.kitty-scrollback-nvim}")
+    require("kitty-scrollback").setup()
+  '';
 in {
   programs.kitty = {
     enable = true;
-    shellIntegration.mode = null;
     settings = {
       shell = lib.getExe pkgs.zsh;
       editor = "nvim";
-      shell_integration = "enabled";
       repaint_delay = 10;
       input_delay = 3;
       sync_to_monitor = true;
       allow_remote_control = "socket-only";
-      listen_on = "unix:/tmp/kitty";
+      # Keep the remote-control socket inside user-private $XDG_RUNTIME_DIR instead of shared /tmp.
+      listen_on = "unix:\${XDG_RUNTIME_DIR}/kitty";
       bold_font = "auto";
       italic_font = "auto";
       bold_italic_font = "auto";
@@ -59,7 +66,7 @@ in {
       color4 #a3b2d2
       color12 #b6c2e0
     '';
-    actionAliases.kitty_scrollback_nvim = "kitten ${pkgs.vimPlugins.kitty-scrollback-nvim}/python/kitty_scrollback_nvim.py";
+    actionAliases.kitty_scrollback_nvim = "kitten ${pkgs.vimPlugins.kitty-scrollback-nvim}/python/kitty_scrollback_nvim.py --nvim-args --clean --noplugin -n -u ${kittyScrollbackInit}";
     keybindings = {
       "alt+enter" = "new_window_with_cwd";
       "alt+w" = "close_window";
@@ -89,16 +96,12 @@ in {
       "alt+q" = "close_tab";
       "ctrl+shift+h" = "kitty_scrollback_nvim";
       "ctrl+shift+g" = "kitty_scrollback_nvim --config ksb_builtin_last_cmd_output";
+      "ctrl+shift+f" = "launch --type=background --cwd=current ${lucioleBin} .";
       "ctrl+shift+u" = "launch --type=background --cwd=current ${lib.getExe pkgs.vscodium} .";
-      "ctrl+shift+y" = "launch --type=overlay-main --cwd=current yazi";
+      "ctrl+shift+y" = "launch --type=overlay-main --cwd=current ${lib.getExe pkgs.yazi}";
       "ctrl+alt+r" = "load_config_file";
     };
   };
 
   home.packages = [pkgs.vscodium];
-  xdg.configFile = {
-    "kitty/neighboring_window.py".source = ./neighboring_window.py;
-    "kitty/relative_resize.py".source = ./relative_resize.py;
-    "kitty/split_window.py".source = ./split_window.py;
-  };
 }

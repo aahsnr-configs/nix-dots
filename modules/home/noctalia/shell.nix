@@ -1,8 +1,18 @@
+# Noctalia desktop shell configuration (bar, dock, widgets, idle lock, notifications, launcher).
+# Plain-English summary:
+# - Manages the left vertical panel, right auto-hiding dock, desktop clock/weather widgets,
+#   screen lock / idle suspend timers, nightlight, and Polkit authentication dialog.
+# - Runs via a systemd user service (`systemd.enable = true`) so it restarts automatically if it crashes.
+# - Keeps Noctalia's config-file templating limited to Luciole so it never overwrites Home Manager symlinks.
 {
   inputs,
+  lib,
   pkgs,
+  osConfig ? null,
   ...
-}: {
+}: let
+  gamingEnabled = osConfig != null && (osConfig.nixDots.gaming.enable or false);
+in {
   imports = [
     inputs.noctalia.homeModules.default
   ];
@@ -13,8 +23,10 @@
   programs.noctalia = {
     enable = true;
     checkConfig = true;
+    systemd.enable = true;
     extraPackages = [
       pkgs.evtest
+      pkgs.libnotify
     ];
 
     settings = {
@@ -208,15 +220,18 @@
         radius = 16;
         launcher_position = "end";
         launcher_icon = "grid-dots";
-        pinned = [
-          "spotify"
-          "brave-browser"
-          "steam"
-          "vesktop"
-          "kitty"
-        ];
+        pinned =
+          [
+            "brave"
+            "kitty"
+            "dev.noctalia.luciole"
+          ]
+          ++ lib.optionals gamingEnabled [
+            "steam"
+          ];
       };
 
+      # Idle timeouts: lock screen after 10 min (600s), lock + suspend after 30 min (1800s).
       idle = {
         behavior_order = [
           "lock"
@@ -228,13 +243,13 @@
             action = "lock";
             enabled = true;
             resume_command = "notify-send 'Back from Idle'";
-            timeout = 3600.0;
+            timeout = 600.0;
           };
           lock-and-suspend = {
             action = "lock_and_suspend";
             enabled = true;
             resume_command = "notify-send 'Back from Idle'";
-            timeout = 2000.0;
+            timeout = 1800.0;
           };
           screen-off = {
             action = "screen_off";
@@ -302,6 +317,7 @@
       plugins = {
         enabled = [
           "noctalia/bongocat"
+          "noctalia/notes"
         ];
         source = [
           {
@@ -377,38 +393,16 @@
       theme = {
         builtin = "Gruvbox";
         community_palette = "Tokyo Night Moon";
+        # Restrict Noctalia's file templating to Luciole only; Stylix + Home Manager
+        # already manage GTK, Qt, Kitty, Hyprland, btop, cava, yazi, bat, tmux, etc.
+        # Allowing Noctalia to rewrite those files clobbers read-only HM symlinks.
         templates = {
+          enable_builtin_templates = true;
           builtin_ids = [
-            "btop"
-            "cava"
-            "gtk3"
-            "gtk4"
-            "hyprland"
-            "kitty"
             "luciole"
-            "qt"
-            "starship"
           ];
-          community_ids = [
-            "claude-code"
-            "opencode"
-            "brave"
-            "brave-origin"
-            "chromium-based"
-            "inkscape"
-            "obsidian"
-            "zed"
-            "heroiclauncher"
-            "fastfetch"
-            "zellij"
-            "gruvbox-plus-icons"
-            "thunar"
-            "bat"
-            "fzf"
-            "lazygit"
-            "tmux"
-            "yazi"
-          ];
+          enable_community_templates = false;
+          community_ids = [];
         };
       };
 

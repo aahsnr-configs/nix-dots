@@ -1,3 +1,8 @@
+# Hyprland keyboard shortcuts, mouse bindings, media keys, and one-shot chord submaps.
+# Plain-English summary:
+# - Uses Super (mainMod) for window navigation, screenshots, scratchpads, and app submaps.
+# - Each submap uses `"reset"` so pressing one key runs the action and immediately returns
+#   to normal keybindings (preventing getting stuck in a submap).
 {
   config,
   lib,
@@ -41,6 +46,7 @@
     definition = {
       _args = [
         name
+        "reset"
         (inline "function() ${lib.concatStringsSep " " (map (entry: "hl.bind(${lua entry.key}, ${lua entry.action}, ${lua (entry.options or {})})") entries)} end")
       ];
     };
@@ -60,21 +66,12 @@
         action = exec "${pypr} toggle tuifm";
       }
       {
-        key = "P";
-        action = exec "${pypr} toggle pi-code";
-      }
-      {
-        key = "C";
-        action = exec "${pypr} toggle codex-code";
-      }
-      {
         key = "Y";
         action = exec "${pypr} toggle yazi";
       }
       {
         key = "catchall";
         action = inline "hl.dsp.submap(\"reset\")";
-        options.release = true;
       }
     ])
     (submap "G" "guiapps" [
@@ -97,7 +94,6 @@
       {
         key = "catchall";
         action = inline "hl.dsp.submap(\"reset\")";
-        options.release = true;
       }
     ])
     (submap "T" "tuiapps" [
@@ -107,20 +103,19 @@
       }
       {
         key = "Y";
-        action = exec "kitty -e yazi";
+        action = exec "${terminal} -e yazi";
       }
       {
         key = "B";
-        action = exec "kitty -e btop";
+        action = exec "${terminal} -e btop";
       }
       {
         key = "E";
-        action = exec "kitty -e nvim";
+        action = exec "${terminal} -e nvim";
       }
       {
         key = "catchall";
         action = inline "hl.dsp.submap(\"reset\")";
-        options.release = true;
       }
     ])
     (submap "SHIFT + L" "noctalia_launchers" [
@@ -147,7 +142,6 @@
       {
         key = "catchall";
         action = inline "hl.dsp.submap(\"reset\")";
-        options.release = true;
       }
     ])
     (submap "N" "noctalia_core" [
@@ -178,7 +172,6 @@
       {
         key = "catchall";
         action = inline "hl.dsp.submap(\"reset\")";
-        options.release = true;
       }
     ])
     (submap "M" "noctalia_misc" [
@@ -217,7 +210,6 @@
       {
         key = "catchall";
         action = inline "hl.dsp.submap(\"reset\")";
-        options.release = true;
       }
     ])
   ];
@@ -280,7 +272,8 @@ in {
         repeating = true;
         locked = true;
       })
-      (bindWith "switch:on:Lid Switch" (callback ''hl.monitor({output = "eDP-1", disabled = true})'') {locked = true;})
+      # Only disable the laptop screen when closing the lid if an external monitor is attached.
+      (bindWith "switch:on:Lid Switch" (callback ''if #hl.get_monitors() > 1 then hl.monitor({output = "eDP-1", disabled = true}) end'') {locked = true;})
       (bindWith "switch:off:Lid Switch" (callback ''hl.monitor({output = "eDP-1", mode = "preferred", position = "auto", scale = "auto", disabled = false})'') {locked = true;})
     ]
     ++ map (submap: submap.bind) submaps;

@@ -1,4 +1,8 @@
-_: {
+# Hyprland visual look, animations, keyboard/mouse input, and tiling layout defaults.
+# Plain-English summary:
+# - Remaps Caps Lock to Ctrl (`ctrl:nocaps`), sets flat mouse acceleration, enables VRR for fullscreen (`vrr = 2`),
+#   and uses `lua:leftscroll` scrolling columns by default (with hy3/master/monocle per workspace).
+{...}: {
   wayland.windowManager.hyprland.settings = {
     config = {
       general = {
@@ -60,14 +64,14 @@ _: {
         direction = "right";
       };
       misc = {
-        vrr = 0;
+        vrr = 2;
         disable_hyprland_logo = true;
         force_default_wallpaper = 0;
         middle_click_paste = false;
         focus_on_activate = true;
         session_lock_xray = true;
         enable_swallow = true;
-        swallow_regex = "^(Alacritty|kitty)$";
+        swallow_regex = "^(Alacritty|kitty|com\\.mitchellh\\.ghostty)$";
       };
       xwayland.force_zero_scaling = true;
       debug = {

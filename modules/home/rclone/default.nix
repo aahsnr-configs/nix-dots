@@ -15,8 +15,9 @@ in {
   systemd.user.services.rclone-gdrive = {
     Unit = {
       Description = "Rclone FUSE mount for Google Drive (${remoteName}:)";
-      After = ["network-online.target"];
-      Wants = ["network-online.target"];
+      # Note: user systemd instances do not have system `network-online.target`; cap restart storms cleanly.
+      StartLimitIntervalSec = 120;
+      StartLimitBurst = 5;
       # Avoid crash-looping before the user runs `rclone config` for the first time.
       ConditionPathExists = "%h/.config/rclone/rclone.conf";
     };

@@ -9,12 +9,10 @@
       "devdoc"
     ];
 
-    # Set default editor and other environment variables
+    # Session-wide environment variables (EDITOR is managed cleanly by services.emacs.defaultEditor).
     sessionVariables = {
       BROWSER = "brave";
       TERMINAL = "kitty";
-      EDITOR = "emacsclient -t -a 'emacs'";
-      VISUAL = "emacsclient -c -a 'emacs'";
       DOCKER_HOST = "unix://$XDG_RUNTIME_DIR/podman/podman.sock";
     };
 
@@ -36,12 +34,14 @@
   };
 
   imports = [
+    ./apparmor
     ./asdf
     ./antigravity
     ./atuin
     ./bat
     ./btop
-    ./cliphist
+    ./bwrap
+    #./cliphist # Noctalia shell natively handles Wayland clipboard history
     ./cava
     ./direnv
     ./dev
@@ -51,6 +51,8 @@
     ./fastfetch
     ./fd-find
     ./fzf
+    ./gaming
+    ./ghostty
     ./git
     ./hypr
     ./imv
@@ -59,12 +61,13 @@
     ./lazygit
     ./llm-agents
     ./mpv
+    ./nixpak
     ./noctalia
     ./nvim
     ./pay-respects
     ./pixi
     ./pkgs
-    ./polkit
+    #./polkit # Noctalia shell provides the Polkit authentication agent
     ./python
     ./rclone
     ./ripgrep
@@ -82,7 +85,6 @@
     ./yazi
     ./zathura
     ./zen-browser
-    ./zoom
     ./zsh
     ./zoxide
   ];

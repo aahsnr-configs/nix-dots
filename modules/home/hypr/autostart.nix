@@ -1,5 +1,8 @@
+# Commands launched automatically when Hyprland starts.
+# Plain-English summary:
+# - Starts `pypr` (Pyprland daemon for drop-down scratchpads, zoom, and expose).
+# - Noctalia, udiskie, and portals are started as systemd user services instead of here.
 {
-  config,
   inputs,
   lib,
   pkgs,
@@ -8,13 +11,10 @@
   inherit (import ./vars.nix {inherit lib;}) inline lua;
   pyprland = inputs.pyprland.packages.${pkgs.stdenv.hostPlatform.system}.pyprland;
   commands = [
-    "noctalia"
     (lib.getExe' pyprland "pypr")
-    "thunar --daemon"
-    "${lib.getExe pkgs.xhost} +si:localuser:${config.home.username}"
   ];
 in {
-  # Home Manager handles D-Bus, the session target, udiskie and cliphist.
+  # Home Manager handles D-Bus, the session target, Noctalia, and udiskie.
   wayland.windowManager.hyprland = {
     systemd.variables = ["--all"];
     settings.on = [

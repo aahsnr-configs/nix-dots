@@ -1,3 +1,7 @@
+# Hyprland workspace layout assignments (1-3 scrolling, 4-6 hy3, 7-8 master, 9 monocle) and navigation bindings.
+# Plain-English summary:
+# - `Super+1..9` jumps to a workspace; `Super+Shift+1..9` moves the focused window there.
+# - `Super+[` / `Super+]` and `Ctrl+Alt+Up/Down` step through occupied workspaces (opening a fresh empty one at the end).
 {lib, ...}: let
   inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod;
   workspaceNavigation = inline ''
@@ -18,6 +22,17 @@
       }
     end)()
   '';
+  workspaceLayouts = {
+    "1" = "lua:leftscroll";
+    "2" = "lua:leftscroll";
+    "3" = "lua:leftscroll";
+    "4" = "hy3";
+    "5" = "hy3";
+    "6" = "hy3";
+    "7" = "master";
+    "8" = "master";
+    "9" = "monocle";
+  };
   workspaceBindings =
     lib.concatMap
     (n: [
@@ -27,16 +42,21 @@
     (lib.range 1 9);
 in {
   wayland.windowManager.hyprland.settings = {
-    workspace_rule = [
-      {
-        workspace = "special:exposed";
-        gaps_out = 60;
-        gaps_in = 30;
-        border_size = 5;
-        no_border = false;
-        no_shadow = true;
-      }
-    ];
+    workspace_rule =
+      (lib.mapAttrsToList (workspace: layout: {
+          inherit workspace layout;
+        })
+        workspaceLayouts)
+      ++ [
+        {
+          workspace = "special:exposed";
+          gaps_out = 60;
+          gaps_in = 30;
+          border_size = 5;
+          no_border = false;
+          no_shadow = true;
+        }
+      ];
 
     workspace_navigation._var = workspaceNavigation;
     bind =
