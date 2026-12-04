@@ -1,0 +1,16 @@
+# Nix build outputs & Python bytecode caches
+result
+result-*
+__pycache__/
+*.pyc
+
+# Plaintext secrets and private keys (never commit; *.age and *.pub are allowed)
+.env
+.env.*
+*.key
+*.pem
+*.plain
+id_ed25519*
+id_rsa*
+!*.pub
+!*.age

@@ -1,0 +1,78 @@
+name: Update upstream packages
+
+on:
+  schedule:
+    - cron: "0 21 * * 0" # Weekly on Sunday 21:00 UTC (Monday 03:00 Asia/Dhaka)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-upstream-packages:
+    runs-on: ubuntu-latest
+    env:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Configure Cachix binary cache
+        if: ${{ env.CACHIX_AUTH_TOKEN != '' && vars.CACHIX_CACHE_NAME != '' }}
+        uses: cachix/cachix-action@v16
+        with:
+          name: ${{ vars.CACHIX_CACHE_NAME }}
+          authToken: ${{ env.CACHIX_AUTH_TOKEN }}
+
+      - name: Update upstream packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          nix run .#update-upstream-packages -- --summary-file /tmp/upstream-update-summary.md
+
+      - name: Evaluate NixOS configurations
+        run: |
+          nix eval --no-write-lock-file .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath
+          nix eval --no-write-lock-file .#nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath
+
+      - name: Build PR body
+        run: |
+          {
+            echo "Automated weekly update of upstream-tracked packages under \`pkgs/\`."
+            echo ""
+            echo "All updated packages were built cleanly, and both \`aevora\` and \`zephyrus\` evaluated cleanly."
+            echo ""
+            if [ -s /tmp/upstream-update-summary.md ]; then
+              cat /tmp/upstream-update-summary.md
+            fi
+          } > /tmp/pr-body.md
+
+      - name: Create Pull Request
+        id: cpr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          commit-message: "chore(pkgs): update upstream packages"
+          title: "chore(pkgs): update upstream packages"
+          body-path: /tmp/pr-body.md
+          branch: chore/update-upstream-packages
+          delete-branch: true
+          labels: |
+            dependencies
+            automated
+
+      - name: Auto-merge Pull Request
+        if: >-
+          steps.cpr.outputs.pull-request-url != '' &&
+          (steps.cpr.outputs.pull-request-operation == 'created' ||
+           steps.cpr.outputs.pull-request-operation == 'updated')
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
+        run: |
+          gh pr merge "$PR_URL" --auto --squash --delete-branch \
+            || gh pr merge "$PR_URL" --squash --delete-branch
