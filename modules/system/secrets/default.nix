@@ -56,6 +56,12 @@ in {
     nixAccessTokens.enable = lib.mkEnableOption "decrypt secrets/nix-access-tokens.age and include in nix.conf";
 
     atuinKey.enable = lib.mkEnableOption "decrypt secrets/atuin-key.age to /home/ahsan/.local/share/atuin/key";
+
+    antigravityOauth.enable = lib.mkEnableOption "decrypt secrets/antigravity-oauth-token.age to /run/agenix/antigravity-oauth-token for first-boot GNOME Keyring seeding";
+
+    antigravityAdc.enable = lib.mkEnableOption "decrypt secrets/antigravity-adc.age to /run/agenix/antigravity-adc for Google Cloud ADC / Vertex AI auth";
+
+    antigravityPluginSecrets.enable = lib.mkEnableOption "decrypt secrets/antigravity-plugin-secrets.age to ~/.config/antigravity/plugin-secrets.json";
   };
 
   config = lib.mkMerge [
@@ -136,6 +142,42 @@ in {
 
       age.secrets.atuin-key = {
         file = ../../../secrets/atuin-key.age;
+        owner = "ahsan";
+        group = "users";
+        mode = "0400";
+      };
+    })
+
+    (lib.mkIf (cfg.enable && cfg.antigravityOauth.enable) {
+      # Decrypted in RAM only; `antigravity-keyring-seed.service` imports it into GNOME Keyring
+      # if no live OAuth token exists yet, avoiding broken read-only token refresh symlinks.
+      age.secrets.antigravity-oauth-token = {
+        file = ../../../secrets/antigravity-oauth-token.age;
+        owner = "ahsan";
+        group = "users";
+        mode = "0400";
+      };
+    })
+
+    (lib.mkIf (cfg.enable && cfg.antigravityAdc.enable) {
+      age.secrets.antigravity-adc = {
+        file = ../../../secrets/antigravity-adc.age;
+        owner = "ahsan";
+        group = "users";
+        mode = "0400";
+      };
+    })
+
+    (lib.mkIf (cfg.enable && cfg.antigravityPluginSecrets.enable) {
+      # Place ~/.config/antigravity/plugin-secrets.json after /home mounts (ephemeral-root safe).
+      systemd.tmpfiles.rules = [
+        "d /home/ahsan/.config 0755 ahsan users -"
+        "d /home/ahsan/.config/antigravity 0700 ahsan users -"
+        "L+ /home/ahsan/.config/antigravity/plugin-secrets.json - ahsan users - ${config.age.secrets.antigravity-plugin-secrets.path}"
+      ];
+
+      age.secrets.antigravity-plugin-secrets = {
+        file = ../../../secrets/antigravity-plugin-secrets.age;
         owner = "ahsan";
         group = "users";
         mode = "0400";

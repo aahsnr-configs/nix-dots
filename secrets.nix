@@ -29,4 +29,7 @@ in {
   "secrets/gemini-api-key.age".publicKeys = allSystems;
   "secrets/nix-access-tokens.age".publicKeys = allSystems;
   "secrets/atuin-key.age".publicKeys = allSystems;
+  "secrets/antigravity-oauth-token.age".publicKeys = allSystems;
+  "secrets/antigravity-adc.age".publicKeys = allSystems;
+  "secrets/antigravity-plugin-secrets.age".publicKeys = allSystems;
 }
