@@ -4,32 +4,17 @@
 
 - [ ] Determine if there a cli, tool or a custom way to ingest files and feed the context to the LLM for the task in the prompt
 
-- [ ] `Important:` Add bazzite's gaming related features to nix-dots. Perform proper research for this task.
-
-- [ ] `Important:` Setup impermanence for nix-dots Use it to manage all secrets using; use my custom git setup from the bash script git-setup as a reference for secrets that needs to managed. There might be other secrets that need protecting. You also have to determine that. Read and understand the following nixos configuration repos. Use the config files as references agenix setups:
-
-  - https://github.com/ryanbas21/nixos-configuration
-  - https://github.com/ryan4yin/nix-config
-
 - [ ] `Important` Use the following nixos configurations for general purpose config files:
-  - https://github.com/mitchellh/nixos-config
   - https://github.com/ryan4yin/nix-config
   - https://github.com/hlissner/dotfiles
   - https://github.com/anotherhadi/nixy
   - https://github.com/fufexan/dotfiles
   - https://github.com/Misterio77/Foundry
 
-- [ ] `Important` Use https://github.com/clementpoiret/nixos-config and https://github.com/ryan4yin/nix-config for security hardening
+- [x] Is there anything left to borrow from https://github.com/clementpoiret/nixos-config and https://github.com/ryan4yin/nix-config for security hardening my nix-dots project?
+      _Answer_: 1. Immediate, zero-risk config win: umask=0077 on /boot + DNSOverTLS = "true" on aevora. 2. Biggest real-world security upgrade once on live NixOS: Lanzaboote Secure Boot + TPM2/PCR measured boot, followed by USBGuard on zephyrus.
 
-- [ ] Determine if nixpak from https://github.com/nixpak/nixpak be useful. It will be useful for sandboxing gui applications since it is using bwrap.
-
-- [x] Setup zoom in nixos
-
-- [ ] Also add repomix, appflowy, bazaar, blender, brave-origin
-
-- [x] Setup hp printer in nixos
-
-- [x] Properly setup my new emacs configuration in nix. Use some emacs.nix code from hilsner
+- [x] `Important` [Ask:] What are the security related elements in nix-dots are? List and explain them to me in docs/Instructions.md file.
 
 - [ ] `Important` Finish the handoff tasks for antigravity module. Also determine if mcp configs, skills, etc., can be setup as well.
 
@@ -127,6 +112,13 @@ Since we are not configuring any of the above packages, the tree structure and w
 
 - [x] Determine how power management is setup in nix-dots
 
+- [x] `Important:` Add bazzite's gaming related features to nix-dots. Perform proper research for this task.
+
+- [x] `Important:` Setup impermanence for nix-dots Use it to manage all secrets using; use my custom git setup from the bash script git-setup as a reference for secrets that needs to managed. There might be other secrets that need protecting. You also have to determine that. Read and understand the following nixos configuration repos. Use the config files as references agenix setups:
+
+  - https://github.com/ryanbas21/nixos-configuration
+  - https://github.com/ryan4yin/nix-config
+
 - [x] `Important`: Setup noctalia-shell for noctalia.dev, noctalia-greeter, and luciole. You must use flakes and home-manager for these setups
 
   1.  For setting up noctalia-shell, read and understand from docs in https://docs.noctalia.dev/noctalia/ . Make sure to install v5 of noctalia-shell. More importantly read and understand at most of the files that contain config files in /var/home/ahsan/.local/state/noctalia so that you can write the noctalia-shell module. Look at the attached screenshot, which is the noctalia-shell config I want to have. You must use custom nix code and nix syntax for configuring noctalia-shell. The custom noctalia-shell module will be located in ./modules/home as shell.nix in noctalia folder in ./modules/home. Determine if it is possible to install plugins using nix as well. If yes, then install the plugins I alread have in ~/.local/state/noctalia using nix.
@@ -136,6 +128,18 @@ Since we are not configuring any of the above packages, the tree structure and w
   3.  Finally for luciole read and understand its docs from https://docs.noctalia.dev/luciole/settings/. The nix file will be luciole.nix in ./modules/home/noctalia as well. You must use custom nix code and nix syntax for configuring luciole.
 
 - [x] `Important`: Install the latest texlive packages from their upstream sources. But the packages must go through nix when being installed from upstream sources. Determine how to do that.
+
+- [x] Determine how useful nixpak from https://github.com/nixpak/nixpak will be with respect to the whole nix-dots project. Use keenable and keenable select. nixpak implementation not complete yet.
+
+- [x] Write a comprehensive auditd setup
+
+- [x] Setup zoom in nixos
+
+- [x] Also add repomix, appflowy, bazaar, blender, brave-origin
+
+- [x] Setup hp printer in nixos
+
+- [x] Properly setup my new emacs configuration in nix. Use some emacs.nix code from hilsner
 
 ## Configs to Port
 
@@ -150,7 +154,7 @@ Look at $HOME and $HOME/.config and port the following config files to NixOS
 - [x] fd
 - [x] fzf
 - [x] gh
-- [ ] ghostty
+- [x] ghostty
 - [x] git
 - [x] imv
 - [x] kitty

@@ -1,84 +1,684 @@
-# Post-Update & Setup Instructions
+# `nix-dots` — Complete Setup, Operations & Reference Guide
 
-Manual steps you may need to perform after the Emacs module setup and audit fixes.
+- Update all flake inputs (including CachyOS kernel):  
+  `nix flake update`
 
-## 1. GitHub Settings for Weekly Auto-Merging Emacs Updates
+- Then rebuild/switch as usual:
+  `sudo nixos-rebuild switch --flake .#<host>`
 
-The workflow [`.github/workflows/emacs-packages-update.yml`](.github/workflows/emacs-packages-update.yml) runs every Sunday at 23:00 UTC (Monday 05:00 Asia/Dhaka) and can also be triggered manually.
+Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake (`x86_64-linux`, user `ahsan`, `stateVersion = "26.11"`).
 
-1. **Enable Auto-Merge on the repository**:
-   - Go to **Settings -> General -> Pull Requests** and enable **Allow auto-merge**.
-2. **Allow GitHub Actions to create pull requests**:
-   - Go to **Settings -> Actions -> General -> Workflow permissions** and enable **Allow GitHub Actions to create and approve pull requests**.
-3. **If `main` has branch protection requiring status checks or approvals**:
-   - PRs created with the default `GITHUB_TOKEN` do not trigger `on: pull_request` checks.
-   - Create a fine-grained Personal Access Token (or GitHub App token) scoped to this repository with:
-     - **Contents**: Read and write
-     - **Pull requests**: Read and write
-   - Add it under **Settings -> Secrets and variables -> Actions -> New repository secret** as `AUTO_MERGE_TOKEN`.
-   - If `main` has no required checks, you can skip this step—the workflow automatically falls back to `GITHUB_TOKEN`.
-4. **Test the workflow manually (optional)**:
-   - Open **Actions -> Update upstream Emacs packages -> Run workflow**.
+---
 
-## 2. Rebuild Your NixOS Configuration
+## 1. Repository & Host Architecture
 
-Live system switches are intentionally not run automatically. First stage any newly created files so Nix flakes can see them (`git add` or `git add -N`), then apply the changes on your target host:
+| Host           | Role & Hardware                                               | Root & Storage                                                                                                                                                              | Host-Specific Modules                                                                                                                                                                 |
+| :------------- | :------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`aevora`**   | Desktop — Intel 13th gen (Raptor Lake) + RTX 2080 Ti (Turing) | Ephemeral `tmpfs` `/` (`4G`) + dual-NVMe LUKS2 → LVM (`vg0`) → `16G` swap LV + Btrfs (`@persist`, `@home`, `@nix`, `@log`, `@tmp`, `@persist-snapshots`, `@home-snapshots`) | [`hosts/aevora/disko.nix`](../hosts/aevora/disko.nix), [`hosts/aevora/storage.nix`](../hosts/aevora/storage.nix), [`hosts/aevora/preservation.nix`](../hosts/aevora/preservation.nix) |
+| **`zephyrus`** | Laptop — ASUS ROG Zephyrus GA401 (AMD + NVIDIA Optimus)       | Standard persistent root on LUKS + `hardware.nvidia.powerManagement.finegrained = true`                                                                                     | `nixos-hardware.nixosModules.asus-zephyrus-ga401`, [`hosts/zephyrus/hardware-configuration.nix`](../hosts/zephyrus/hardware-configuration.nix)                                        |
+
+### Key Directories
+
+- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.aevora`, and updater `apps`.
+- [`hosts/default.nix`](../hosts/default.nix) — Authoritative host definitions and integrated Home Manager wiring.
+- [`modules/system/default.nix`](../modules/system/default.nix) — Active NixOS system module import list.
+- [`modules/home/default.nix`](../modules/home/default.nix) — Active Home Manager module import list.
+- [`pkgs/`](../pkgs/README.md) & [`overlays/default.nix`](../overlays/default.nix) — Auto-discovered upstream package overrides (`brave`, `brave-origin`) with a `lib.versionOlder` no-downgrade guard.
+- [`secrets.nix`](../secrets.nix) & [`modules/system/secrets/default.nix`](../modules/system/secrets/default.nix) — `agenix` recipient keys and runtime secret declarations.
+- [`tests/agent-home-modules.nix`](../tests/agent-home-modules.nix), [`tests/apparmor-profiles.nix`](../tests/apparmor-profiles.nix), [`tests/security-hardening.nix`](../tests/security-hardening.nix) & [`tests/gaming.nix`](../tests/gaming.nix) — Focused Home Manager, AppArmor (`apparmor_parser`), security hardening, and gaming evaluation tests.
+
+---
+
+## 2. Installation, Rebuilding & System Upgrades
+
+### Fresh Bare-Metal / VirtualBox Install (`aevora`)
+
+See [`docs/INSTALL_RUNBOOK.md`](INSTALL_RUNBOOK.md) for the full LUKS2 dual-NVMe `disko-install` one-liner and VirtualBox testing procedure.
+
+### Applying Configuration Changes
+
+Home Manager is integrated into each NixOS host (do **not** run a separate `home-manager switch`). Always stage newly created files first so Nix flakes can see them:
 
 ```bash
-# Make sure new untracked files under modules/home/emacs/ are tracked by Git
-git add modules/home/emacs/ .github/workflows/emacs-packages-update.yml
+# Stage new/modified files (never stage plaintext private keys or .env files)
+git status --short
+git add <new-or-changed-paths>
 
-# On aevora
+# Apply on aevora
 sudo nixos-rebuild switch --flake .#aevora
 
-# On zephyrus
+# Apply on zephyrus
 sudo nixos-rebuild switch --flake .#zephyrus
 ```
 
-Restart the Emacs user daemon after switching so it picks up the new `emacs-pgtk` 31.1 binary, `LSP_USE_PLISTS=true`, and compiled `ar-emacs-config`:
+### Automatic Upgrades, Binary Caches & Garbage Collection
+
+Configured in [`modules/system/nix/default.nix`](../modules/system/nix/default.nix):
+
+- **Auto-upgrade:** `system.autoUpgrade` builds `github:aahsnr-configs/nix-dots` daily at `04:00` (+ up to `45min` jitter) with `operation = "boot"` and `allowReboot = false` (new generation activates on your next reboot).
+- **Binary caches:** `cache.nixos.org`, Determinate FlakeHub, `nix-community`, `nixpkgs-unfree`, `cuda-maintainers`, `yazi`, `cache.numtide.com`, and `cache.lantian.pub/lantian` (for `nix-cachyos-kernel`).
+- **Garbage collection:** Automatic daily `nix.gc` deletes generations older than `14d`; store auto-frees up to `1GiB` if `< 100MiB` remains.
+- **Deduplication:** `aevora` disables `nix.settings.auto-optimise-store` because Btrfs `beesd` deduplicates across `/nix` at the block level; `zephyrus` uses `auto-optimise-store = true`.
+
+---
+
+## 3. Impermanence & `agenix` Secrets Activation (Phase 2)
+
+`aevora` mounts `/` as an ephemeral `tmpfs` (`4G`) and preserves state via `preservation` ([`hosts/aevora/preservation.nix`](../hosts/aevora/preservation.nix)), while `@home` remains persistent on Btrfs. `agenix` ([`modules/system/secrets/default.nix`](../modules/system/secrets/default.nix)) is wired with `nixDots.secrets.enable = false` initially because Nix flakes require every referenced `.age` file to exist and be Git-tracked.
+
+Complete the steps below **once** to encrypt your secrets and activate Phase 2.
+
+### Step 1: Collect Public SSH Recipient Keys
+
+1. **Create (or reuse) an offline admin/recovery Ed25519 key** (store its private key in your password manager / offline backup — never commit it):
+   ```bash
+   ssh-keygen -t ed25519 -a 100 -C "admin@recovery" -f ~/.ssh/id_ed25519_agenix_admin
+   cat ~/.ssh/id_ed25519_agenix_admin.pub
+   ```
+2. **Read each host's SSH host public key**:
+   ```bash
+   # On aevora (persisted on @persist):
+   cat /persist/etc/ssh/ssh_host_ed25519_key.pub
+
+   # On zephyrus:
+   cat /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+3. **Paste all 3 public keys into [`secrets.nix`](../secrets.nix)** replacing the `REPLACE_WITH_*` placeholders (`admin`, `aevora`, `zephyrus`).
+
+### Step 2: Populate Non-Secret GitHub Public Keys (`allowed_signers`)
+
+Copy each single-line public key (`ssh-ed25519 AAAA...`) from `~/.ssh/id_ed25519_aahsnr_{configs,personal,work,common,halcyon}.pub` into the matching `publicKey = "...";` field in [`modules/home/git/default.nix`](../modules/home/git/default.nix). Home Manager will declaratively generate `~/.ssh/id_ed25519_aahsnr_*.pub` and `~/.config/git/allowed_signers`.
+
+### Step 3: Encrypt All Secrets into `secrets/*.age`
+
+Run from the root of `nix-dots` (prefix with `nix run github:ryantm/agenix --` if `agenix` is not yet in `PATH`):
 
 ```bash
-systemctl --user restart emacs
+mkdir -p secrets
+
+# 1. User login password hash (REQUIRED for ephemeral / on aevora)
+mkpasswd -m yescrypt
+agenix -e secrets/ahsan-password.age   # paste the single yescrypt hash line
+
+# 2. Multi-account GitHub Ed25519 private keys (ported from git-setup v7.0.0)
+for acc in configs personal work common halcyon; do
+  age -R <(grep -oE 'ssh-ed25519 [^"]+' secrets.nix) \
+    -o "secrets/ssh-key-${acc}.age" \
+    "$HOME/.ssh/id_ed25519_aahsnr_${acc}"
+done
+# Or run `agenix -e secrets/ssh-key-<acc>.age` interactively for each account.
+
+# 3. Optional secrets (encrypt only the ones you want to enable):
+agenix -e secrets/gemini-api-key.age     # single line, no `export` prefix
+agenix -e secrets/nix-access-tokens.age  # `access-tokens = github.com=ghp_...`
+agenix -e secrets/atuin-key.age          # contents of ~/.local/share/atuin/key
 ```
 
-## 3. Emacs First-Run & Gemini / ACP Authentication
+### Step 4: Back Up & Move Existing Plaintext SSH Private Keys
 
-- **`agent-shell` (`SPC o a p` / `SPC o a g` / `SPC o a a`)**:
-  - `SPC o a p` opens the interactive ACP agent picker with `gemini-cli` preselected.
-  - If `GEMINI_API_KEY` is exported in your environment, `agent-shell` authenticates with it automatically; otherwise it falls back to interactive OAuth login (`:login t`).
-  - Run `gemini` once in a terminal if you prefer OAuth login over an API key.
-- **`gptel` (`SPC o l ...`)**:
-  - Export `GEMINI_API_KEY` in your shell/environment (or add an entry for `generativelanguage.googleapis.com` in `~/.authinfo.gpg`).
-- **Clean up legacy non-Nix Emacs state (if migrating from Bazzite / Elpaca)**:
-  - Pure-Elisp packages are now built in `/nix/store`. If you have leftover mutable state from Bazzite (`~/.local/share/emacs/elpaca` or an old `~/.emacs.d`), back it up or remove it so it does not shadow the Nix-managed `~/.config/emacs`.
-
-## 4. Managing Upstream Emacs Packages Manually
-
-You can run the updater from any directory inside this repository (it automatically resolves the repo root and uses lightweight `emacs-nox`):
+`agenix` decrypts secrets into `/run/agenix/<name>` (unswappable `ramfs`, mode `0400`), and `systemd-tmpfiles` creates symlinks at `/home/ahsan/.ssh/id_ed25519_aahsnr_<account>` (and `~/.local/share/atuin/key` if enabled) pointing to `/run/agenix/<name>` after `@home` is mounted. Move existing plaintext private keys into an offline/encrypted backup first so symlinks do not collide:
 
 ```bash
-# Update all upstream packages in modules/home/emacs/upstream/lock.json
-nix run .#update-emacs-packages
-
-# Dry-run check (exits 1 if updates are available, writes nothing)
-nix run .#update-emacs-packages -- --check
-
-# Update only specific packages
-nix run .#update-emacs-packages -- --package magit --package gptel
+mkdir -p ~/ssh-key-backup && chmod 700 ~/ssh-key-backup
+mv ~/.ssh/id_ed25519_aahsnr_{configs,personal,work,common,halcyon} ~/ssh-key-backup/
 ```
 
-To add a new pure-Elisp package:
-1. Add its name to `packages` in [`modules/home/emacs/upstream/manifest.nix`](modules/home/emacs/upstream/manifest.nix) (and add entries to `customRecipes`, `extraRequires`, or `extraFiles` if needed).
-2. Run `nix run .#update-emacs-packages`.
-3. Commit the updated `manifest.nix` and `lock.json`.
+### Step 5: Stage `.age` Files, Enable Secrets & Rebuild
 
-## 5. Re-enabling Legacy Doom Emacs (`modules/home/doom/`)
+```bash
+git add secrets.nix secrets/*.age
+git status --short   # verify ONLY *.age and *.nix are staged
+```
 
-[`modules/home/doom/`](modules/home/doom/default.nix) was kept intact, while the unused `nix-doom-emacs-unstraightened` flake input was pruned from `flake.nix` and `flake.lock`. If you ever decide to import `modules/home/doom` again in `modules/home/default.nix`, re-add the input to `flake.nix` and run `nix flake lock`:
+Enable `nixDots.secrets` in [`hosts/default.nix`](../hosts/default.nix) (or [`modules/system/secrets/default.nix`](../modules/system/secrets/default.nix)):
 
 ```nix
-nix-doom-emacs-unstraightened = {
-  url = "github:marienz/nix-doom-emacs-unstraightened";
-  inputs.nixpkgs.follows = "nixpkgs";
+nixDots.secrets = {
+  enable = true;
+  # Optional secrets you encrypted:
+  # geminiApiKey.enable = true;
+  # nixAccessTokens.enable = true;
+  # atuinKey.enable = true;
 };
+```
+
+Then rebuild:
+
+```bash
+sudo nixos-rebuild switch --flake .#aevora   # or .#zephyrus
+```
+
+### Step 6: Verification & Disaster Recovery
+
+```bash
+findmnt / /persist /home /nix /var/log
+ls -la /run/agenix ~/.ssh/id_ed25519_aahsnr_*
+echo "$SSH_AUTH_SOCK" && ssh-add -l
+sudo snapper list-configs
+systemctl status beesd@root.service
+```
+
+- **Rekeying after adding/rotating a host key:** Update the `.pub` key in [`secrets.nix`](../secrets.nix), run `agenix -r -i ~/.ssh/id_ed25519_agenix_admin`, and commit the updated `secrets/*.age` files.
+- **Bare-metal recovery on `aevora`:** Install via Disko, add `/persist/etc/ssh/ssh_host_ed25519_key.pub` to `secrets.nix`, rekey with `agenix -r -i <admin_key>`, push, and rebuild.
+- **Mutable credentials (kept on `@home` / `@persist`, not `agenix`):** NetworkManager Wi-Fi profiles (`/etc/NetworkManager/system-connections`), Bluetooth pairings (`/var/lib/bluetooth`), `rclone` OAuth tokens (`~/.config/rclone/rclone.conf`), `gh` CLI login (`~/.config/gh/hosts.yml`), GNOME Keyring (`~/.local/share/keyrings`), and Antigravity/Gemini OAuth (`~/.gemini/`).
+
+---
+
+## 4. Application Sandboxing: NixPak (GUI), Bubblewrap (CLI) & AppArmor (MAC)
+
+`nix-dots` uses a three-layer sandbox to isolate persistent `@home` credentials (`~/.ssh`, `/run/agenix`, `~/.config/rclone`, `~/.config/gh`, `~/.gemini`, `~/.gnupg`, keyring, `~/Git/*/.env`), persistence paths (`~/bin`, `~/go/bin`, `.git/hooks`, `.envrc`), and local privilege-escalation sockets (`/nix/var/nix/daemon-socket`, `/run/libvirt`, rootless `podman.sock`) from untrusted content, third-party plugins, and proprietary desktop apps.
+
+### Layer 1: NixPak GUI Sandboxes ([`modules/home/nixpak/`](../modules/home/nixpak/default.nix))
+
+All wrapped apps run with a cleared environment, method-filtered `xdg-dbus-proxy` portals, per-app `/tmp`, private `/dev/shm`, NVIDIA + Mesa GPU access, host fontconfig/themes, and `~/.local/cache` (`sloth.xdgCacheHome`).
+
+| App                                     | Network Policy                                          | Writable Host Paths (beyond private `~/.var/app/<id>`)                            | Notes                                                                                                                                                                                                                                                                             |
+| :-------------------------------------- | :------------------------------------------------------ | :-------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`brave`**                             | Host loopback (`127.0.0.1` allowed for local dev)       | `~/.config/BraveSoftware/Brave-Browser`, `~/Downloads`                            | Secret Portal v12 cookies, media/screen-share portals, `BROWSER="brave"`                                                                                                                                                                                                          |
+| **`brave-origin`**                      | `pasta` isolated loopback                               | `~/.config/BraveSoftware/Brave-Origin`, `~/Downloads`                             | Isolated backup browser, no media/camera grants                                                                                                                                                                                                                                   |
+| **`obsidian`** & **`obsidian-offline`** | `pasta` (`obsidian`) / **`false`** (`obsidian-offline`) | `~/.config/obsidian` (`obsidian` only) + all non-dot top-level `~/*` folders (except `~/Git`, `~/bin`, `~/go`) | Dynamic default-deny dotfile `$HOME` via [`obsidian-home-bwrap.nix`](../modules/home/nixpak/modules/obsidian-home-bwrap.nix): open/create vaults in any folder under `~/` while 100% of dotfiles/secrets are invisible and dotfile persistence (`~/.zshenv`, `~/.ssh`) is blocked. `obsidian-offline` uses an isolated `appId` (`md.obsidian.ObsidianOffline`) and private config directory so it cannot hijack online Obsidian's `SingletonSocket` |
+| **`zoom`**                              | `pasta` isolated loopback                               | `~/.zoom`, `zoom*.conf`, `~/Documents/Zoom`, `~/Downloads`                        | Hardened replacement for legacy `modules/home/zoom`: drops `~/Git`, injects `/.flatpak-info` into FHS bwrap, binds `/sys/class/drm` ro for screen-sharing                                                                                                                         |
+| **`ferdium`**                           | `pasta` isolated loopback                               | `~/.config/Ferdium`, `~/Downloads`                                                | Wayland Ozone flags, screen-share/camera/inhibit/Secret portals, SNI tray, notifications, audio                                                                                                                                                                                   |
+| **`ticktick`**                          | `pasta` isolated loopback                               | `~/.config/ticktick`, `~/Downloads`                                               | Wayland Ozone flags, SNI tray, notifications, audio                                                                                                                                                                                                                               |
+| **`appflowy`**                          | `pasta` isolated loopback                               | `~/.local/share/AppFlowy`, `~/.config/appflowy`, `~/Documents`                    | File chooser, OpenURI, notifications                                                                                                                                                                                                                                              |
+| **`onlyoffice-desktopeditors`**         | **`false` (offline)**                                   | `~/.config/onlyoffice`, `~/.local/share/onlyoffice`, `~/Documents`, `~/Downloads` | Fully offline local office editing; injects `/.flatpak-info` + X11 socket inside its FHS wrapper for Wayland/XWayland + portals                                                                                                                                                   |
+| **`blender`**                           | `pasta` isolated loopback                               | `~/.config/blender`, `Documents`/`Downloads`/`Pictures`/`Videos`                  | Full NVIDIA + Mesa GPU, Wayland + X11 fallback, audio                                                                                                                                                                                                                             |
+| **`mpv`**                               | `pasta` isolated loopback                               | `~/.config/mpv`, `~/.local/cache/mpv`, `~/.local/state/mpv`                       | Bundles `mpris`, `thumbnail`, `sponsorblock` scripts; media dirs (including Desktop, `~/Tmp`, `/run/media`) read-only; HM `mpv.conf` + Stylix Flamingo Haze preserved                                                                                                            |
+| **`imv`** (+ `imv-dir`)                 | **`false` (offline)**                                   | Private XDG only                                                                  | Read-only `~/.config/imv` + media dirs (including Desktop, `/run/media`); custom vim keybinds + Stylix Flamingo Haze preserved; no audio/network                                                                                                                                 |
+| **`transmission-qt`**                   | `pasta` isolated loopback                               | `~/.config/transmission`, `~/Downloads`                                           | Moved out of `modules/system/pkgs` so no unwrapped system binary shadows it                                                                                                                                                                                                       |
+
+**Configurable NixPak options** (in Home Manager):
+
+```nix
+nixDots.sandbox = {
+  enable = true;                 # false reverts to unwrapped packages
+  brave.hostLoopback = true;     # false isolates Brave loopback with pasta too
+  onlyoffice.network = false;    # true enables pasta-isolated network
+  obsidian.excludeDirs = ["Git" "bin" "go"]; # remove "Git" if you open vaults inside ~/Git
+};
+```
+
+**Explicitly excluded from NixPak:** `bazaar` (FlatHub app store requires host Flatpak D-Bus/OSTree), `zen-browser`/`schizofox` (HM/Stylix modules + Firefox portal limits), `zathura` (SyncTeX invokes `emacsclient`), `bitwarden-desktop`, `proton-vpn`, core dev toolchain (`emacs`, `nvim`, terminals, `yazi`, `lazygit`, `antigravity`, `llm-agents`), and container/VM runtimes (`podman`, `libvirt`, `virtualbox`). Zotero is intentionally omitted for now (to avoid `nixpkgs`'s EOL Firefox ESR 140 runtime) until packaged via a custom derivation.
+
+### Layer 2: Raw Bubblewrap CLI Tools ([`modules/home/bwrap/default.nix`](../modules/home/bwrap/default.nix))
+
+Built with `writeShellApplication` (`--unshare-all --new-session --die-with-parent --clearenv`, empty tmpfs `/home/sandbox` and `/tmp`, offline by default):
+
+```bash
+# Run any command offline with $PWD mounted read-only (default)
+bwrap-run -- ls -la
+
+# Allow writing inside $PWD and outbound pasta-isolated networking
+bwrap-run --rw --pasta -- npm install
+
+# Pass an extra read-only path or specific env var explicitly
+bwrap-run --ro ~/Documents/ref --env LANG -- python3 script.py
+
+# Drop into an interactive sandboxed shell in $PWD (--rw, offline by default)
+bwrap-shell
+bwrap-shell --pasta   # with isolated-loopback internet
+
+# Inspect an untrusted download completely offline with $PWD read-only
+bwrap-inspect pdftotext suspicious.pdf -
+bwrap-inspect unzip -l archive.zip
+
+# Stack Bubblewrap namespaces with an enforced AppArmor profile (fail-closed)
+bwrap-run --aa-profile bwrap-offline-parser -- pdftotext suspicious.pdf -
+
+# Transparently sandboxed repomix ($PWD rw, offline unless --remote is passed)
+repomix               # runs offline in bwrap without access to ~/.ssh or $HOME
+repomix --remote org/repo  # auto-enables --pasta isolated networking
+```
+
+Toggle via `nixDots.bwrap.enable = true;` (default `true`).
+
+### Layer 3: Selective Enforced AppArmor Confinement ([`modules/system/security/apparmor/`](../modules/system/security/apparmor/default.nix) & [`modules/home/apparmor/`](../modules/home/apparmor/default.nix))
+
+Declarative, **enforce-only** AppArmor MAC confinement (zero `complain` mode, enforced via Nix eval assertion) using `<abi/5.0>`, `enableCache = false` (avoids `/nix/store` `mtime=1` cache staleness), parallel `apparmor_parser --skip-cache` loading, removable media (`/run/media/*`) support for file/archive tools, and reinforced VFS link protections (`fs.protected_*`) in [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix).
+
+- **Default-enabled (10 profiles, strictly `enforce`):**
+  - System service: `clamav-freshclam` ([`services.nix`](../modules/system/security/apparmor/services.nix))
+  - Path-attached offline CLI parsers (zero network, fontconfig + Yazi cache & `/run/media/*` enabled): `poppler-info` (`pdfinfo`, read-only), `poppler-utils` (`pdftotext`, `pdftoppm`, `pdfimages`), `resvg`, `file` (read-only libmagic classifier across non-secret paths, zero writes/exec/network), `unzip` (`unzip`, `zipinfo`), `p7zip` (`pkgs.p7zip.lib/lib/p7zip/{7z,7za,7zr}` real ELFs), `cabextract` ([`profiles-cli.nix`](../modules/system/security/apparmor/profiles-cli.nix))
+  - Named `aa-exec` profiles (active only when invoked via `aa-run` or `bwrap-run --aa-profile`): `bwrap-offline-parser`, `ai-agent-restricted`
+- **Opt-in presets (11 profiles, `enable = false` by default — flip to `true` or use `profileOverrides` to enforce):**
+  - Services (`nixDots.apparmor.services.<name>.enable = true`): `ratbagd`, `avahi-daemon`, `ipp-usb`, `flatpak-repo`, `chronyd`
+  - Path-attached NixOS CLI tools (`nixDots.apparmor.applications.<name>.enable = true`): `wget`, `jq` (read-only), `imagemagick` (`bin/magick`), `ffmpeg` (`ffmpeg`, `ffprobe`)
+  - Path-attached Home Manager apps: `rclone` (`bin/.rclone-wrapped` + isolated `Cx -> fusermount3` child profile), `zathura` (`${pkgs.zathuraPkgs.zathura_core.bin}/bin/zathura` + SyncTeX `emacsclient`) in Home Manager `nixDots.apparmor.applications`
+- **D-Bus note:** Locked `dbus-broker` v37 does not mediate AppArmor D-Bus peer rules (`services.dbus.apparmor` remains `"disabled"` while `services.dbus.implementation = "broker"`). Non-D-Bus profiles still block bus sockets directly, NixPak GUI apps use `xdg-dbus-proxy`, and profiles emit `<abi/5.0>` for future `dbus-broker` AppArmor support (or if switching to `services.dbus.implementation = "dbus"`).
+- **Boot recovery:** `specialisation.no-apparmor` (enabled by default via `nixDots.apparmor.recoverySpecialisation`) adds a `no-apparmor` `systemd-boot` entry that cleanly disables both AppArmor and `auditd` (`apparmor=0`, `audit=0`) without leaving broken `Requires=apparmor.service` unit bindings.
+- **Usage & diagnostics:**
+  ```bash
+  # Launch a command under a named enforced profile (fail-closed)
+  aa-run ai-agent-restricted -- gemini
+  bwrap-run --aa-profile bwrap-offline-parser -- pdftotext suspicious.pdf -
+
+  # Check kernel AppArmor state, nixdots-* enforce/complain counts, and grouped AVC denials
+  sudo nixdots-aa-status
+  sudo aa-status
+  ```
+  With `auditd` active ([`modules/system/security/auditd.nix`](../modules/system/security/auditd.nix)), AppArmor AVC denials are recorded to `/var/log/audit/audit.log` and summarized automatically by both `sudo nixdots-aa-status` and `sudo nixdots-audit-report`.
+
+### Post-Rebuild Sandbox Smoke Tests
+
+```bash
+# 1. CLI secret isolation (must fail with No such file or directory)
+bwrap-run -- ls -la ~/.ssh /run/agenix
+
+# 2. AppArmor enforce-mode verification (zero complain profiles; secret read denied)
+sudo nixdots-aa-status
+pdftotext ~/.ssh/config - 2>&1 | head -n 3   # expected: Permission denied
+bwrap-run --aa-profile bwrap-offline-parser -- cat /proc/self/attr/current
+
+# 3. Check Brave GPU & v12 Secret Portal cookie encryption
+# Open brave://gpu in Brave, and verify:
+jq '.os_crypt.portal.prev_init_success' ~/.config/BraveSoftware/Brave-Browser/"Local State"
+
+# 4. Verify XDG MIME opens sandboxed Brave, imv, mpv, and Zoom
+xdg-open https://example.com
+```
+
+---
+
+## 5. Multi-Account Git, SSH & Keyring
+
+Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix), [`modules/home/keyring/default.nix`](../modules/home/keyring/default.nix), and [`modules/system/openssh/default.nix`](../modules/system/openssh/default.nix):
+
+- **5 Declarative GitHub Accounts** (ported from `git-setup` v7.0.0):
+  - `~/Git/configs/` → `configs` (`aahsnr-configs`)
+  - `~/Git/personal/` → `personal` (`aahsnr-personal`)
+  - `~/Git/work/` → `work` (`aahsnr-work`)
+  - `~/Git/common/` → `common` (`aahsnr-common`)
+  - `~/Git/halcyon/` → `halcyon` (`halcyon-linux`)
+  - Each directory automatically sets `user.email`, plus `core.sshCommand` once `nixDots.secrets.enable = true` and SSH commit signing (`user.signingkey`, `gpg.format = ssh`) once both `nixDots.secrets.enable = true` and `publicKey` are populated (so Phase 1 commits and pushes work immediately without keys).
+- **Verify per-repo identity & SSH keys:**
+  ```bash
+  for acc in configs personal work common halcyon; do
+    ssh -i "$HOME/.ssh/id_ed25519_aahsnr_${acc}" -o IdentitiesOnly=yes -T git@github.com || true
+  done
+  git -C ~/Git/configs/nix-dots config --get user.email
+  git -C ~/Git/configs/nix-dots config --get core.sshCommand
+  ```
+- **Keyring & SSH agent:** `gnome-keyring` handles `secrets` only (`components = ["secrets"]`), while `services.ssh-agent.enable = true` owns `SSH_AUTH_SOCK` cleanly without `gpg-agent` conflicts.
+- **OpenSSH server:** Listens on **port `47`**, key-only (`PasswordAuthentication = false`, `PubkeyAuthentication = true`, `PermitRootLogin = "no"`, `AllowUsers = ["ahsan"]`, `PermitTunnel = false`, `PermitUserEnvironment = false`, `GatewayPorts = "no"`, `LoginGraceTime = 30`, `AllowAgentForwarding = false`, `X11Forwarding = false`).
+
+---
+
+## 6. Desktop, Kernel, Hardware & Printing
+
+- **Kernel & Swap:** `nix-cachyos-kernel` (`linuxPackages-cachyos-latest-lto-x86_64-v3`) with `systemd-boot`, Plymouth `square_hud`, TuneD (`tuned-ppd`) power management, and `zramSwap` (`zstd`, `50%` RAM, priority `100`) paired with `aevora`'s `16G` NVMe swap LV (priority `10`, `vm.swappiness = 100`, `vm.page-cluster = 0`).
+- **Wayland Compositor & Shell:** Hyprland (`hy3`, `hyprland-scroll-overview`, `pyprland`) + Noctalia Shell v5 + Noctalia Greeter (passwordless wallpaper/layout sync for `ahsan`) + Luciole file manager.
+- **Theming:** Stylix (`Flamingo Haze` Base24 palette, `JetBrainsMono Nerd Font`, `Inter`, `Bibata-Modern-Ice` cursor) themes GTK, Qt, Hyprland, Zen Browser, terminals, editors, and CLI tools declaratively (with Noctalia Shell templates scoped strictly to `luciole` so Stylix/HM symlinks are never overwritten).
+- **Dynamic Linker (`nix-ld`):** `programs.nix-ld.enable = true` ([`modules/system/misc/default.nix`](../modules/system/misc/default.nix)) provides standard C/SSL/zlib libraries so unpatched prebuilt binaries downloaded by `uv`, `pixi`, `asdf`, or language servers run cleanly on NixOS.
+- **HP Printing & Scanning** ([`modules/system/printing/default.nix`](../modules/system/printing/default.nix)):
+  - CUPS (`hplipWithPlugin`, `browsing = false`, `browsed.enable = false` so `cups-browsed.service` stays disabled), `avahi` (`nssmdns4`), `ipp-usb`, `hardware.sane` (`hplipWithPlugin` + `sane-airscan`), and `system-config-printer` are preconfigured.
+  - First-time HP printer setup: run `hp-setup` (CLI/GUI) or open `system-config-printer`; diagnose with `hp-check` or `scanimage -L`.
+
+---
+
+## 7. Emacs, Neovim & TeX Live
+
+### Emacs (`modules/home/emacs/`)
+
+- Restart the user daemon after a rebuild so it picks up the new `emacs-pgtk` binary, `LSP_USE_PLISTS=true`, and compiled `ar-emacs-config`:
+  ```bash
+  systemctl --user restart emacs
+  ```
+- **`agent-shell` (`SPC o a p` / `SPC o a g` / `SPC o a a`):** Uses `GEMINI_API_KEY` automatically if exported (e.g., via `agenix` `geminiApiKey`) or reads `/run/agenix/gemini-api-key` directly, otherwise falls back to interactive OAuth (`:login t`; run `gemini` once in a terminal for OAuth).
+- **`gptel` (`SPC o a ...`):** Uses `GEMINI_API_KEY`, `/run/agenix/gemini-api-key`, or `~/.authinfo.gpg` for `generativelanguage.googleapis.com`.
+- **Migrating from Bazzite / Elpaca:** Back up or delete leftover `~/.local/share/emacs/elpaca` or `~/.emacs.d` so they do not shadow Nix-managed `~/.config/emacs`.
+- **Manual Emacs package updates:**
+  ```bash
+  nix run .#update-emacs-packages
+  nix run .#update-emacs-packages -- --check
+  nix run .#update-emacs-packages -- --package magit --package gptel
+  ```
+  To add a pure-Elisp package: add it to [`modules/home/emacs/upstream/manifest.nix`](../modules/home/emacs/upstream/manifest.nix), run `nix run .#update-emacs-packages`, and commit `manifest.nix` + `lock.json`.
+- **Re-enabling legacy Doom Emacs ([`modules/home/doom/`](../modules/home/doom/default.nix)):** Re-add `nix-doom-emacs-unstraightened` to `flake.nix`, run `nix flake lock`, and uncomment `./doom` in [`modules/home/default.nix`](../modules/home/default.nix).
+
+### Neovim (`modules/home/nvim/`)
+
+- Managed declaratively via `nixvim` (Kickstart base, Wayland clipboard, `fd`/`ripgrep`/`git`), aliased to `vi`, `vim`, and `vimdiff` while Emacs (`emacsclient`) is the unified default `EDITOR` via `services.emacs.defaultEditor = true`.
+
+### TeX Live (`modules/home/texlive/`)
+
+- Combines Nixpkgs's base scheme with upstream CTAN `tlnet` packages plus `texlab`, `tectonic`, `ghostscript`, and `imagemagick`.
+- Update locked upstream TeX Live packages manually:
+  ```bash
+  nix run .#update-texlive-packages
+  ```
+
+---
+
+## 8. AI Agents & Antigravity
+
+- **Antigravity ([`modules/home/antigravity/default.nix`](../modules/home/antigravity/default.nix)):** Installs `google-antigravity`, `google-antigravity-ide`, and `google-antigravity-cli` from `antigravity-nix`.
+  - Planned declarative plugin/skill wiring (`~/.gemini/config/plugins/`) is tracked in [`handoffs/handoff.md`](../handoffs/handoff.md).
+- **LLM Agents ([`modules/home/llm-agents/default.nix`](../modules/home/llm-agents/default.nix)):** Installs `kilocode-cli`, `gemini-cli`, `t3code-desktop`, `zcode`, `plannotator`, `nono`, `pdfvision`, and `rtk` from `llm-agents-nix`.
+
+---
+
+## 9. Cloud Storage (`rclone`), Containers & Virtualization
+
+### Google Drive FUSE Mount ([`modules/home/rclone/default.nix`](../modules/home/rclone/default.nix))
+
+1. Run `rclone config` once and create a Google Drive remote named **`gdrive`** (credentials are stored writable in `~/.config/rclone/rclone.conf` so OAuth2 refresh works without entering `/nix/store`).
+2. Start/verify the user mount (`~/GoogleDrive`):
+   ```bash
+   systemctl --user start rclone-gdrive
+   systemctl --user status rclone-gdrive
+   ```
+
+### Podman & Distrobox ([`modules/system/virtualization/podman.nix`](../modules/system/virtualization/podman.nix))
+
+- Rootless Podman with `dockerCompat = true`, `DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock`, `nvidia-container-toolkit`, `autoPrune`, and DNS enabled.
+- Includes `distrobox` (preconfigured with Podman + read-only `/nix/store` and profile mounts), `boxbuddy`, `docker-compose`, `dive`, `podman-tui`, `pods`, and `xhost`.
+
+### QEMU/KVM + `libvirt` ([`modules/system/virtualization/qemu.nix`](../modules/system/virtualization/qemu.nix))
+
+- Preconfigured with `virt-manager`, `swtpm` (TPM 2.0 for Windows 11/Secure Boot), `virtiofsd`, SPICE USB redirection, `virtio-win`, `virbr0` trusted on firewall, and `ahsan` in `kvm` + `libvirtd`.
+- Enable the default NAT network once if not yet active:
+  ```bash
+  sudo virsh net-autostart default
+  sudo virsh net-start default
+  ```
+
+### VirtualBox KVM Backend ([`modules/system/virtualization/virtualbox.nix`](../modules/system/virtualization/virtualbox.nix))
+
+- Uses Cyberus VirtualBox-KVM (`enableKvm = true`, `addNetworkInterface = false`), allowing VirtualBox and QEMU/KVM to run simultaneously on the CachyOS LTO kernel without `vboxdrv`.
+- **Rules:** Use NAT networking in VirtualBox VMs; never add `pkgs.virtualbox` to `environment.systemPackages` or enable `virtualisation.virtualbox.guest` on bare-metal hosts.
+
+---
+
+## 10. Custom Fish Scripts & Maintenance Tools
+
+### Custom Scripts ([`modules/home/scripts/`](../modules/home/scripts/default.nix))
+
+| Command                  | Purpose                                                                  |
+| :----------------------- | :----------------------------------------------------------------------- |
+| `fconf`                  | Fuzzy-find and edit config files                                         |
+| `fe`                     | Fuzzy-find and open files in editor                                      |
+| `fkill`                  | Fuzzy-find and kill running processes                                    |
+| `fp`                     | Fuzzy project switcher                                                   |
+| `fssh`                   | Fuzzy SSH launcher (Fuzzel + Wayland clipboard/typing)                   |
+| `fuzzel-emoji`           | Emoji picker via Fuzzel + `wtype`/`wl-clipboard`                         |
+| `launch_first_available` | Launch the first available command from a candidate list                 |
+| `org-capture`            | Quick Emacs Org-capture trigger                                          |
+| `safe-rm`                | Safer interactive file removal helper                                    |
+| `se`                     | Fuzzy preview/edit helper (`fd`, `fzf`, `eza`, `bat`, `chafa`)           |
+| `setup-github-keys`      | Interactive SSH/GitHub key helper                                        |
+| `nuke-nvim`              | **Destructive:** wipes local Neovim state/cache — run only intentionally |
+
+### Topgrade ([`modules/home/topgrade/default.nix`](../modules/home/topgrade/default.nix))
+
+Run `topgrade` to update non-Nix tools (Flatpaks, Podman images, language-local caches, etc.). Nix-managed subsystems (`system`, `nix`, `home_manager`, `emacs`, `vim`, `yazi`, `tmux`, `antigravity`, `hyprpm`, `tlmgr`, `atuin`, `asdf`, `pixi`, `uv`, `vscodium`, `claude_code`, `codex`, `tldr`, `clam_av_db`, `firmware`) are intentionally disabled in Topgrade so they stay declarative.
+
+---
+
+## 11. GitHub Actions Automation & Upstream Packages (`pkgs/`)
+
+### Weekly Workflows (`.github/workflows/`)
+
+| Workflow                                                                                              | Schedule (UTC / Asia/Dhaka) | Action                                                                                                                                    |
+| :---------------------------------------------------------------------------------------------------- | :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Sun 21:00 UTC / Mon 03:00   | Runs `nix run .#update-upstream-packages`, builds updated `pkgs/*`, optionally pushes to Cachix, evaluates both hosts, and auto-merges PR |
+| [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml)                         | Sun 22:00 UTC / Mon 04:00   | Runs `nix flake update`, evaluates `aevora` & `zephyrus`, and opens a PR                                                                  |
+| [`.github/workflows/emacs-packages-update.yml`](../.github/workflows/emacs-packages-update.yml)       | Sun 23:00 UTC / Mon 05:00   | Runs `nix run .#update-emacs-packages`, evaluates Emacs config, and auto-merges PR                                                        |
+
+### One-Time GitHub Repository Settings (for Auto-Merge & Cachix)
+
+1. **Settings → General → Pull Requests:** Enable **Allow auto-merge**.
+2. **Settings → Actions → General → Workflow permissions:** Enable **Allow GitHub Actions to create and approve pull requests**.
+3. **If your default branch has required status checks/approvals:** Create a fine-grained PAT (`Contents: Read and write`, `Pull requests: Read and write`) and store it as repository secret `AUTO_MERGE_TOKEN` (otherwise workflows fall back to `GITHUB_TOKEN`).
+4. **Optional Cachix binary cache (for `pkgs/*`):** Create a cache at `https://app.cachix.org`, set GitHub Secret `CACHIX_AUTH_TOKEN` and Variable `CACHIX_CACHE_NAME`, then add the cache URL + public key to [`modules/system/nix/default.nix`](../modules/system/nix/default.nix).
+
+### Manual Upstream Package Updates (`pkgs/`)
+
+See [`pkgs/README.md`](../pkgs/README.md) for templates to add new packages under `pkgs/<name>/default.nix`. To update manually:
+
+```bash
+nix run .#update-upstream-packages
+nix run .#update-upstream-packages -- brave brave-origin
+```
+
+---
+
+## 12. Local Validation & Editing Hygiene
+
+Before committing edits (full host toplevel builds are best left to CI / target hosts):
+
+```bash
+# Parse check
+nix-instantiate --parse <changed-file.nix>
+
+# Format & lint changed Nix files (ignore Statix's `{...}:` -> `_:` style warning)
+alejandra <changed-file.nix>
+statix check <changed-file.nix>
+deadnix --fail <changed-file.nix>
+
+# Fish script syntax check
+fish -n modules/home/scripts/bin/<script>.fish
+
+# Scoped module & security test suites
+nix eval --impure --file tests/agent-home-modules.nix
+nix eval --impure --file tests/apparmor-profiles.nix evalChecks
+nix build --no-link --impure --file tests/apparmor-profiles.nix fastParserCheck
+nix eval --impure --file tests/security-hardening.nix evalChecks
+nix eval --impure --file tests/gaming.nix evalChecks
+```
+
+**Guardrails:**
+
+- Never copy disk UUIDs, LUKS devices, or `hardware-configuration.nix` entries between `aevora` and `zephyrus`.
+- Never commit plaintext private keys (`id_ed25519*`, `*.key`, `*.pem`) or `.env` files (`.gitignore` blocks them; only `*.age` and `*.pub` belong in Git).
+- Use `stdenv.hostPlatform.system` (not legacy `system`) and keep unused module arguments as `{...}:`.
+
+---
+
+## 13. System Security, Hardening, `auditd` & AppArmor Operations Reference
+
+This section summarizes the full host and user security posture in `nix-dots`, how to operate the `auditd` and enforce-only AppArmor subsystems, and how to verify or recover from security controls.
+
+### 13.1 Host, Kernel, Network & Service Hardening Baseline
+
+| Layer                               | Source Module                                                                                                                                                                                                                                   | Active Controls                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| :---------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Boot & Disk**                     | [`modules/system/kernel/bootloader.nix`](../modules/system/kernel/bootloader.nix), [`hosts/aevora/disko.nix`](../hosts/aevora/disko.nix), [`hosts/aevora/preservation.nix`](../hosts/aevora/preservation.nix)                                   | Full-disk LUKS2 encryption (dual-NVMe on `aevora` with ephemeral `tmpfs` `/` via `preservation`; LUKS on `zephyrus`), `systemd-boot` with `editor = false`, `boot.tmp.cleanOnBoot = true`. Persistent state on `aevora` includes OpenSSH host keys directly on `/persist/etc/ssh/`, `/var/lib/swtpm-localca`, `/var/lib/ipp-usb`, `/var/lib/fwupd`, `/var/lib/chrony`, `/var/lib/colord`, `/var/lib/udisks2`, `/var/lib/lastlog`, and `/var/lib/logrotate` (`/var/log/audit` sits on the compressed `@log` subvolume). |
+| **Kernel Memory, Exec & Coredumps** | [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix), [`modules/system/security/default.nix`](../modules/system/security/default.nix)                                                                                | Boot params: `page_alloc.shuffle=1`, `slab_nomerge`, `vsyscall=none`. Sysctls: `kernel.kptr_restrict = 2`, `kernel.dmesg_restrict = 1`, `kernel.yama.ptrace_scope = 1`, `kernel.perf_event_paranoid = 2`, `kernel.unprivileged_bpf_disabled = 2`, `net.core.bpf_jit_harden = 1`, `vm.unprivileged_userfaultfd = 0`, `dev.tty.ldisc_autoload = 0`, `kernel.kexec_load_disabled = 1` (blocks live kernel swap while preserving hibernation), `kernel.randomize_va_space = 2`, `vm.mmap_min_addr = 65536`, `fs.suid_dumpable = 0`, `kernel.sysrq = 0`. Zero-payload `systemd-coredump` (`Storage = "none"`, `ProcessSizeMax = 0`), `DefaultLimitCORE = "0"`, PAM soft + hard `core = 0`. |
+| **VFS Aliasing Protection**         | [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix)                                                                                                                                                                 | `fs.protected_hardlinks = 1`, `fs.protected_symlinks = 1`, `fs.protected_fifos = 2`, `fs.protected_regular = 2` (reinforces path-based AppArmor MAC against link-aliasing attacks).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Firewall, DNS, Time & Firmware**  | [`modules/system/network/default.nix`](../modules/system/network/default.nix), [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix), [`modules/system/security/default.nix`](../modules/system/security/default.nix) | `nftables` firewall (`backend = "nftables"`, `allowPing = false`, `checkReversePath = "loose"`, `logReversePathDrops = true`, `autoLoadConntrackHelpers = false`, `connectionTrackingModules = []`, compatible with `libvirtd` + Podman), `systemd-resolved` (`DNSOverTLS = "opportunistic"`, `DNSSEC = "allow-downgrade"`, `LLMNR = "false"`, `MulticastDNS = "false"` so Avahi owns `.local` printers), `chrony` with `enableNTS = true` (Cloudflare/Netnod/PTB NTS servers, `minsources 2`), `services.fwupd.enable = true`, IPv4/IPv6 source routing & ICMP redirects disabled, `icmp_echo_ignore_broadcasts = 1`, `tcp_syncookies = 1`, `tcp_rfc1337 = 1`, `bbr` + `cake` + `tcp_fastopen = 3`.                   |
+| **Blacklisted Modules**             | [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix)                                                                                                                                                                 | Blocks unused network protocols (`ax25`, `netrom`, `rose`, `esp4`, `esp6`, `rxrpc`) and 18 rare/legacy filesystems (`adfs`, `affs`, `bfs`, `befs`, `cramfs`, `efs`, `exofs`, `freevxfs`, `hfs`, `hpfs`, `jfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `sysv`, `ufs`). `ntfs`/`ntfs3` is intentionally kept unblocked for Windows USB drives.                                                                                                                                                                                                                                                                                                                                                                       |
+| **Auth, Sudo, Polkit & Hardware**   | [`modules/system/security/default.nix`](../modules/system/security/default.nix), [`modules/home/keyring/default.nix`](../modules/home/keyring/default.nix), [`modules/system/portal/default.nix`](../modules/system/portal/default.nix)         | `sudo` (`execWheelOnly = true`, `withInsults = true`, `use_pty`, `timestamp_timeout=5`, `passwd_tries=3`), `polkit`, `rtkit`, `jitterentropy-rngd`, `hardware.ledger.enable = true`, `gnome-keyring` (`secrets` only; `ssh-agent` owns `SSH_AUTH_SOCK`), `xdg.portal` (`hyprland` + `gtk`, with `org.freedesktop.impl.portal.Secret` routed explicitly to `gnome-keyring`). `security.allowUserNamespaces = true` and `security.allowSimultaneousMultithreading = true` remain enabled for NixPak/bwrap/Podman and full desktop performance. |
+| **Systemd Service Sandboxing**      | [`modules/system/security/systemd-hardening.nix`](../modules/system/security/systemd-hardening.nix), [`modules/system/printing/default.nix`](../modules/system/printing/default.nix)                                                            | Targeted systemd sandboxing drop-ins for `cups` (`cups-browsed` disabled via `browsing = false` + `browsed.enable = false`), `ratbagd`, `flatpak-repo`, and `jitterentropy`. |
+| **OpenSSH Server**                  | [`modules/system/openssh/default.nix`](../modules/system/openssh/default.nix)                                                                                                                                                                   | Port `47`, key-only (`PasswordAuthentication = false`, `KbdInteractiveAuthentication = false`, `PubkeyAuthentication = true`), `PermitRootLogin = "no"`, `AllowUsers = ["ahsan"]`, `AllowGroups = ["wheel"]`, `PermitTunnel = false`, `PermitUserEnvironment = false`, `GatewayPorts = "no"`, `AllowTcpForwarding = false`, `AllowAgentForwarding = false`, `X11Forwarding = false`, `LoginGraceTime = 30`, `MaxAuthTries = 3`, `MaxSessions = 2`, `ClientAliveCountMax = 2`, `TCPKeepAlive = false`, `UseDns = false`, `LogLevel = "VERBOSE"`.                                                                                                                                                                        |
+| **Linux Audit (`auditd`)**          | [`modules/system/security/auditd.nix`](../modules/system/security/auditd.nix)                                                                                                                                                                   | `audit-4.2.1` enabled by default (`backlogLimit = 8192`, `failureMode = "printk"`, `ENRICHED` logs capped at ~256 MiB on `@log`, `SUSPEND` on low disk, Boot #1 guaranteed paths, `nixdots-audit-report` CLI).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Antivirus (`clamav`)**            | [`modules/system/security/default.nix`](../modules/system/security/default.nix), [`modules/system/security/apparmor/services.nix`](../modules/system/security/apparmor/services.nix)                                                            | Daily `clamav-freshclam` signature updates (`frequency = 1`), confined in **enforce** mode by `nixdots-clamav-freshclam`. Run on-demand scans with `clamscan -r --infected <path>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+
+### 13.2 AppArmor Enforce-Only Invariants & Protected Boundaries
+
+All `nixdots-*` profiles generated by [`modules/system/security/apparmor/default.nix`](../modules/system/security/apparmor/default.nix) are validated at Nix evaluation time:
+
+- **Zero `complain` mode:** Every generated profile is strictly `enforce` (`security.apparmor.policies.*.state = "enforce"`). Even `nixDots.apparmor.profileOverrides` only accepts `"enforce"` or `"disable"`.
+- **Modern ABI & fresh loads:** Emits `abi <abi/5.0>`, disables stale `/nix/store` profile caching (`enableCache = false`), and loads policies in parallel via `apparmor_parser --verbose --skip-cache`.
+- **Safe execution & flags:** Forbids bare `attach_disconnected` (only `ipc` or `prefixed` with a mandatory `disconnectedModeRationale`) and forbids unconfined exec transitions (`ux`/`Ux`).
+- **Explicit rationales:** Any use of `sensitiveAccess`, `extraRules`, or `disconnectedMode` requires a non-empty rationale string.
+
+Every `nixdots-*` application profile automatically hard-denies all **15 `sensitiveGroups`** defined in [`modules/system/security/apparmor/lib.nix`](../modules/system/security/apparmor/lib.nix) unless explicitly opted in via `sensitiveAccess` + `elevatedAccessRationale`:
+
+| Group              | Protected Paths / Interfaces                                                                                                                                                                               |
+| :----------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agenix`           | `/run/agenix{,.d}/**`, `/persist/etc/ssh/**`                                                                                                                                                               |
+| `ssh-identities`   | `~/.ssh/id_*`, `~/.ssh/*.{key,p12,pem,pfx}`                                                                                                                                                                |
+| `ssh-config`       | `~/.ssh/{config,known_hosts}{,.old}`                                                                                                                                                                       |
+| `ssh-agent`        | `$XDG_RUNTIME_DIR/ssh-agent`                                                                                                                                                                               |
+| `keyring`          | `$XDG_RUNTIME_DIR/keyring/**`, `~/.local/share/keyrings/**`, `org.freedesktop.secrets` D-Bus peer                                                                                                          |
+| `rclone-auth`      | `~/.config/rclone/**`                                                                                                                                                                                      |
+| `forge-auth`       | `~/.config/gh/**`                                                                                                                                                                                          |
+| `atuin-key`        | `~/.local/share/atuin/key`                                                                                                                                                                                 |
+| `gnupg`            | `~/.gnupg/**`, `$XDG_RUNTIME_DIR/gnupg/**`                                                                                                                                                                 |
+| `bitwarden`        | `~/.config/Bitwarden/**`                                                                                                                                                                                   |
+| `llm-credentials`  | `~/.gemini/**`, `~/.codex/**`, `~/.claude/**`, `~/.config/opencode/**`                                                                                                                                     |
+| `nix-dots-repo`    | Write/exec denied on `~/Git/configs/nix-dots/**`                                                                                                                                                           |
+| `repo-dotenv`      | `~/Git/**/.env`, `~/Git/**/.env.*`                                                                                                                                                                         |
+| `user-persistence` | Write/exec denied on `~/bin`, `~/go/bin`, `~/.local/bin`, `~/.cargo/bin`, `~/.bun/bin`, `~/.cache/.bun/bin`, `~/.npm-global/bin`, `~/.config/{fish,systemd/user,autostart,hypr,direnv}`, shell rc files, `.git/hooks`, `.envrc` |
+| `local-priv-esc`   | `/nix/var/nix/daemon-socket/**`, `/nix/var/determinate/**`, `/run/libvirt/**`, `$XDG_RUNTIME_DIR/podman/podman.sock`, `/run/wrappers/bin/**`                                                               |
+
+### 13.3 Enabling Opt-In AppArmor Presets, Overrides & Custom Profiles
+
+**Toggle any built-in profile per host with `profileOverrides`** (strictly `"enforce"` or `"disable"`, validated against known profile names):
+
+```nix
+nixDots.apparmor.profileOverrides = {
+  ratbagd = "enforce";       # enable an opt-in daemon in enforce mode
+  imagemagick = "enforce";   # enable an opt-in CLI parser in enforce mode
+  p7zip = "disable";         # temporarily disable a default profile if needed
+};
+```
+
+**Or flip individual opt-in presets directly** in [`hosts/default.nix`](../hosts/default.nix) or Home Manager:
+
+```nix
+# System services (NixOS)
+nixDots.apparmor.services.ratbagd.enable = true;
+nixDots.apparmor.services.avahi-daemon.enable = true;
+nixDots.apparmor.services.ipp-usb.enable = true;
+nixDots.apparmor.services.flatpak-repo.enable = true;
+nixDots.apparmor.services.chronyd.enable = true;
+
+# Path-attached CLI tools (NixOS)
+nixDots.apparmor.applications.wget.enable = true;
+nixDots.apparmor.applications.jq.enable = true;
+nixDots.apparmor.applications.imagemagick.enable = true;
+nixDots.apparmor.applications.ffmpeg.enable = true;
+
+# Home Manager apps (bridged automatically into NixOS security.apparmor.policies)
+# Inside home-manager.users.ahsan:
+nixDots.apparmor.applications.rclone.enable = true;
+nixDots.apparmor.applications.zathura.enable = true;
+```
+
+**Author a new custom enforce-only profile** (either a path-attached binary or a named `aa-exec` profile):
+
+```nix
+nixDots.apparmor.applications.my-tool = {
+  enable = true;
+  attachMode = "aa-exec"; # or "path" for automatic kernel attachment
+  wrapCommand = true;     # installs a wrapper that invokes `aa-run nixdots-my-tool -- ...`
+  package = pkgs.someTool;
+  executable = "bin/some-tool";
+  capabilities = ["terminal" "user-files-read"];
+};
+```
+
+### 13.4 Linux Audit (`auditd`) Operations & Tuning
+
+Configured in [`modules/system/security/auditd.nix`](../modules/system/security/auditd.nix) for `audit-4.2.1`:
+
+- **What is recorded:** AppArmor `AVC` denials, modifications to `/home/ahsan/.ssh`, `/etc/apparmor.d`, `/etc/ssh`, `/etc/{passwd,shadow,group,sudoers}`, `/etc/pam.d`, `/etc/nix`, `/nix/var/nix/profiles/system`, `/etc/audit`, `/var/log/audit` (plus `/run/agenix*` write/attribute changes and host SSH key reads once `nixDots.secrets.enable = true`), kernel module / `kexec` syscalls, and user-session `root-session` (`execve`/`execveat` with `euid=0`), `ptrace`, `bpf`, privileged `mount` (`euid=0`), and time-change syscalls.
+- **Desktop safety:** Logs rotate at `32 MiB × 8` (~256 MiB cap on `/var/log/audit`), low disk triggers `SYSLOG` (10%) then `SUSPEND` (5%)—never `HALT` or `SINGLE`—and `audit-rules-nixos.service` waits for `local-fs.target` + `systemd-tmpfiles-setup.service` so Boot #1 never fails on missing paths.
+- **Optional per-host tuning:**
+  ```nix
+  nixDots.audit = {
+    immutable = true;              # lock rules with -e 2 until reboot (enable only after live testing)
+    excludeSystemServices = true;  # prepend `-a never,task -F auid=unset` for 0% daemon syscall overhead
+    logAccessDenials = true;       # record user-session EACCES/EPERM file opens (noisier)
+  };
+  ```
+- **Daily / incident inspection:**
+  ```bash
+  sudo nixdots-audit-report            # summary since today
+  sudo nixdots-audit-report this-week  # summary for the current week
+  sudo auditctl -s                     # verify enabled=1 and lost=0
+  sudo auditctl -l                     # list all active kernel audit rules
+  ```
+
+### 13.5 Security Verification, Testing & Recovery
+
+**Before rebuilding (local validation):**
+
+```bash
+# 1. Run AppArmor Nix evaluation invariants (21 profiles, overrides, recovery, and negative checks)
+nix eval --impure --file tests/apparmor-profiles.nix evalChecks
+
+# 2. Compile all 21 rendered nixdots-* profiles against real apparmor_parser 5.0.2
+nix build --no-link --impure --file tests/apparmor-profiles.nix fastParserCheck
+
+# 3. Run kernel, auditd, network, DNS, chrony, fwupd, auth & systemd hardening checks
+nix eval --impure --file tests/security-hardening.nix evalChecks
+```
+
+**After rebuilding (live host security check):**
+
+```bash
+# 1. Verify AppArmor is active, all nixdots-* profiles are enforced, and 0 are in complain mode
+sudo nixdots-aa-status
+
+# 2. Verify auditd health, zero lost events, AppArmor AVCs, and recent security alerts
+sudo nixdots-audit-report today
+
+# 3. Verify nftables firewall, encrypted DNS, NTS time sync, firmware daemon, SSH port 47 & sysctls
+sudo nft list ruleset | head -n 40
+resolvectl status
+chronyc -N authdata
+fwupdmgr get-devices
+ss -tlnp | grep ':47'
+sysctl kernel.kptr_restrict kernel.dmesg_restrict kernel.yama.ptrace_scope kernel.unprivileged_bpf_disabled kernel.kexec_load_disabled fs.protected_hardlinks
+
+# 4. Verify agenix secret permissions (Phase 2) and ClamAV updater timer
+ls -la /run/agenix
+systemctl status clamav-freshclam.timer
+```
+
+**Emergency Boot Recovery (`no-apparmor` specialisation):**
+
+- If an enforced AppArmor profile or `auditd` rule ever blocks boot or a critical service, reboot and select **`no-apparmor`** in the `systemd-boot` menu.
+- This boots cleanly with `security.apparmor.enable = false`, `nixDots.apparmor.enable = false`, `nixDots.audit.enable = false`, `security.audit.enable = false`, `security.auditd.enable = false`, `apparmor=0`, `audit=0`, and all `AppArmorProfile=` systemd drops cleared so you can adjust config and rebuild.
+
+**Known Upstream Caveats & Optional Future Phases:**
+
+- **D-Bus mediation:** Locked `dbus-broker` v37 does not build with AppArmor support (`services.dbus.apparmor` stays `"disabled"` while `services.dbus.implementation = "broker"`). Profiles emit `abi <abi/5.0>` so D-Bus peer rules activate cleanly once upstream `dbus-broker` supports AppArmor (or if switching to `services.dbus.implementation = "dbus"`).
+- **Phase 2 manual setup remaining:** Populate SSH recipient keys in [`secrets.nix`](../secrets.nix), encrypt `secrets/*.age`, populate non-secret GitHub `.pub` keys in [`modules/home/git/default.nix`](../modules/home/git/default.nix), and flip `nixDots.secrets.enable = true` (which also locks the `root` login password with `hashedPassword = "!"`).
+- **Intentionally deferred optional security phases:** **Lanzaboote** UEFI Secure Boot (requires manual BIOS Setup Mode + `sbctl` key enrollment + testing NVIDIA/CachyOS kernel signing) and **USBGuard** (requires capturing live USB device IDs for keyboard/mouse/Ledger/HP printer first to avoid lockout).
+
+---
+
+## 14. Gaming Stack (Bazzite-Inspired, `aevora`)
+
+Configured via [`modules/system/gaming/default.nix`](../modules/system/gaming/default.nix) (NixOS) and [`modules/home/gaming/default.nix`](../modules/home/gaming/default.nix) (Home Manager, gated automatically on `osConfig.nixDots.gaming.enable`). Enabled on **`aevora`** in [`hosts/default.nix`](../hosts/default.nix); disabled on `zephyrus`.
+
+### Included Features on `aevora`
+
+- **Steam & Proton:** `programs.steam` with Wayland Steam Input (`extest`), `protontricks`, `proton-ge-bin`, `proton-cachyos-bin`, `programs.gamescope.enableWsi = true`, `mangohud`, `vkbasalt`, and `obs-vkcapture` (both 64-bit and 32-bit Vulkan layers).
+- **Launchers & Wine Tooling:** `lutris`, `heroic`, `umu-launcher`, `protonup-qt`, `winetricks`, `goverlay`, `vkbasalt`, and `dualsensectl`.
+- **Micro-Compositor & Performance:** `gamescope` (`capSysNice = false` for Wayland stability; priority handled by `gamemode` + `rtkit`), `gamemode` (with `ahsan` in `gamemode` group), `ntsync` kernel module (`MODE="0660", TAG+="uaccess"`), and Bazzite I/O scheduler udev rules (`kyber` for SATA SSDs, `bfq` for HDDs; NVMe stays `none`).
+- **Controllers & Peripherals:** `xone` (Xbox USB/dongle), `xpadneo` (Xbox Bluetooth), `steam-hardware`, `services.lact` (GPU fan/power/OC; `/etc/lact` persisted on `aevora`), `services.input-remapper`, and `services.hardware.openrgb` (localhost-only SDK server; `/var/lib/OpenRGB` persisted on `aevora`).
+- **`sched_ext` (`scx_loader`):** `services.scx-loader` with `scx_lavd` by default, working cleanly alongside `kernel.unprivileged_bpf_disabled = 2` (`scx_loader` runs as root with `CAP_BPF`), `net.core.bpf_jit_harden = 1` (unprivileged-only JIT hardening, zero overhead on `scx`), and `auditd` (`bpf-load` filters `auid>=1000` so daemon BPF loads never spam logs).
+- **Hyprland Gaming Polish:** Fullscreen-only VRR (`misc.vrr = 2` in [`modules/home/hypr/settings.nix`](../modules/home/hypr/settings.nix)) and `SDL_VIDEODRIVER=wayland,x11` fallback in [`modules/home/hypr/env.nix`](../modules/home/hypr/env.nix).
+- **Security Invariants:** All firewall-opening gaming options (`remotePlay`, `localNetworkGameTransfers`, `dedicatedServer`, `sunshine`) stay **off** by default, `gamescopeSession` stays **off** by default, and `ahsan` is never added to the `input` group.
+
+### Useful Launch Options & Commands
+
+```bash
+# Steam per-game launch options:
+gamemoderun mangohud %command%
+gamemoderun mangohud gamescope -f -W 3840 -H 2160 --adaptive-sync -- %command%
+
+# Toggle MangoHud overlay in-game: Shift_R + F12
+
+# Switch or stop sched_ext scheduler live without rebooting:
+scxctl get
+scxctl switch --sched bpfland   # or lavd / rusty / cosmos
+scxctl stop                     # falls back immediately to CachyOS BORE
+```
+
+### Verification
+
+```bash
+# Local Nix evaluation check (before rebuild):
+nix eval --impure --file tests/gaming.nix evalChecks
+
+# Live verification on aevora (after rebuild):
+ls -l /dev/ntsync
+gamemoded -t
+scxctl get
+systemctl status scx_loader lactd input-remapper openrgb
 ```

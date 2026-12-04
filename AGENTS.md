@@ -10,6 +10,7 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 - `modules/system/` — Shared NixOS modules (`modules/system/default.nix` is the active import list).
 - `modules/home/` — Shared Home Manager modules (`modules/home/default.nix` is the active import list).
 - `modules/home/scripts/` — Fish scripts in `bin/` packaged by `default.nix` (keep runtime deps in sync).
+- `docs/Instructions.md` — Authoritative setup, operations, sandboxing, secrets, and maintenance handbook for `nix-dots`.
 - `tests/` — Focused checks (`agent-home-modules.nix`).
 
 ## Skills (Load On Demand)
@@ -26,6 +27,7 @@ Workspace skills under `.agents/skills/` are auto-discovered; load the relevant 
 - **Isolate host hardware**: Edit only the target host. Touch `hosts/*/hardware-configuration.nix` only when intentionally updating that machine; never copy disk UUIDs, LUKS devices, or credentials between hosts.
 - **Flake hygiene**: Add inputs to `flake.nix` only when needed; update `flake.lock` intentionally when inputs change.
 - **Nix style**: Use `stdenv.hostPlatform.system` (not legacy `system`). Keep unused module arguments as `{...}:` rather than `_:`.
+- **Keep `docs/Instructions.md` in sync**: Whenever you add, remove, or change hosts, modules, packages, secrets, sandboxing rules, scripts, workflows, or manual setup/verification steps, always update `docs/Instructions.md` in the same task so it stays accurate and complete (and verify all relative file links still resolve).
 
 ## Safety & Guardrails
 

@@ -37,13 +37,9 @@ This runbook covers:
      --disk secondary /dev/disk/by-id/nvme-INTEL_SSDPEKNU512GZ_BTKA120508QF512A_1
    ```
    Enter the **same passphrase** when prompted for `primary` and `secondary`.
-4. Set `ahsan`'s login password before rebooting (since `modules/system/users/default.nix` does not store a hardcoded password in Git and `disko-install` unmounts `/mnt` when done):
-   ```bash
-   sudo nix --extra-experimental-features "nix-command flakes" \
-     run 'github:nix-community/disko/latest' -- --mode mount --flake 'github:aahsnr-configs/nix-dots#aevora' \
-     && sudo nixos-enter --root /mnt -c 'passwd ahsan' \
-     && sudo reboot
-   ```
+4. **Bootstrap host SSH key & password before rebooting:**
+   - **If `nixDots.secrets.enable = true` (Phase 2):** Pre-seed the host's `/mnt/persist/etc/ssh/ssh_host_ed25519_key` (matching the public key in `secrets.nix`) before rebooting so `agenix` decrypts `ahsan-password.age` on first boot (no manual `passwd` needed because `users.mutableUsers = false`).
+   - **If `nixDots.secrets.enable = false` (Phase 1 / first-ever boot before encrypting secrets):** Because `/` is `tmpfs`, `/etc/shadow` is not persisted across reboots until `ahsan-password.age` is enabled. For an initial Phase 1 test boot in VirtualBox, either set `nixDots.secrets.enable = true` with a test `ahsan-password.age` first, or temporarily set `users.users.ahsan.initialPassword` for the VM test only (never commit real passwords).
 
 ### Alternative 2-Step Install (Inspect `/mnt` Before Installing)
 
@@ -54,11 +50,17 @@ sudo nix --extra-experimental-features "nix-command flakes" \
   --mode destroy,format,mount \
   --flake 'github:aahsnr-configs/nix-dots#aevora'
 
-# Step B: Install flake, set ahsan password, and reboot
+# Step B: Install flake and reboot
+# IMPORTANT: Do NOT use `nixos-enter --root /mnt -c 'passwd ahsan'` on aevora!
+# Because `/` is an ephemeral tmpfs, `/etc/shadow` created during install vanishes on reboot.
+# Instead, before rebooting, either:
+#   - Option A (Recommended): Enable Phase 2 (`nixDots.secrets.enable = true` with `secrets/ahsan-password.age`)
+#     and pre-seed `/mnt/persist/etc/ssh/ssh_host_ed25519_key`, OR
+#   - Option B (Boot #1 / VM test before Phase 2): Temporarily set `users.users.ahsan.initialHashedPassword`
+#     (generated with `mkpasswd -m yescrypt`, or `initialPassword` for throwaway VMs only) before installing.
 sudo nixos-install --no-root-passwd \
   --flake 'github:aahsnr-configs/nix-dots#aevora' \
   --option accept-flake-config true \
-  && sudo nixos-enter --root /mnt -c 'passwd ahsan' \
   && sudo reboot
 ```
 
@@ -95,14 +97,16 @@ sudo nix --extra-experimental-features "nix-command flakes" \
 
 Enter the same test passphrase when prompted for `sda` and `sdb`.
 
-### Step 3: Set `ahsan`'s Password & Power Off
+### Step 3: Ensure `ahsan` Has a Login Password & Power Off
+
+> **Important (Ephemeral `/` on `aevora`):** Because `/` is `tmpfs`, running `nixos-enter --root /mnt -c 'passwd ahsan'` writes to ephemeral `/etc/shadow`, which **disappears on reboot** and locks you out. Before powering off:
+> - **Option A (Phase 2 secrets enabled):** Mount disks with `--mode mount` and copy your matching host private key to `/mnt/persist/etc/ssh/ssh_host_ed25519_key` (`chmod 600`) so `agenix` decrypts `secrets/ahsan-password.age` on boot.
+> - **Option B (Phase 1 / throwaway VM test):** Before running Step 2, temporarily set `users.users.ahsan.initialHashedPassword` (via `mkpasswd -m yescrypt`) or `users.users.ahsan.initialPassword = "test";` in a local uncommitted override, and install from that local flake path.
+
+Once ready, power off the VM:
+
 ```bash
-sudo nix --extra-experimental-features "nix-command flakes" \
-  run 'github:nix-community/disko/latest' -- \
-  --mode mount --flake 'github:aahsnr-configs/nix-dots#aevora' \
-  --disk primary /dev/sda --disk secondary /dev/sdb \
-  && sudo nixos-enter --root /mnt -c 'passwd ahsan' \
-  && sudo poweroff
+sudo poweroff
 ```
 
 In VirtualBox **Settings → Storage**, remove the NixOS ISO from the optical drive, then start the VM.
@@ -120,16 +124,21 @@ uname -r
 # 2. Confirm dual LUKS2 -> LVM vg0 -> 16G swap + Btrfs root
 lsblk -f
 
-# 3. Confirm all 7 Btrfs subvolumes are mounted
+# 3. Confirm tmpfs root (/) and all 7 Btrfs subvolumes are mounted
+findmnt /
 findmnt -t btrfs
 
 # 4. Confirm ZRAM (priority 100) + NVMe swap LV (priority 10) and swappiness
 swapon --show
 sysctl vm.swappiness vm.page-cluster
 
-# 5. Confirm Snapper configs and No-CoW (+C) attributes
+# 5. Confirm Snapper configs (persist + home), beesd, and No-CoW (+C) attributes
 sudo snapper list-configs
-lsattr -d /var/lib/libvirt/images /var/log /var/cache /var/tmp
+systemctl status beesd@root.service
+lsattr -d /var/lib/libvirt/images /var/lib/containers /home/ahsan/.local/share/containers
+
+# 6. Confirm preservation & agenix (when nixDots.secrets.enable = true)
+ls -la /persist/etc/ssh /run/agenix
 ```
 
 On bare metal (`aevora` with physical NVIDIA GPU), also verify:
