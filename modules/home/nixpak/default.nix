@@ -1,0 +1,109 @@
+# Home Manager entrypoint for NixPak-sandboxed GUI applications (Bubblewrap + xdg-dbus-proxy + pasta).
+# Plain-English summary:
+# - Sandboxes 12 high-risk GUI apps (Brave, Brave Origin, Obsidian online/offline, Zoom, Ferdium,
+#   TickTick, AppFlowy, ONLYOFFICE, Blender, mpv, imv, Transmission) so a compromised app cannot
+#   read ~/.ssh, /run/agenix, browser profiles, or your other dotfiles.
+# - Toggle individual allowances cleanly via `nixDots.sandbox.*` options below.
+{
+  config,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}: let
+  cfg = config.nixDots.sandbox;
+
+  mkNixPak = inputs.nixpak.lib.nixpak {
+    inherit lib pkgs;
+  };
+
+  browsers = import ./apps/browsers.nix {
+    inherit pkgs mkNixPak;
+    braveHostLoopback = cfg.brave.hostLoopback;
+  };
+
+  obsidian = import ./apps/obsidian.nix {
+    inherit pkgs mkNixPak;
+    inherit (cfg.obsidian) excludeDirs;
+  };
+
+  zoom = import ./apps/zoom.nix {
+    inherit lib pkgs mkNixPak;
+  };
+
+  electron = import ./apps/electron.nix {
+    inherit pkgs mkNixPak;
+  };
+
+  productivity = import ./apps/productivity.nix {
+    inherit lib pkgs mkNixPak;
+    onlyofficeNetwork = cfg.onlyoffice.network;
+  };
+
+  media = import ./apps/media.nix {
+    inherit lib pkgs mkNixPak;
+  };
+in {
+  options.nixDots.sandbox = {
+    enable = lib.mkEnableOption "NixPak GUI application sandboxing" // {default = true;};
+
+    brave.hostLoopback = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Allow Brave to reach host 127.0.0.1 dev servers (Brave Origin always uses pasta isolation).";
+    };
+
+    onlyoffice.network = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Allow ONLYOFFICE Desktop Editors pasta-isolated outbound network access (false keeps it fully offline).";
+    };
+
+    obsidian.excludeDirs = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = ["Git" "bin" "go"];
+      description = "Non-dot top-level directories under $HOME excluded from Obsidian's dynamic sandbox mount.";
+    };
+  };
+
+  config = {
+    programs = {
+      mpv.package =
+        if cfg.enable
+        then media.mpv
+        else media.mpvWithScripts;
+      imv.package =
+        if cfg.enable
+        then media.imv
+        else pkgs.imv;
+    };
+
+    home.packages =
+      if cfg.enable
+      then [
+        browsers.brave
+        browsers.brave-origin
+        obsidian.obsidian
+        obsidian.obsidian-offline
+        zoom
+        electron.ferdium
+        electron.ticktick
+        productivity.appflowy
+        productivity.onlyoffice-desktopeditors
+        media.blender
+        media.transmission
+      ]
+      else [
+        pkgs.brave
+        pkgs.brave-origin
+        pkgs.obsidian
+        (pkgs.zoom-us.override {hyprlandXdgDesktopPortalSupport = true;})
+        pkgs.ferdium
+        pkgs.ticktick
+        pkgs.appflowy
+        pkgs.onlyoffice-desktopeditors
+        pkgs.blender
+        pkgs.transmission_4-qt
+      ];
+  };
+}
