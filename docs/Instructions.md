@@ -33,7 +33,7 @@ Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake
 
 ### Fresh Bare-Metal / VirtualBox Install (`aevora`)
 
-See [`docs/INSTALL_RUNBOOK.md`](INSTALL_RUNBOOK.md) for the full LUKS2 dual-NVMe `disko-install` one-liner and VirtualBox testing procedure.
+See [`docs/INSTALL_RUNBOOK.md`](INSTALL_RUNBOOK.md) for the full LUKS2 dual-NVMe `disko-install` one-liner and quick install steps, and [`docs/VM.md`](VM.md) for step-by-step VirtualBox 7.x hardware emulation (`VBoxManage` script, dual NVMe/SATA SSDs, `x86_64-v3` CPU profile, TPM 2.0, and the Hyprland + Noctalia `VMSVGA` VM override).
 
 ### Applying Configuration Changes
 
@@ -109,9 +109,12 @@ done
 # Or run `agenix -e secrets/ssh-key-<acc>.age` interactively for each account.
 
 # 3. Optional secrets (encrypt only the ones you want to enable):
-agenix -e secrets/gemini-api-key.age     # single line, no `export` prefix
-agenix -e secrets/nix-access-tokens.age  # `access-tokens = github.com=ghp_...`
-agenix -e secrets/atuin-key.age          # contents of ~/.local/share/atuin/key
+agenix -e secrets/gemini-api-key.age             # single line, no `export` prefix
+agenix -e secrets/nix-access-tokens.age          # `access-tokens = github.com=ghp_...`
+agenix -e secrets/atuin-key.age                  # contents of ~/.local/share/atuin/key
+agy-auth export-age                              # encrypt live GNOME Keyring OAuth token -> secrets/antigravity-oauth-token.age
+agenix -e secrets/antigravity-adc.age            # Google Cloud ADC / service-account JSON (for auth.mode = "adc")
+agenix -e secrets/antigravity-plugin-secrets.age # optional ~/.config/antigravity/plugin-secrets.json
 ```
 
 ### Step 4: Back Up & Move Existing Plaintext SSH Private Keys
@@ -139,6 +142,9 @@ nixDots.secrets = {
   # geminiApiKey.enable = true;
   # nixAccessTokens.enable = true;
   # atuinKey.enable = true;
+  # antigravityOauth.enable = true;
+  # antigravityAdc.enable = true;
+  # antigravityPluginSecrets.enable = true;
 };
 ```
 
@@ -351,8 +357,14 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 
 ## 8. AI Agents & Antigravity
 
-- **Antigravity ([`modules/home/antigravity/default.nix`](../modules/home/antigravity/default.nix)):** Installs `google-antigravity`, `google-antigravity-ide`, and `google-antigravity-cli` from `antigravity-nix`.
-  - Planned declarative plugin/skill wiring (`~/.gemini/config/plugins/`) is tracked in [`handoffs/handoff.md`](../handoffs/handoff.md).
+- **Antigravity ([`modules/home/antigravity/`](../modules/home/antigravity/default.nix)):** Unified declarative module (`nixDots.antigravity.*`) owning Antigravity CLI (`agy`), Antigravity 2.0 Desktop App (`google-antigravity`), optional IDE (`ide.enable = false` by default), shared configs, global rules, MCP servers, plugins, and authentication:
+  - **Packages & Desktop App ([`app.nix`](../modules/home/antigravity/app.nix), [`cli.nix`](../modules/home/antigravity/cli.nix)):** Installs `google-antigravity` (overridden with `browserPkg = pkgs.brave`, `useUserProfile = false` for NixPak safety) and `google-antigravity-cli` via Home Manager's built-in `programs.antigravity-cli`.
+  - **Mutable JSON deep-merge (`mutableSettings = true`):** Merges declarative defaults into writable `0600` files for `~/.gemini/antigravity-cli/settings.json` (`tokyo night`, `vim`, `enableTerminalSandbox = true`, `proceed-in-sandbox`, `voice = "Olin"`), `~/.gemini/config/config.json` (auto-synced `plugins` map + `userSettings`), and `~/.gemini/config/mcp_config.json` (`consensus` remote MCP) so runtime `/model`, `trustedWorkspaces`, and Desktop App UI toggles persist cleanly.
+  - **Global rules ([`rules.nix`](../modules/home/antigravity/rules.nix), [`AGENTS.md`](../modules/home/antigravity/AGENTS.md)):** Declaratively deploys `~/.gemini/AGENTS.md` (shared by CLI and App).
+  - **Atomic plugins ([`plugins.nix`](../modules/home/antigravity/plugins.nix)):** Manages 11 atomic plugins under `~/.gemini/config/plugins/` (`agy-fast`, `agy-memory`, `context-mode` with `#1410` cwd wrapper on Node 24, `keenable`, `keenable-select`, `lean-ctx`, `pdfvision`, `rtk`, plus curated on-demand `ponytail`, `caveman`, and `superpowers` skill packs) and automatically cleans stale `*.hm-bak` backup entries after link generation so Antigravity never loads duplicate plugins.
+  - **Unified Authentication ([`auth.nix`](../modules/home/antigravity/auth.nix)):** Defaults to `"oauth"` (GNOME Keyring `service=gemini`, `username=antigravity` shared by App & CLI) with `antigravity-keyring-seed.service` for idempotent first-boot seeding from `/run/agenix/antigravity-oauth-token`, plus `agy-auth` (`status`, `seed`, `export-age`, `login`). Also supports 100% declarative `"gemini-api-key"` (CLI/SDK) and `"adc"` (App + CLI) modes.
+  - **Environment guards:** Exports `AGY_CLI_DISABLE_AUTO_UPDATE=true`, `AGY_CLI_AUTO_COMPACT_OVERRIDE=500K`, `AGY_FAST_AUTO_UPDATE=off`, and `RTK_TELEMETRY_DISABLED=1` to both `home.sessionVariables` and `systemd.user.sessionVariables`.
+  - **Allowlist note:** Because Antigravity evaluates command allowlists after `PreToolUse` rewrites, include `rtk` variants if you define custom `command(...)` allowlists.
 - **LLM Agents ([`modules/home/llm-agents/default.nix`](../modules/home/llm-agents/default.nix)):** Installs `kilocode-cli`, `gemini-cli`, `t3code-desktop`, `zcode`, `plannotator`, `nono`, `pdfvision`, and `rtk` from `llm-agents-nix`.
 
 ---
