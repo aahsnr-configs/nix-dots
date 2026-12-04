@@ -1,32 +1,59 @@
 ---
 name: nix-language
-description: >-
-  Nix language semantics, module-system rules, overlays, and scoped evaluation
-  practices. Use when reading, writing, reviewing, evaluating, or debugging Nix
-  expressions, flakes, packages, overlays, or NixOS and Home Manager modules.
+description: Write, explain, debug, and review Nix expressions using versioned upstream language references. Use for syntax, scope, lazy evaluation, functions, strings, paths, derivations, and built-ins; NixOS service options and Nixpkgs APIs need their own references.
 ---
 
-# Nix Language & Module Semantics
+# Nix language
 
-Load `nixos-repo` alongside this skill for repository host layout, import lists, and safety rules.
+Read [sources.json](sources.json) for the documented release and exact upstream revision.
+Establish the project's target Nix version and evaluation mode before relying on version-sensitive behaviour.
+The references describe that pinned release, not necessarily the user's installed evaluator.
+If versions differ, verify the relevant feature against the target version's manual or executable; preserve experimental and pure-evaluation restrictions.
 
-## Core Rules
+## Working with expressions
 
-- **Verify module arguments at the call site**: The module system injects `lib`, `config`, `options`, and `pkgs`. Flake arguments like `inputs` or `self` are not implicit—confirm they are passed via `specialArgs`, `home-manager.extraSpecialArgs`, or standalone Home Manager `extraSpecialArgs`.
-- **Check options against locked inputs**: Verify Home Manager options and `pkgs` attributes against the revisions locked in `flake.lock` for the target `stdenv.hostPlatform.system` rather than assuming online docs match.
-- **Separate expression evaluation from module imports**: `import ./file.nix` evaluates an arbitrary Nix expression; `imports = [ ./file.nix ];` extends the static module graph. Never make `imports` depend on `config`.
-- **Respect module merging**: NixOS and Home Manager merge options by type and priority. Use `lib.mkIf` for conditionals and priority overrides (`lib.mkDefault`, `lib.mkForce`) only when needed; avoid ad hoc attribute-set merging that bypasses the module system.
-- **Verify flake outputs**: Ensure every `outputs` argument maps to a declared input (not an unintended indirect registry lookup) and exposes the expected attribute for the target system.
-- **Match local style and tooling**: Use `stdenv.hostPlatform.system` (not legacy `system`) and `{...}:` for unused module args. Format changed Nix files with `alejandra` and check with `statix`/`deadnix` when available. Do not assume a dev shell exists.
-- **Keep evaluation, realization, and activation distinct**:
-  - `nix-instantiate --parse <file>` checks syntax.
-  - `nix eval` evaluates a scoped expression without building.
-  - `nix flake check --no-build` checks flake output shapes without realizing derivations.
-  - `nix build --no-link` realizes a derivation without activating it (leave full host toplevel builds to CI).
-  - None of these prove runtime behavior; never use a system switch as validation.
+Read the affected expression and its callers before changing it.
+Trace argument bindings, attribute selection, and when values are forced.
+Reuse existing project functions and conventions; choose the smallest correct change.
+Distinguish language built-ins from functions supplied by Nixpkgs `lib`, and ordinary attribute sets from NixOS module option merging.
+Do not infer package APIs or service options from this language reference.
 
-## References
+Read only the relevant section of [the language reference](references/language.md):
 
-- [Nix language manual](https://nix.dev/manual/nix/latest/language) and [language basics](https://nix.dev/tutorials/nix-language)
-- [Flake reference](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-flake) and [`nix flake check`](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-flake-check)
-- [NixOS modules](https://wiki.nixos.org/wiki/NixOS_modules) and [Nix language vs. module system](https://wiki.nixos.org/wiki/The_Nix_Language_versus_the_NixOS_Module_System)
+- **Scope, functions, recursion:** `Scoping rules`, `Functions`, `Recursive sets`, `Let-expressions`, and `With-expressions`. Lexical bindings beat `with`; `args@{ a ? value, ... }` binds the original argument set without inserting defaults.
+- **Values and operators:** `Data Types`, `List`, `Attribute Set`, `Operators`, and `Update`. `//` replaces overlapping attributes; it does not recursively merge nested sets. Parenthesise function applications used as list elements.
+- **Evaluation:** `Laziness and thunks` and `Strictness`. A result's outer shape being evaluated does not mean its nested values have been checked.
+- **Text and files:** `String literals`, `Interpolated expression`, `Path`, and `String context`. Paths and strings differ; interpolating a path can copy files into the store. Preserve dependency context rather than discarding it to suppress an error.
+- **Derivations:** `Derivations` and `Required`. Describing a derivation, evaluating it, and building its outputs are different operations. Do not treat language derivation attributes as NixOS options.
+
+Consult [selected built-ins](references/builtins.md) for exact argument behaviour and availability notices.
+For built-ins or topics outside the selection, follow the versioned upstream manual links in the references.
+Do not assume a function exists just because an unrelated library provides a similarly named function.
+For idioms and reproducibility practice (`rec`, `with`, lookup paths, pinning, source paths), read nix.dev's [best practices](https://nix.dev/guides/best-practices); it is not bundled here.
+
+## Verification
+
+Run the project's relevant checks after a change.
+For a controlled, self-contained expression, evaluate an assertion or expected result with the target Nix executable.
+Syntax checks alone do not prove evaluation success; evaluation alone does not prove a derivation builds.
+For lazy results, force the values the change actually affects (for example with `builtins.deepSeq`), rather than checking only the outer set.
+
+Evaluation can read files, fetch inputs, or trigger builds through import-from-derivation.
+Inspect unknown expressions before executing them and respect the task's existing permissions.
+Use controlled examples for language checks; do not run upstream shell examples as setup instructions.
+If execution is unavailable, explain the reasoning and clearly report that validation was limited to inspection.
+Report the version and checks actually run; never imply other agents or evaluator versions were tested.
+
+## Nix style
+
+- Never search `/nix/store` (for example `find /nix/store/*foo-* -name libfoo.so`)
+  and never copy a literal store path. Find the providing package with
+  `nix-locate`, and refer to it through Nix: `${pkgs.foo}/lib` or
+  `lib.makeLibraryPath [ pkgs.foo ]`.
+- Do not quote attribute names that are valid identifiers
+  (`[A-Za-z_][A-Za-z0-9_'-]*`, dashes included). Write `pkgs.foo-bar` and
+  `packages.x86_64-linux`, not `pkgs."foo-bar"`. Quote only other names
+  (`".config/foo"`, `"2.0"`), the keywords
+  `assert else if in inherit let or rec then with`, and interpolations
+  (`"${name}"`). Upstream examples in references sometimes quote needlessly;
+  do not copy that style.
