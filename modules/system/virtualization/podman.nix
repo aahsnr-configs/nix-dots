@@ -1,3 +1,7 @@
+# Rootless Podman container runtime, Docker CLI compatibility, NVIDIA GPU passthrough, and Distrobox.
+# Plain-English summary:
+# - Lets you run `docker` and `docker-compose` commands backed by rootless Podman.
+# - Auto-prunes old unused containers/images and configures Distrobox to mount `/nix/store` read-only.
 {pkgs, ...}: {
   hardware.nvidia-container-toolkit.enable = true;
 

@@ -1,3 +1,5 @@
+# Optional guest integration daemons (QEMU guest agent + SPICE clipboard/folder sharing).
+# Off by default on bare-metal hosts; set `vm.guest-services.enable = true` when testing inside a VM.
 {
   lib,
   config,

@@ -1,3 +1,9 @@
+# Kernel selection, systemd-boot loader, Plymouth boot splash, and /tmp cleanup.
+# Plain-English summary:
+# - Runs the pinned CachyOS LTO x86_64-v3 kernel (includes BORE + sched_ext support).
+# - Disables the systemd-boot kernel parameter editor (`editor = false`) so someone with physical
+#   keyboard access cannot easily append `init=/bin/sh` at boot.
+# - Uses the `square_hud` Plymouth splash theme (Stylix Plymouth target is disabled so they don't clash).
 {
   lib,
   pkgs,

@@ -1,3 +1,7 @@
+# PipeWire audio stack replacing PulseAudio/ALSA, with WirePlumber Bluetooth headset tuning.
+# Plain-English summary:
+# - Provides low-latency audio, 32-bit ALSA support (for Steam/Wine games), and high-quality
+#   Bluetooth audio codecs (SBC-XQ and mSBC) with hardware volume control.
 {...}: {
   services.pipewire = {
     enable = true;

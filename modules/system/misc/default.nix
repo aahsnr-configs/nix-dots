@@ -1,10 +1,14 @@
+# Core system defaults: TTY font/keymap, locale, timezone, D-Bus broker,
+# Flatpak, USB/power daemons, and nix-ld (so prebuilt Linux binaries work on NixOS).
 {pkgs, ...}: {
+  # Larger readable font for the text console (Ctrl+Alt+F1..F6) on high-DPI screens.
   console = {
     earlySetup = true;
     font = "${pkgs.terminus_font}/share/consolefonts/ter-v32n.psf.gz";
     keyMap = "us";
   };
 
+  # System language and regional formats (US English UTF-8).
   i18n = {
     defaultLocale = "en_US.UTF-8";
     extraLocales = [
@@ -25,38 +29,51 @@
   };
 
   environment = {
+    # Put ~/bin and ~/.local/bin on PATH; Home Manager sets EDITOR/VISUAL/BROWSER/TERMINAL.
     homeBinInPath = true;
     localBinInPath = true;
     variables = {
-      EDITOR = "nvim";
       BROWSER = "brave";
       TERMINAL = "kitty";
     };
   };
 
   programs = {
+    # GTK/GNOME settings store, FUSE mounts for users (rclone/AppImages), and X11-on-Wayland.
     dconf.enable = true;
     fuse.userAllowOther = true;
     xwayland.enable = true;
+
+    # Dynamic linker shim so prebuilt Linux binaries installed by pixi, asdf, and uv
+    # (manylinux wheels) run cleanly on NixOS without "No such file or directory" errors.
+    nix-ld = {
+      enable = true;
+      libraries = with pkgs; [
+        stdenv.cc.cc.lib
+        zlib
+        openssl
+      ];
+    };
   };
 
   services = {
+    # Faster, safer D-Bus daemon used by modern desktop services.
     dbus = {
       enable = true;
       implementation = "broker";
       brokerPackage = pkgs.dbus-broker;
       dbusPackage = pkgs.dbus;
     };
-    flatpak.enable = true;
-    sysprof.enable = true;
-    udisks2.enable = true;
-    upower.enable = true;
+    flatpak.enable = true; # Optional sandboxed GUI apps from Flathub
+    udisks2.enable = true; # Auto-mount USB drives
+    upower.enable = true; # Battery status and power alerts
   };
 
   time = {
     timeZone = "Asia/Dhaka";
   };
 
+  # Automatically register the Flathub repository on first online boot.
   systemd.services.flatpak-repo = {
     description = "Ensure Flathub remote is configured for Flatpak";
     wantedBy = ["multi-user.target"];

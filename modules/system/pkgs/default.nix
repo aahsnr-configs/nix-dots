@@ -1,3 +1,6 @@
+# Shared system-wide CLI packages, mouse daemon (`ratbagd`), and monitor I2C brightness (`ddcutil`).
+# Note: security tools (`bubblewrap`, `passt`) and media/archive parsers (`ffmpeg`, `imagemagick`,
+# `poppler-utils`, `resvg`, `unzip`, `file`) here are paired with enforce-only AppArmor profiles.
 {pkgs, ...}: {
   # Required for piper (gaming mouse configuration) and non-root ddcutil (monitor brightness).
   services.ratbagd.enable = true;
@@ -6,6 +9,7 @@
   environment.systemPackages = with pkgs; [
     bleachbit
     btop
+    bubblewrap
     cached-nix-shell
     cachix
     exfatprogs
@@ -19,13 +23,13 @@
     mu
     nodejs_24
     openssl
+    passt
     piper
     poppler-utils
     resvg
     python313
     gcc
     tree
-    transmission_4-qt
     typescript
     unzip
     wget

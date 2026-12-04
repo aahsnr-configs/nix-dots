@@ -1,18 +1,13 @@
+# System font rendering settings and extra font families.
+# Core UI fonts (Inter, JetBrainsMono Nerd Font, Noto Serif, Noto Color Emoji) and
+# fontconfig.defaultFonts are already configured by Stylix in modules/system/stylix/.
 {pkgs, ...}: {
   fonts = {
     enableGhostscriptFonts = true;
     enableDefaultPackages = true;
     fontconfig = {
       enable = true;
-      defaultFonts = {
-        emoji = ["Noto Color Emoji"];
-        monospace = ["JetBrains Mono"];
-        sansSerif = ["Inter"];
-        serif = [
-          "Noto Serif"
-          "Noto Color Emoji"
-        ];
-      };
+      # Crisp text rendering on LCD monitors.
       hinting = {
         enable = true;
         autohint = true;
@@ -22,14 +17,12 @@
       antialias = true;
     };
 
+    # Extra fonts beyond what Stylix installs (Microsoft web fonts, coding fonts, Nerd icons).
     packages = with pkgs; [
       corefonts
-      (google-fonts.override {fonts = ["Inter"];})
       jetbrains-mono
-      nerd-fonts.jetbrains-mono
       nerd-fonts.sauce-code-pro
       nerd-fonts.symbols-only
-      noto-fonts
     ];
   };
 }

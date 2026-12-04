@@ -1,8 +1,14 @@
+# System-wide theming via Stylix (applies the Flamingo Haze color scheme,
+# cursor, and fonts automatically across NixOS and Home Manager apps).
 {pkgs, ...}: {
   stylix = {
     enable = true;
     autoEnable = true;
     polarity = "dark";
+
+    # Keep our custom Plymouth boot splash (square_hud in kernel/bootloader.nix)
+    # instead of letting Stylix override boot.plymouth.theme with "stylix".
+    targets.plymouth.enable = false;
 
     # Distinctive Flamingo Haze palette (Base16 + Base24) inlined from Flamingo-Haze.json.
     # base0D uses Flamingo Pink (mPrimary) so UI accents across GTK, Qt, Hyprland,
