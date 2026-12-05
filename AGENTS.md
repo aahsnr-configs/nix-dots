@@ -42,3 +42,8 @@ Run focused local checks on changed files (leave full host builds to live-ISO / 
 - **Formatting & linting**: Format only changed Nix files with `alejandra`; run `statix` and `deadnix` when available (ignore Statix's `{...}:` → `_:` warning).
 - **Emacs tests**: Do not assert or depend on Stylix in Emacs tests (keep Stylix theming in `modules/home/emacs/`).
 - **Bash scripts**: `bash -n <file>` and `shellcheck <file>` when available.
+
+## Response Style
+
+- Keep replies clear, concise, and short without dropping technical substance, file links, exact check results, or unverified gaps.
+- Lead with the direct answer, use tight bullet points or compact tables over prose, and skip filler or restating the prompt.

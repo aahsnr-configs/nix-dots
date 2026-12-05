@@ -21,7 +21,6 @@
   - https://github.com/hlissner/dotfiles
   - https://github.com/anotherhadi/nixy
   - https://github.com/fufexan/dotfiles
-  -
 
 - [x] Is there anything left to borrow from https://github.com/clementpoiret/nixos-config and https://github.com/ryan4yin/nix-config for security hardening my nix-dots project?
       _Answer_: 1. Immediate, zero-risk config win: umask=0077 on /boot + DNSOverTLS = "true" on aevora. 2. Biggest real-world security upgrade once on live NixOS: Lanzaboote Secure Boot + TPM2/PCR measured boot, followed by USBGuard on zephyrus.
@@ -29,6 +28,10 @@
 - [x] `Important` [Ask:] What are the security related elements in nix-dots are? List and explain them to me in docs/Instructions.md file.
 
 - [x] `Important` Finish the handoff tasks for antigravity module. Also determine if mcp configs, skills, etc., can be setup as well. (`modules/home/antigravity/plugins.nix` wires `agy-fast`, `rtk` hook+rule, `pdfvision` MCP, and curated on-demand skills from `ponytail`/`caveman`/`superpowers` under `~/.gemini/config/plugins/` without clobbering global `mcp_config.json`.)
+
+- [ ] Integrate paseo into nixos using a flake
+
+- [ ] `Integrate repomix into antigravity`
 
 - [ ] `Important`: Is there a tool that optimizes a prompt without the use of any LLM model?
 
