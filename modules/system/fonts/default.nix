@@ -21,6 +21,9 @@
     packages = with pkgs; [
       corefonts
       jetbrains-mono
+      nerd-fonts.ubuntu
+      nerd-fonts.ubuntu-mono
+      nerd-fonts.jetbrains-mono
       nerd-fonts.sauce-code-pro
       nerd-fonts.symbols-only
     ];
