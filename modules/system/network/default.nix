@@ -1,6 +1,10 @@
 # Networking, hardened nftables firewall (via ./firewall.nix), SNI-authenticated
 # DNS-over-TLS (systemd-resolved), and NTS-authenticated time synchronization (chrony).
-{lib, ...}: let
+{
+  lib,
+  pkgs,
+  ...
+}: let
   # Quad9 primary + Cloudflare secondary (IPv4 + IPv6) with explicit TLS SNI hostnames
   # so strict `DNSOverTLS = "true"` authenticates upstream server certificates.
   dotNameservers = [
@@ -13,6 +17,17 @@
     "2606:4700:4700::1111#cloudflare-dns.com"
     "2606:4700:4700::1001#cloudflare-dns.com"
   ];
+
+  vpnDnsDispatcher = pkgs.writeShellApplication {
+    name = "vpn-dns-fanout";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gawk
+      iproute2
+      systemd
+    ];
+    text = builtins.readFile ./vpn-dns-fanout-dispatcher.sh;
+  };
 in {
   imports = [
     ./firewall.nix
@@ -26,24 +41,47 @@ in {
       enable = true;
       #wifi.powersave = false;
 
-      # Exempt encrypted VPN tunnels (e.g., ProtonVPN 10.2.0.1:53 over WireGuard/tun)
-      # from per-link DoT so strict global `DNSOverTLS = "true"` does not break VPN DNS.
-      settings."connection-vpn-dot" = {
-        "match-device" = "type:wireguard;type:tun;interface-name:proton*;interface-name:pvpn*";
-        "connection.dns-over-tls" = 0;
+      # Clear global `Domains=~.` via /run drop-in while a commercial VPN tunnel is up so
+      # systemd-resolved does not fan queries out to both global DoT and VPN DNS in parallel.
+      dispatcherScripts = [
+        {
+          source = "${vpnDnsDispatcher}/bin/vpn-dns-fanout";
+          type = "basic";
+        }
+      ];
+
+      settings = {
+        # Global connection defaults (NetworkManager.conf(5)): prefer RFC 4941/8981 temporary
+        # IPv6 addresses and keep per-link mDNS/LLMNR disabled (with systemd-resolved, NM
+        # otherwise defaults connection.llmnr to 2/yes). Avahi handles LAN `.local` discovery.
+        connection = {
+          "ipv6.ip6-privacy" = 2;
+          "connection.mdns" = 0;
+          "connection.llmnr" = 0;
+        };
+
+        # Exempt encrypted VPN tunnels (e.g., ProtonVPN 10.2.0.1:53 over WireGuard/tun)
+        # from per-link DoT so strict global `DNSOverTLS = "true"` does not break VPN DNS.
+        "connection-vpn-dot" = {
+          "match-device" = "type:wireguard;type:tun;interface-name:proton*;interface-name:pvpn*";
+          "connection.dns-over-tls" = 0;
+        };
       };
     };
   };
 
   services = {
     # Shared default keeps captive portals working on mobile laptops (`zephyrus`),
-    # while `aevora` enforces strict `DNSOverTLS = "true"` + egress `:53` leak guard.
+    # while `aevora` enforces strict `DNSOverTLS = "true"` + egress `:53`/`:853` leak guard.
+    # Local DNSSEC is disabled in favor of upstream validation by Quad9/Cloudflare over
+    # SNI-authenticated DoT: `allow-downgrade` is trivially downgradeable, and
+    # systemd-resolved lacks RFC 5011 automated root KSK rollover and breaks VPN/portal DNS.
     # mDNS is delegated cleanly to Avahi (`.local` printers).
     resolved = {
       enable = true;
       settings.Resolve = {
         DNSOverTLS = lib.mkDefault "opportunistic";
-        DNSSEC = "allow-downgrade";
+        DNSSEC = "false";
         Domains = ["~."];
         FallbackDNS = dotNameservers;
         LLMNR = "false";

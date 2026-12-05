@@ -86,6 +86,15 @@
         '';
       };
       hardware.nvidia.powerManagement.finegrained = true;
+      networking.networkmanager = {
+        # Per-SSID stable randomized Wi-Fi MAC prevents cross-network tracking
+        # while keeping per-network DHCP leases and captive portals working.
+        wifi.macAddress = "stable";
+        settings.connection = {
+          "ipv4.dhcp-send-hostname" = 0;
+          "ipv6.dhcp-send-hostname" = 0;
+        };
+      };
     }
   ];
 
