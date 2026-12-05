@@ -4,8 +4,7 @@
 #
 # Usage:
 #   nix eval --impure --file tests/gaming.nix evalChecks
-let
-  flake = builtins.getFlake (toString ../.);
+{flake ? builtins.getFlake (toString ../.), ...}: let
   inherit (flake.inputs) nixpkgs;
   inherit (nixpkgs) lib;
   system = "x86_64-linux";

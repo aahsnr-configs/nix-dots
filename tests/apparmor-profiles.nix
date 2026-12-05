@@ -5,8 +5,7 @@
 # Usage:
 #   nix eval --file tests/apparmor-profiles.nix evalChecks
 #   nix build --no-link --file tests/apparmor-profiles.nix parserCheck
-let
-  flake = builtins.getFlake (toString ../.);
+{flake ? builtins.getFlake (toString ../.), ...}: let
   inherit (flake.inputs) nixpkgs;
   homeManager = flake.inputs.home-manager;
   inherit (nixpkgs) lib;
@@ -25,7 +24,7 @@ let
           ../modules/system/security/apparmor
           ({lib, ...}: {
             nixpkgs.pkgs = pkgs;
-            system.stateVersion = "26.05";
+            system.stateVersion = "26.11";
             services.clamav.updater.enable = true;
             services.dbus = {
               enable = true;

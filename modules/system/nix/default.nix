@@ -11,6 +11,10 @@
   self,
   ...
 }: {
+  imports = [
+    ./cache-server.nix
+  ];
+
   environment = {
     systemPackages = [pkgs.git];
     defaultPackages = [];
@@ -62,7 +66,6 @@
         "https://install.determinate.systems"
         "https://nix-community.cachix.org"
         "https://nixpkgs-unfree.cachix.org"
-        "https://cuda-maintainers.cachix.org"
         "https://yazi.cachix.org"
         "https://cache.numtide.com"
         "https://cache.lantian.pub/lantian"
@@ -72,7 +75,6 @@
         "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
         "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs="
         "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
-        "cuda-maintainers.cachix.org-1:0dq3bujKpuEPMCX6U4WylrUDZ9JyUG0VpVZa7CNfq5E="
         "yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k="
         "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
         "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="

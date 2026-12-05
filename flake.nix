@@ -190,7 +190,7 @@
     };
   };
 
-  outputs = inputs: let
+  outputs = inputs @ {self, ...}: let
     nixosConfigurations = import ./hosts inputs;
     system = "x86_64-linux";
     pkgs = inputs.nixpkgs.legacyPackages.${system};
@@ -198,10 +198,14 @@
       inherit system;
       config.allowUnfree = true;
     };
+    hostLib = import ./nix/lib/mkHost.nix {inherit inputs self;};
     upstreamPackages = import ./pkgs {
       pkgs = pkgsUnfree;
       prev = pkgsUnfree;
     };
+    labApps = import ./nix/labs {pkgs = pkgsUnfree;};
+    cacheApps = import ./nix/cache {pkgs = pkgsUnfree;};
+    infraApps = import ./nix/infra/hetzner-burst {pkgs = pkgsUnfree;};
     updateEmacsPackages = pkgs.writeShellApplication {
       name = "update-emacs-packages";
       runtimeInputs = with pkgs; [
@@ -239,22 +243,54 @@
     };
   in {
     inherit nixosConfigurations;
+    lib = {
+      inherit (hostLib) mkHost mkAevoraUsb;
+    };
     overlays.default = import ./overlays;
     packages.${system} = upstreamPackages;
     diskoConfigurations.aevora = import ./hosts/aevora/disko.nix;
-    apps.${system} = {
-      update-emacs-packages = {
-        type = "app";
-        program = "${updateEmacsPackages}/bin/update-emacs-packages";
-      };
-      update-texlive-packages = {
-        type = "app";
-        program = "${updateTexlivePackages}/bin/update-texlive-packages";
-      };
-      update-upstream-packages = {
-        type = "app";
-        program = "${updateUpstreamPackages}/bin/update-upstream-packages";
-      };
+    checks.${system} = import ./nix/checks {
+      inherit inputs self;
+      pkgs = pkgsUnfree;
     };
+    devShells.${system}.default = pkgs.mkShell {
+      name = "nix-dots-verify";
+      packages = with pkgs; [
+        alejandra
+        deadnix
+        fish
+        flake-checker
+        jq
+        lua
+        nix-diff
+        nix-fast-build
+        nix-tree
+        nvd
+        python3
+        shellcheck
+        statix
+      ];
+    };
+    apps.${system} =
+      labApps
+      // cacheApps
+      // infraApps
+      // {
+        update-emacs-packages = {
+          type = "app";
+          program = "${updateEmacsPackages}/bin/update-emacs-packages";
+          meta.description = "Update upstream Git Emacs package pins in modules/home/emacs/upstream/lock.json";
+        };
+        update-texlive-packages = {
+          type = "app";
+          program = "${updateTexlivePackages}/bin/update-texlive-packages";
+          meta.description = "Update upstream CTAN TeX Live package pins in modules/home/texlive/upstream/lock.json";
+        };
+        update-upstream-packages = {
+          type = "app";
+          program = "${updateUpstreamPackages}/bin/update-upstream-packages";
+          meta.description = "Update local upstream-tracked packages under pkgs/ (brave, brave-origin)";
+        };
+      };
   };
 }
