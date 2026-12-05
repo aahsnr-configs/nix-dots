@@ -20,6 +20,9 @@
       inherit (meta) version;
       inherit src;
       outputs = ["tex"];
+      preHook = ''
+        export out="''${out:-$tex}"
+      '';
       dontConfigure = true;
       dontBuild = true;
       sourceRoot = ".";
@@ -75,6 +78,9 @@
       version = meta.date or "0-unstable";
       inherit src;
       outputs = ["tex"];
+      preHook = ''
+        export out="''${out:-$tex}"
+      '';
       dontConfigure = true;
       dontBuild = true;
       installPhase = ''
