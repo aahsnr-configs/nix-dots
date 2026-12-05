@@ -8,6 +8,7 @@
   # Rootful netavark bridges need explicit forwarding now that `filterForward = true`
   # (rootless pasta is unaffected). Return traffic is covered by conntrack.
   networking.firewall.extraForwardRules = ''
+    iifname "podman*" oifname "virbr*" drop comment "isolate Podman bridges from libvirt guests"
     iifname "podman*" accept comment "rootful Podman bridge egress"
   '';
 

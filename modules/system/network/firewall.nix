@@ -18,6 +18,10 @@
   sshPortExpr = "{ ${lib.concatMapStringsSep ", " toString sshPorts} }";
   lanCidrsV4 = "{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 }";
   lanCidrsV6 = "{ fc00::/7, fe80::/10 }";
+  stripSni = s: lib.head (lib.splitString "#" s);
+  dotIps = map stripSni config.networking.nameservers;
+  dotIpsV4 = builtins.filter (ip: !(lib.hasInfix ":" ip)) dotIps;
+  dotIpsV6 = builtins.filter (ip: lib.hasInfix ":" ip) dotIps;
 
   sshDenyRules =
     lib.concatMapStrings (iface: ''
@@ -29,21 +33,27 @@
     if cfg.ssh.restrictToPrivateCidrs
     then
       lib.optionalString (cfg.ssh.allowedCidrsV4 != []) ''
-        ip saddr { ${lib.concatStringsSep ", " cfg.ssh.allowedCidrsV4} } tcp dport ${sshPortExpr} ct state new add @ssh_ratelimit_v4 { ip saddr limit rate ${cfg.ssh.rateLimit} } accept comment "rate-limited LAN/VPN SSHv4"
+        ip saddr { ${lib.concatStringsSep ", " cfg.ssh.allowedCidrsV4} } tcp dport ${sshPortExpr} ct state new update @ssh_ratelimit_v4 { ip saddr limit rate ${cfg.ssh.rateLimit} } accept comment "rate-limited LAN/VPN SSHv4"
       ''
     else ''
-      meta nfproto ipv4 tcp dport ${sshPortExpr} ct state new add @ssh_ratelimit_v4 { ip saddr limit rate ${cfg.ssh.rateLimit} } accept comment "rate-limited SSHv4"
+      meta nfproto ipv4 tcp dport ${sshPortExpr} ct state new update @ssh_ratelimit_v4 { ip saddr limit rate ${cfg.ssh.rateLimit} } accept comment "rate-limited SSHv4"
     '';
 
   sshV6Rule =
     if cfg.ssh.restrictToPrivateCidrs
     then
       lib.optionalString (cfg.ssh.allowedCidrsV6 != []) ''
-        ip6 saddr { ${lib.concatStringsSep ", " cfg.ssh.allowedCidrsV6} } tcp dport ${sshPortExpr} ct state new add @ssh_ratelimit_v6 { ip6 saddr limit rate ${cfg.ssh.rateLimit} } accept comment "rate-limited LAN/VPN SSHv6"
+        ip6 saddr { ${lib.concatStringsSep ", " cfg.ssh.allowedCidrsV6} } tcp dport ${sshPortExpr} ct state new update @ssh_ratelimit_v6 { ip6 saddr limit rate ${cfg.ssh.rateLimit} } accept comment "rate-limited LAN/VPN SSHv6"
       ''
     else ''
-      meta nfproto ipv6 tcp dport ${sshPortExpr} ct state new add @ssh_ratelimit_v6 { ip6 saddr limit rate ${cfg.ssh.rateLimit} } accept comment "rate-limited SSHv6"
+      meta nfproto ipv6 tcp dport ${sshPortExpr} ct state new update @ssh_ratelimit_v6 { ip6 saddr limit rate ${cfg.ssh.rateLimit} } accept comment "rate-limited SSHv6"
     '';
+
+  lanServiceDenyRules = protoPort: label:
+    lib.concatMapStrings (iface: ''
+      iifname "${iface}" ${protoPort} drop comment "no host ${label} from ${iface}"
+    '')
+    cfg.ssh.denyInterfaces;
 in {
   options.nixDots.firewall = {
     allowPing = lib.mkOption {
@@ -96,14 +106,19 @@ in {
         type = lib.types.listOf lib.types.str;
         default = [
           "virbr0"
+          "virbr[1-9]*"
           "podman*"
+          "wgpia*"
+          "tun*"
+          "proton*"
+          "pvpn*"
         ];
-        description = "Input interfaces whose guests/containers can never reach the host SSH port (their RFC1918 addresses would otherwise match allowedCidrsV4).";
+        description = "Input interfaces whose guests, containers, or commercial VPN peers can never reach host SSH or LAN-scoped services (their RFC1918/CGNAT addresses would otherwise match allowedCidrsV4). Tailscale (`tailscale*`) remains allowed.";
       };
     };
 
     egressDnsGuard = {
-      enable = lib.mkEnableOption "reject direct outbound plaintext TCP/UDP port 53 leaks on physical interfaces (requires strict DNSOverTLS = \"true\")";
+      enable = lib.mkEnableOption "reject direct outbound plaintext TCP/UDP port 53, unpinned DoT (tcp/853), and off-tunnel DoQ (udp/853) leaks on physical interfaces (requires strict DNSOverTLS = \"true\")";
 
       allowedInterfaces = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -162,28 +177,48 @@ in {
           "nixos-fw".content = lib.mkIf (cfg.ssh.enable && sshPorts != []) (lib.mkBefore ''
             set ssh_ratelimit_v4 {
               type ipv4_addr
+              size 65535
               flags dynamic, timeout
               timeout 1m
             }
             set ssh_ratelimit_v6 {
               type ipv6_addr
+              size 65535
               flags dynamic, timeout
               timeout 1m
             }
           '');
 
-          # Optional egress plaintext-DNS leak guard (fast reject on physical NICs; zero overhead on non-DNS traffic).
+          # Optional egress DNS leak guard (covers host output AND forwarded VM/container traffic):
+          # blocks off-tunnel plaintext :53, unpinned DoT (tcp/853), and off-tunnel DoQ (udp/853).
           "nixdots-egress" = lib.mkIf cfg.egressDnsGuard.enable {
             family = "inet";
             content = ''
               chain output {
                 type filter hook output priority filter; policy accept;
                 meta l4proto { tcp, udp } th dport 53 jump output-dns-guard
+                meta l4proto { tcp, udp } th dport 853 jump output-dot-guard
+              }
+
+              chain forward {
+                type filter hook forward priority filter + 5; policy accept;
+                meta l4proto { tcp, udp } th dport 53 jump output-dns-guard
+                meta l4proto { tcp, udp } th dport 853 jump output-dot-guard
               }
 
               chain output-dns-guard {
-                ${lib.concatMapStringsSep "\n" (iface: ''oifname "${iface}" accept'') cfg.egressDnsGuard.allowedInterfaces}
+                ${lib.concatMapStringsSep "\n  " (iface: ''oifname "${iface}" accept'') cfg.egressDnsGuard.allowedInterfaces}
                 limit rate 5/minute burst 10 packets log level info prefix "nixos-fw dns-leak-block: "
+                meta l4proto tcp reject with tcp reset
+                reject with icmpx type admin-prohibited
+              }
+
+              chain output-dot-guard {
+                ${lib.concatMapStringsSep "\n  " (iface: ''oifname "${iface}" accept'') cfg.egressDnsGuard.allowedInterfaces}
+                ${lib.optionalString (dotIpsV4 != []) ''ip daddr { ${lib.concatStringsSep ", " dotIpsV4} } tcp dport 853 accept comment "pinned DoT IPv4"''}
+                ${lib.optionalString (dotIpsV6 != []) ''ip6 daddr { ${lib.concatStringsSep ", " dotIpsV6} } tcp dport 853 accept comment "pinned DoT IPv6"''}
+                limit rate 5/minute burst 10 packets log level info prefix "nixos-fw dot-leak-block: "
+                meta l4proto tcp reject with tcp reset
                 reject with icmpx type admin-prohibited
               }
             '';
@@ -197,9 +232,12 @@ in {
         inherit (cfg) allowPing;
         rejectPackets = false;
         filterForward = true;
-        logReversePathDrops = true;
-        # Unthrottled NixOS built-in connection logging stays off; bounded SYN drop logging runs in extraInputRules.
+        # Unthrottled NixOS built-in rpfilter & connection logging stay off; bounded rules run below.
+        logReversePathDrops = false;
         logRefusedConnections = false;
+        extraReversePathFilterRules = lib.mkAfter ''
+          limit rate ${cfg.logDroppedSyn.rateLimit} log level info prefix "rpfilter drop: "
+        '';
         checkReversePath = "loose";
         autoLoadConntrackHelpers = false;
         connectionTrackingModules = [];
@@ -222,12 +260,12 @@ in {
           '')
 
           (lib.mkIf cfg.services.kdeConnect.enable ''
-            ip saddr ${lanCidrsV4} meta l4proto { tcp, udp } th dport 1714-1764 accept comment "LAN KDE Connect IPv4"
+            ${lanServiceDenyRules "meta l4proto { tcp, udp } th dport 1714-1764" "KDE Connect"}ip saddr ${lanCidrsV4} meta l4proto { tcp, udp } th dport 1714-1764 accept comment "LAN KDE Connect IPv4"
             ip6 saddr ${lanCidrsV6} meta l4proto { tcp, udp } th dport 1714-1764 accept comment "LAN KDE Connect IPv6"
           '')
 
           (lib.mkIf cfg.services.localSend.enable ''
-            ip saddr ${lanCidrsV4} meta l4proto { tcp, udp } th dport 53317 accept comment "LAN LocalSend IPv4"
+            ${lanServiceDenyRules "meta l4proto { tcp, udp } th dport 53317" "LocalSend"}ip saddr ${lanCidrsV4} meta l4proto { tcp, udp } th dport 53317 accept comment "LAN LocalSend IPv4"
             ip6 saddr ${lanCidrsV6} meta l4proto { tcp, udp } th dport 53317 accept comment "LAN LocalSend IPv6"
           '')
 
