@@ -60,7 +60,12 @@ in {
       "net.ipv4.conf.all.rp_filter" = mkDefault 2;
       # Refuse IP source routing and ICMP redirects (we are not a router).
       "net.ipv4.conf.all.accept_source_route" = mkDefault 0;
+      "net.ipv4.conf.default.accept_source_route" = mkDefault 0;
       "net.ipv6.conf.all.accept_source_route" = mkDefault 0;
+      "net.ipv6.conf.default.accept_source_route" = mkDefault 0;
+      # Prefer temporary RFC 4941/8981 IPv6 privacy addresses for outbound connections.
+      "net.ipv6.conf.all.use_tempaddr" = mkDefault 2;
+      "net.ipv6.conf.default.use_tempaddr" = mkDefault 2;
       "net.ipv4.conf.all.send_redirects" = mkDefault 0;
       "net.ipv4.conf.default.send_redirects" = mkDefault 0;
       "net.ipv4.conf.all.accept_redirects" = mkDefault 0;
@@ -81,13 +86,19 @@ in {
     };
 
     blacklistedKernelModules = [
-      # Obscure / unused network protocols (ProtonVPN uses WireGuard/OpenVPN, not kernel ESP/RXRPC)
+      # Obscure / unused network protocols (ProtonVPN/PIA use WireGuard/OpenVPN, not kernel ESP/RXRPC)
       "ax25"
       "netrom"
       "rose"
       "esp4"
       "esp6"
       "rxrpc"
+      "dccp"
+      "sctp"
+      "rds"
+      "tipc"
+      "appletalk"
+      "atm"
 
       # Old or rare filesystems (ntfs/ntfs3 intentionally NOT blacklisted so Windows USB drives mount)
       "adfs"
