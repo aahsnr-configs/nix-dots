@@ -24,7 +24,7 @@
           ../modules/system/security/apparmor
           ({lib, ...}: {
             nixpkgs.pkgs = pkgs;
-            system.stateVersion = "26.11";
+            system.stateVersion = "27.05";
             services.clamav.updater.enable = true;
             services.dbus = {
               enable = true;
@@ -38,7 +38,7 @@
                 home = {
                   username = "ahsan";
                   homeDirectory = "/home/ahsan";
-                  stateVersion = "26.11";
+                  stateVersion = "27.05";
                 };
                 programs = {
                   rclone.enable = true;

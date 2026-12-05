@@ -29,7 +29,7 @@
           ../modules/system/gaming
           ({lib, ...}: {
             nixpkgs.pkgs = pkgs;
-            system.stateVersion = "26.11";
+            system.stateVersion = "27.05";
             boot.kernelPackages = pkgs.linuxPackages_latest;
             services = {
               ratbagd.enable = true;

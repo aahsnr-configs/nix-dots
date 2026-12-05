@@ -32,7 +32,7 @@
           ../modules/system/secrets
           ({lib, ...}: {
             nixpkgs.pkgs = pkgs;
-            system.stateVersion = "26.11";
+            system.stateVersion = "27.05";
             services = {
               ratbagd.enable = true;
               flatpak.enable = true;

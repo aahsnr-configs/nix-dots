@@ -79,7 +79,7 @@ else
             home = {
               username = \"ahsan\";
               homeDirectory = \"${SCRATCH_HOME}\";
-              stateVersion = \"26.11\";
+              stateVersion = \"27.05\";
               # Skip heavy binary package closures in --mode fast; --mode full builds everything.
               packages = pkgs.lib.mkForce [];
             };

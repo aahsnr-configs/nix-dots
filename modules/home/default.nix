@@ -2,7 +2,7 @@
   home = {
     username = "ahsan";
     homeDirectory = "/home/ahsan";
-    stateVersion = "26.11";
+    stateVersion = "27.05";
     extraOutputsToInstall = [
       "doc"
       "info"
