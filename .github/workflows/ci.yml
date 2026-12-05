@@ -246,21 +246,23 @@ jobs:
           nix run .#closure-audit -- aevora $KERNEL_FLAG --partition-out /tmp/aevora-partition.json
           nix run .#closure-audit -- zephyrus $KERNEL_FLAG --partition-out /tmp/zephyrus-partition.json
 
-      - name: Build heavy headless toolchain checks (Emacs, Nixvim, TeX Live) & Lab 5 (Hyprland/Noctalia)
+      - name: Build heavy headless toolchain checks (Emacs, Nixvim, TeX Live)
         run: |
-          nix build --no-link --print-build-logs \
+          nix build --no-link \
             .#checks.x86_64-linux.emacs-batch-load \
             .#checks.x86_64-linux.nixvim-headless \
             .#checks.x86_64-linux.texlive-compile
-          nix run .#lab-desktop-smoke -- --headless
+
+      - name: Run Lab 5 (Hyprland/Noctalia Headless Smoke)
+        run: nix run .#lab-desktop-smoke -- --headless
 
       - name: Build full aevora & zephyrus toplevel closures
         run: |
-          nix build --print-build-logs --out-link result-aevora \
+          nix build --out-link result-aevora \
             .#nixosConfigurations.aevora.config.system.build.toplevel
-          nix build --print-build-logs --out-link result-zephyrus \
+          nix build --out-link result-zephyrus \
             .#nixosConfigurations.zephyrus.config.system.build.toplevel
-          nix build --no-link --print-build-logs \
+          nix build --no-link \
             .#nixosConfigurations.aevora.config.system.build.diskoScript
 
       - name: Push full private closures to niks3 / Cloudflare R2 via static token (when configured)
