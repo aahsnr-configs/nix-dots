@@ -19,7 +19,7 @@ pkgs.writers.writePython3Bin "bwrap"
   import sys
 
   REAL_BWRAP = "${pkgs.bubblewrap}/bin/bwrap"
-  EXCLUDE_DIRS = set(${builtins.toJSON excludeDirs})
+  EXCLUDE_DIRS = set([${pkgs.lib.concatMapStringsSep ", " builtins.toJSON excludeDirs}])
 
   args = sys.argv[1:]
 
