@@ -41,16 +41,37 @@ in ''
   ;; - `eln-cache':     XDG cache dir via `startup-redirect-eln-cache'
   (defvar ar/config-dir
     (file-name-as-directory
-     (if (file-directory-p "${emacsRepoDir}")
-         "${emacsRepoDir}"
-       "${xdgConfigDir}"))
+     (cond
+      ((file-directory-p "${emacsRepoDir}") "${emacsRepoDir}")
+      ((let ((xdg-cfg (getenv "XDG_CONFIG_HOME")))
+         (and xdg-cfg (not (string-empty-p xdg-cfg))))
+       (expand-file-name "emacs/" (getenv "XDG_CONFIG_HOME")))
+      (t "${xdgConfigDir}")))
     "Configuration root opened by config-jump commands.")
 
-  (defvar ar/etc-dir (file-name-as-directory "${etcDir}")
+  (defvar ar/etc-dir
+    (file-name-as-directory
+     (let ((xdg-data (getenv "XDG_DATA_HOME")))
+       (if (and xdg-data (not (string-empty-p xdg-data)))
+           (expand-file-name "emacs/etc/" xdg-data)
+         "${etcDir}")))
     "Directory for writable user-edited Emacs configuration files.")
 
-  (defvar ar/var-dir (file-name-as-directory "${varDir}")
+  (defvar ar/var-dir
+    (file-name-as-directory
+     (let ((xdg-state (getenv "XDG_STATE_HOME")))
+       (if (and xdg-state (not (string-empty-p xdg-state)))
+           (expand-file-name "emacs/" xdg-state)
+         "${varDir}")))
     "Directory for writable machine-generated Emacs runtime state.")
+
+  (defvar ar/eln-cache-dir
+    (file-name-as-directory
+     (let ((xdg-cache (getenv "XDG_CACHE_HOME")))
+       (if (and xdg-cache (not (string-empty-p xdg-cache)))
+           (expand-file-name "emacs/eln-cache/" xdg-cache)
+         "${elnCacheDir}")))
+    "Directory for Emacs native-compilation cache.")
 
   (setq user-emacs-directory ar/var-dir)
 
@@ -89,13 +110,13 @@ in ''
                      (ar/var-file "eshell/")
                      (ar/var-file "org/")
                      (ar/var-file "persp/")
-                     "${elnCacheDir}"))
+                     ar/eln-cache-dir))
     (make-directory dir t))
 
   ;; Redirect native-comp cache into XDG cache home (never into read-only ~/.config/emacs).
   (when (and (fboundp 'startup-redirect-eln-cache) (native-comp-available-p))
     (startup-redirect-eln-cache
-     (convert-standard-filename "${elnCacheDir}")))
+     (convert-standard-filename ar/eln-cache-dir)))
 
   ;; Writable custom-file in XDG data home.
   (setopt custom-file (ar/etc-file "custom.el"))

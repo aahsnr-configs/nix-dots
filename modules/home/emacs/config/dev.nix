@@ -13,6 +13,8 @@
 
   ;;; Code:
 
+  (require 'ar-macros)
+
   (declare-function ar/lsp-sync-workspaces "dev-config")
   (declare-function lsp-workspace-folders-add "lsp-mode")
   (declare-function lsp-session "lsp-mode")

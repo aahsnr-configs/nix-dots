@@ -10,6 +10,8 @@ in ''
 
   ;;; Code:
 
+  (require 'ar-macros)
+
   (defvar ar/config-dir)
 
   ;; Unified escape and minibuffer history binding.

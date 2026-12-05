@@ -12,6 +12,9 @@ in ''
 
   ;;; Code:
 
+  (require 'ar-macros)
+  (eval-when-compile (require 'transient))
+
   (defvar native-comp-jit-compilation-deny-list)
   (defvar ar/config-dir)
   (defvar projectile-cache-file)
@@ -930,13 +933,13 @@ in ''
 
   (defun ar/ghostel-compile-setup-h ()
     "Route compilation buffers through ghostel when it is available."
-    (when (require 'ghostel nil t)
+    (when (require 'ghostel-compile nil t)
       (ghostel-compile-global-mode 1)))
 
   (add-hook 'compilation-mode-hook #'ar/ghostel-compile-setup-h)
 
   (with-eval-after-load 'comint
-    (when (require 'ghostel nil t)
+    (when (require 'ghostel-comint nil t)
       (ghostel-comint-global-mode 1)))
 
   (ar/global-leader

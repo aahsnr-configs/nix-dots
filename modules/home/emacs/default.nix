@@ -10,6 +10,7 @@
   initEl = import ./config/init.nix moduleArgs;
 
   configModules = {
+    ar-macros = import ./config/macros.nix moduleArgs;
     core-config = import ./config/core.nix moduleArgs;
     editor-config = import ./config/editor.nix moduleArgs;
     ui-config = import ./config/ui.nix moduleArgs;

@@ -11,6 +11,8 @@ in ''
 
   ;;; Code:
 
+  (require 'ar-macros)
+
   (declare-function windmove-find-other-window "windmove")
   (declare-function pgtk-use-im-context "pgtk")
   (declare-function org-in-src-block-p "org")
@@ -39,37 +41,6 @@ in ''
     (or (> (buffer-size) 500000)
         (and (fboundp 'buffer-line-statistics)
              (> (car (buffer-line-statistics)) 10000))))
-
-  (defmacro ar/define-large-file-guard (mode)
-    "Advise minor-mode command MODE to refuse activation in huge buffers.
-  A negative or zero prefix argument bypasses the guard so the mode can
-  still be toggled deliberately."
-    `(define-advice ,mode (:before-while (&optional arg) guard-large-files)
-       (or (and arg (< (prefix-numeric-value arg) 1))
-           (not (too-long-file-p)))))
-
-  (defmacro with-eval-after-load-all (features &rest body)
-    "Run BODY once every feature in FEATURES has loaded.
-  FEATURES is a single feature or an unquoted list of features.  BODY
-  runs exactly once, the moment the LAST of FEATURES to load actually
-  finishes loading.  BODY is automatically wrapped in `with-no-warnings'.
-
-  \(fn FEATURES BODY...)"
-    (declare (indent 1) (debug (form body)))
-    (when (eq (car-safe features) 'quote)
-      (setq features (cadr features)))
-    (unless (listp features)
-      (setq features (list features)))
-    (setq features (delete-dups (copy-sequence features)))
-    (unless features
-      (error "FEATURES must not be empty for `with-eval-after-load-all'"))
-    (dolist (f features)
-      (unless (or (symbolp f) (stringp f))
-        (error "Invalid feature %S for `with-eval-after-load-all' (must be a symbol or string)" f)))
-    (let ((form `(with-no-warnings ,(macroexp-progn body))))
-      (dolist (f (reverse features))
-        (setq form `(with-eval-after-load ,(if (stringp f) f `',f) ,form)))
-      form))
 
   ;; Unified escape: clear search highlights, then abort the minibuffer or quit.
   (defun ar/escape-key ()

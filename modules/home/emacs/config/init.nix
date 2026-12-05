@@ -12,6 +12,12 @@
   ;; Load writable user customizations immediately (including in batch runs).
   (load custom-file 'noerror 'nomessage)
 
+  ;; Activate Nix-provisioned ELPA package autoloads from `package-directory-list'
+  ;; (purely local, zero network access; works in both interactive and `--batch' runs).
+  (require 'package)
+  (setq package-archives nil)
+  (package-activate-all)
+
   ;; Keep built-in `use-package' purely declarative: Nix owns installation.
   (require 'use-package)
   (setopt use-package-always-ensure nil

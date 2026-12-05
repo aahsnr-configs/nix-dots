@@ -12,6 +12,9 @@ in ''
 
   ;;; Code:
 
+  (require 'ar-macros)
+  (eval-when-compile (require 'transient))
+
   (declare-function evil-multiedit-default-keybinds "evil-multiedit")
   (declare-function ar/evil-avy-goto-char-2 "editor-config")
   (declare-function ar/evil-avy-goto-line "editor-config")
@@ -219,21 +222,10 @@ in ''
     :commands (evil-quick-diff-install evil-quick-diff evil-quick-diff-cancel)
     :hook (prog-mode . ar/evil-quick-diff-install-maybe))
 
-  ;; general.el leader definers shared across all subsequent modules.
+  ;; general.el leader definers are declared in `ar-macros' for byte-compilation.
   (use-package general
     :demand t
-    :after evil
-    :config
-    (with-no-warnings
-      (general-create-definer ar/global-leader
-        :states '(normal insert visual emacs)
-        :prefix "SPC"
-        :global-prefix "C-SPC")
-
-      (general-create-definer ar/local-leader
-        :states '(normal insert visual emacs)
-        :prefix "SPC m"
-        :global-prefix "C-SPC m")))
+    :after evil)
 
   (ar/global-leader
     "SPC" '(execute-extended-command :wk "M-x")
@@ -784,7 +776,12 @@ in ''
     (apropos-do-all t))
 
   ;; Personal snippets live in writable XDG data home; doom-snippets is Nix-managed.
-  (defvar ar/snippets-directory (file-name-as-directory "${snippetsDir}")
+  (defvar ar/snippets-directory
+    (file-name-as-directory
+     (let ((xdg-data (getenv "XDG_DATA_HOME")))
+       (if (and xdg-data (not (string-empty-p xdg-data)))
+           (expand-file-name "emacs/snippets/" xdg-data)
+         "${snippetsDir}")))
     "Directory for writable personal yasnippet snippets.")
 
   (unless (file-directory-p ar/snippets-directory)

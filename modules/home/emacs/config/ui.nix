@@ -10,6 +10,8 @@ in ''
 
   ;;; Code:
 
+  (require 'ar-macros)
+
   (declare-function too-long-file-p "core-config")
   (declare-function set-fontset-font "fontset")
   (declare-function ar/var-file "early-init")

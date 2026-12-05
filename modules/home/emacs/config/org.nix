@@ -20,6 +20,7 @@ in ''
   (defvar denote-last-path nil)
   (defvar org-capture-templates)
 
+  (require 'ar-macros)
   (require 'cl-lib)
   (require 'subr-x)
 

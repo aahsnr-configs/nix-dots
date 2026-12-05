@@ -10,6 +10,9 @@
 
   ;;; Code:
 
+  (require 'ar-macros)
+  (eval-when-compile (require 'evil))
+
   (declare-function pdf-view-next-line-or-next-page "pdf-view")
   (declare-function pdf-view-previous-line-or-previous-page "pdf-view")
   (declare-function pdf-view-next-page "pdf-view")
