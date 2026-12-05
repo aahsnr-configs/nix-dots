@@ -61,6 +61,7 @@
     ./lazygit
     ./llm-agents
     ./mpv
+    ./network-manager-applet
     ./nixpak
     ./noctalia
     ./nvim

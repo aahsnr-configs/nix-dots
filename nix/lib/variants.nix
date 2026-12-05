@@ -28,6 +28,7 @@
     "antigravity-oauth-token"
     "antigravity-adc"
     "antigravity-plugin-secrets"
+    "pia-credentials"
   ];
 in {
   # Phase-2 agenix full-stack variant of `aevora` using pure store-path stub `.age` files.
@@ -46,6 +47,7 @@ in {
             antigravityOauth.enable = true;
             antigravityAdc.enable = true;
             antigravityPluginSecrets.enable = true;
+            piaCredentials.enable = true;
           };
           age.secrets = builtins.listToAttrs (map (name: {
               inherit name;

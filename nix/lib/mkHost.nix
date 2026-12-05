@@ -27,6 +27,8 @@
     inputs.home-manager.nixosModules.home-manager
     inputs.stylix.nixosModules.stylix
     {home-manager = sharedHomeManager;}
+    # Private Internet Access (WireGuard default + OpenVPN fallback) via NetworkManager.
+    {nixDots.vpn.pia.enable = true;}
   ];
 
   # Hardware & desktop role modules shared between real `aevora`, `aevora-usb`,
@@ -41,7 +43,10 @@
       services = {
         thermald.enable = true;
         tuned.ppdSettings.main.battery_detection = false;
+        # Enforce strict authenticated DNS-over-TLS on the stationary desktop host.
+        resolved.settings.Resolve.DNSOverTLS = "true";
       };
+      nixDots.firewall.egressDnsGuard.enable = true;
       boot = {
         extraModprobeConfig = ''
           options kvm_intel nested=1

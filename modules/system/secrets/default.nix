@@ -62,6 +62,8 @@ in {
     antigravityAdc.enable = lib.mkEnableOption "decrypt secrets/antigravity-adc.age to /run/agenix/antigravity-adc for Google Cloud ADC / Vertex AI auth";
 
     antigravityPluginSecrets.enable = lib.mkEnableOption "decrypt secrets/antigravity-plugin-secrets.age to ~/.config/antigravity/plugin-secrets.json";
+
+    piaCredentials.enable = lib.mkEnableOption "decrypt secrets/pia-credentials.age (PIA_USER= / PIA_PASS= lines) to /run/agenix/pia-credentials for the PIA VPN refresh service";
   };
 
   config = lib.mkMerge [
@@ -180,6 +182,16 @@ in {
         file = ../../../secrets/antigravity-plugin-secrets.age;
         owner = "ahsan";
         group = "users";
+        mode = "0400";
+      };
+    })
+
+    (lib.mkIf (cfg.enable && cfg.piaCredentials.enable) {
+      # Root-only: read by pia-refresh@.service through systemd LoadCredential (never user-readable).
+      age.secrets.pia-credentials = {
+        file = ../../../secrets/pia-credentials.age;
+        owner = "root";
+        group = "root";
         mode = "0400";
       };
     })

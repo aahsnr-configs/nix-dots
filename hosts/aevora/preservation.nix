@@ -88,6 +88,11 @@
         mode = "0700";
       }
       "/var/lib/NetworkManager"
+      # PIA credentials fallback file (`/etc/nixdots/pia.env`, root-only; used when agenix is not enabled)
+      {
+        directory = "/etc/nixdots";
+        mode = "0700";
+      }
       {
         directory = "/var/lib/bluetooth";
         mode = "0700";

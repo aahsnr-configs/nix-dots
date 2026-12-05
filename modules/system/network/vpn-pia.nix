@@ -1,0 +1,290 @@
+# Private Internet Access (PIA) VPN through NetworkManager: WireGuard (default) + OpenVPN (fallback).
+# Plain-English summary:
+# - NetworkManager is only the client; PIA's servers are the endpoints (needs a PIA subscription).
+# - PIA WireGuard has no static configs, so `pia-refresh` logs in to PIA's API, registers a fresh key,
+#   and writes runtime NetworkManager profiles into /run (RAM only, mode 0600, never in the Nix store).
+# - OpenVPN profiles use PIA's official CA (pinned by hash) and the same credentials.
+# - `pia-connect` connects WireGuard first and falls back to OpenVPN; nm-applet lists every region.
+# - Every profile switches off per-link DNS-over-TLS (PIA's DNS is plaintext inside the tunnel);
+#   global strict DoT is untouched, and `wg*`/`tun*` are already exempt from the egress :53 guard.
+# - Optional killswitch (off by default) blocks all non-tunnel egress except LAN/DHCP/PIA endpoints.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}: let
+  cfg = config.nixDots.vpn.pia;
+
+  # PIA's official CA (identical to the one inside openvpn-strong.zip); pinned by hash.
+  piaCa = pkgs.fetchurl {
+    url = "https://raw.githubusercontent.com/pia-foss/manual-connections/master/ca.rsa.4096.crt";
+    sha256 = "32e9b1d1433ea97614f2a14c6e358e3f57c0570cc9f6b2ee812699ba696c66ab";
+  };
+
+  piaConfig = pkgs.writeText "pia-config.json" (builtins.toJSON {
+    inherit (cfg) defaultRegion defaultProtocol regions;
+    ca = "${piaCa}";
+  });
+
+  runtimeEnv = {PIA_CONFIG = "${piaConfig}";};
+
+  refreshPkg = pkgs.writeShellApplication {
+    name = "pia-refresh";
+    runtimeInputs = with pkgs; [
+      coreutils
+      curl
+      gawk
+      gnugrep
+      jq
+      networkmanager
+      util-linux
+      wireguard-tools
+    ];
+    inherit runtimeEnv;
+    text = builtins.readFile ./pia-refresh.sh;
+  };
+
+  connectPkg = pkgs.writeShellApplication {
+    name = "pia-connect";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      jq
+      networkmanager
+      systemd
+    ];
+    inherit runtimeEnv;
+    text = builtins.readFile ./pia-connect.sh;
+  };
+
+  disconnectPkg = pkgs.writeShellApplication {
+    name = "pia-disconnect";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      networkmanager
+    ];
+    text = builtins.readFile ./pia-disconnect.sh;
+  };
+
+  desktopItems = [
+    (pkgs.makeDesktopItem {
+      name = "pia-connect";
+      desktopName = "PIA VPN: Connect";
+      comment = "Connect Private Internet Access (WireGuard, OpenVPN fallback)";
+      exec = "${connectPkg}/bin/pia-connect";
+      icon = "network-vpn";
+      categories = ["Network"];
+      terminal = false;
+    })
+    (pkgs.makeDesktopItem {
+      name = "pia-disconnect";
+      desktopName = "PIA VPN: Disconnect";
+      comment = "Disconnect Private Internet Access";
+      exec = "${disconnectPkg}/bin/pia-disconnect";
+      icon = "network-vpn-disconnected";
+      categories = ["Network"];
+      terminal = false;
+    })
+  ];
+
+  tunnelIfaces = cfg.killSwitch.tunnelInterfaces;
+  quote = s: "\"${s}\"";
+in {
+  options.nixDots.vpn.pia = {
+    enable = lib.mkEnableOption "Private Internet Access via NetworkManager (WireGuard default + OpenVPN fallback)";
+
+    user = lib.mkOption {
+      type = lib.types.str;
+      default = "ahsan";
+      description = "Local user allowed (via polkit) to start `pia-refresh@*.service` without a password.";
+    };
+
+    regions = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        options = {
+          name = lib.mkOption {
+            type = lib.types.str;
+            description = "Display name used in connection names (`PIA WG <name>`, `PIA OVPN <name>`).";
+          };
+          wgId = lib.mkOption {
+            type = lib.types.str;
+            description = "PIA server-list region id used for WireGuard (e.g. `sg`).";
+          };
+          ovpnRemote = lib.mkOption {
+            type = lib.types.str;
+            description = "PIA OpenVPN hostname for the region (from openvpn-strong.zip).";
+          };
+        };
+      });
+      default = {
+        singapore = {
+          name = "Singapore";
+          wgId = "sg";
+          ovpnRemote = "sg.privacy.network";
+        };
+        japan = {
+          name = "Japan";
+          wgId = "japan";
+          ovpnRemote = "japan.privacy.network";
+        };
+        india = {
+          name = "India";
+          wgId = "in";
+          ovpnRemote = "in.privacy.network";
+        };
+        hongkong = {
+          name = "Hong Kong";
+          wgId = "hk";
+          ovpnRemote = "hk.privacy.network";
+        };
+      };
+      description = "PIA regions offered as NetworkManager profiles.";
+    };
+
+    defaultRegion = lib.mkOption {
+      type = lib.types.str;
+      default = "singapore";
+      description = "Region key used by `pia-connect` when none is given.";
+    };
+
+    defaultProtocol = lib.mkOption {
+      type = lib.types.enum ["wireguard" "openvpn"];
+      default = "wireguard";
+      description = "Protocol used first by `pia-connect` (OpenVPN is the automatic fallback).";
+    };
+
+    credentialsFile = lib.mkOption {
+      type = lib.types.str;
+      default =
+        if config.nixDots.secrets.enable && config.nixDots.secrets.piaCredentials.enable
+        then config.age.secrets.pia-credentials.path
+        else "/etc/nixdots/pia.env";
+      defaultText = lib.literalExpression ''"/run/agenix/pia-credentials" when agenix is enabled, else "/etc/nixdots/pia.env"'';
+      description = ''
+        Root-only file with `PIA_USER=` and `PIA_PASS=` lines (never in git or the Nix store).
+        Create with: `sudo install -d -m700 /etc/nixdots && sudo install -m600 /dev/stdin /etc/nixdots/pia.env`.
+      '';
+    };
+
+    refreshInterval = lib.mkOption {
+      type = lib.types.str;
+      default = "12h";
+      description = "How often `pia-refresh@all.service` re-registers WireGuard keys (PIA's login token lasts 24h).";
+    };
+
+    killSwitch = {
+      enable = lib.mkEnableOption "nftables killswitch (reject all non-tunnel egress except LAN, DHCP and PIA endpoints)";
+
+      tunnelInterfaces = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = ["wg*" "tun*" "proton*" "pvpn*"];
+        description = "Output interfaces treated as VPN tunnels by the killswitch.";
+      };
+
+      allowDoT = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Allow DoT (tcp/853) off-tunnel so PIA's OpenVPN hostnames resolve while the VPN is down (leaks only hostnames you look up).";
+      };
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = cfg.regions ? ${cfg.defaultRegion};
+        message = "nixDots.vpn.pia.defaultRegion must be a key of nixDots.vpn.pia.regions.";
+      }
+      {
+        assertion = config.networking.networkmanager.enable;
+        message = "nixDots.vpn.pia requires networking.networkmanager.enable.";
+      }
+    ];
+
+    networking.networkmanager.plugins = [pkgs.networkmanager-openvpn];
+
+    environment.systemPackages = [refreshPkg connectPkg disconnectPkg] ++ desktopItems;
+
+    systemd = {
+      slices.pia = {
+        description = "Private Internet Access helper services (killswitch cgroup match)";
+      };
+
+      tmpfiles.rules = [
+        "d /run/NetworkManager/system-connections 0700 root root -"
+      ];
+
+      services."pia-refresh@" = {
+        description = "Refresh PIA NetworkManager profiles (%i)";
+        wants = ["network-online.target"];
+        after = ["network-online.target" "NetworkManager.service"];
+        unitConfig.ConditionPathExists = cfg.credentialsFile;
+        serviceConfig = {
+          Type = "oneshot";
+          Slice = "pia.slice";
+          LoadCredential = "pia:${cfg.credentialsFile}";
+          ExecStart = "${refreshPkg}/bin/pia-refresh %i";
+          UMask = "0077";
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ReadWritePaths = ["-/run/NetworkManager/system-connections"];
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          NoNewPrivileges = true;
+          RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
+          RestrictNamespaces = true;
+          LockPersonality = true;
+          SystemCallArchitectures = "native";
+        };
+      };
+
+      timers.pia-refresh = {
+        description = "Periodically refresh PIA WireGuard keys and profiles";
+        wantedBy = ["timers.target"];
+        timerConfig = {
+          OnBootSec = "1min";
+          OnUnitActiveSec = cfg.refreshInterval;
+          Unit = "pia-refresh@all.service";
+        };
+      };
+    };
+
+    # Let only the configured local user start the refresh template (nothing else).
+    security.polkit.extraConfig = ''
+      polkit.addRule(function(action, subject) {
+        if (action.id == "org.freedesktop.systemd1.manage-units" &&
+            action.lookup("verb") == "start" &&
+            action.lookup("unit").indexOf("pia-refresh@") == 0 &&
+            action.lookup("unit").slice(-8) == ".service" &&
+            subject.user == "${cfg.user}" && subject.local && subject.active) {
+          return polkit.Result.YES;
+        }
+      });
+    '';
+
+    networking.nftables.tables."nixdots-vpn-killswitch" = lib.mkIf cfg.killSwitch.enable {
+      family = "inet";
+      content = ''
+        chain output {
+          type filter hook output priority filter + 10; policy accept;
+          oifname "lo" accept
+          ${lib.concatMapStringsSep "\n  " (i: "oifname ${quote i} accept") tunnelIfaces}
+          ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept
+          ip6 daddr { fc00::/7, fe80::/10, ff00::/8 } accept
+          udp dport { 67, 68, 546, 547 } accept
+          udp dport { 1197, 1337 } accept comment "PIA OpenVPN/WireGuard endpoints"
+          socket cgroupv2 level 1 "pia.slice" tcp dport { 443, 1337 } accept comment "pia-refresh login + key registration"
+          ${lib.optionalString cfg.killSwitch.allowDoT ''tcp dport 853 accept comment "DoT (resolve PIA hostnames while the VPN is down)"''}
+          limit rate 5/minute burst 10 packets log level info prefix "nixos-fw vpn-killswitch: "
+          meta l4proto tcp reject with tcp reset
+          reject with icmpx type admin-prohibited
+        }
+      '';
+    };
+  };
+}
