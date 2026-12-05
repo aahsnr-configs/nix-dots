@@ -9,7 +9,7 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 - `hosts/<host>/hardware-configuration.nix` — Generated machine-specific disk UUIDs and boot config.
 - `modules/system/` — Shared NixOS modules (`modules/system/default.nix` is the active import list).
 - `modules/home/` — Shared Home Manager modules (`modules/home/default.nix` is the active import list).
-- `modules/home/scripts/` — Fish scripts in `bin/` packaged by `default.nix` (keep runtime deps in sync).
+- `modules/home/scripts/` — Bash scripts (`git-setup`) in `bin/` packaged by `default.nix` via `pkgs.writeShellApplication` (keep runtime deps in sync).
 - `docs/Instructions.md` — Authoritative setup, operations, sandboxing, secrets, and maintenance handbook for `nix-dots`.
 - `tests/` — Focused checks (`agent-home-modules.nix`).
 
@@ -32,7 +32,7 @@ Workspace skills under `.agents/skills/` are auto-discovered; load the relevant 
 ## Safety & Guardrails
 
 - **No live system mutations**: Treat users, networking, SSH, kernel, security, storage, and boot as access/boot-sensitive. Never run `nixos-rebuild switch`, `home-manager switch`, or `initial_setup.sh` unless explicitly requested.
-- **No destructive scripts**: Never run bundled destructive scripts (e.g., `nuke-nvim`) during inspection or validation.
+- **No destructive scripts**: Never run destructive/bootstrap scripts (`initial_setup.sh`, `git-setup`) during inspection or validation.
 - **No secret ingestion**: Never read, print, or commit `.env` files, private keys, tokens, or credentials without explicit user direction.
 
 ## Validation
@@ -40,4 +40,4 @@ Workspace skills under `.agents/skills/` are auto-discovered; load the relevant 
 Run focused local checks on changed files (leave full host builds to live-ISO / VirtualBox testing):
 - **Nix syntax & eval**: `nix-instantiate --parse <file>` and scoped `nix eval` where feasible (never evaluate or build full host toplevel derivations locally).
 - **Formatting & linting**: Format only changed Nix files with `alejandra`; run `statix` and `deadnix` when available (ignore Statix's `{...}:` → `_:` warning).
-- **Fish scripts**: `fish -n <file>` when available.
+- **Bash scripts**: `bash -n <file>` and `shellcheck <file>` when available.

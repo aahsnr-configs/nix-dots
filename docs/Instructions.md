@@ -19,8 +19,9 @@ Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake
 
 ### Key Directories
 
-- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.aevora`, and updater `apps`.
-- [`hosts/default.nix`](../hosts/default.nix) — Authoritative host definitions and integrated Home Manager wiring.
+- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.aevora`, `lib.{mkHost,mkAevoraUsb}`, `checks`, `devShells`, and `apps` (`lab-*`, `closure-audit`, `pr-telemetry`, `offline-seed`, `hetzner-burst`, `update-*`).
+- [`hosts/default.nix`](../hosts/default.nix) — Authoritative host definitions built via [`nix/lib/mkHost.nix`](../nix/lib/mkHost.nix) with integrated Home Manager wiring.
+- [`nix/`](../nix/checks/default.nix) — Zero-VM 6-Pillar verification, simulation & distribution engine (`lib/`, `checks/contracts/`, `checks/artifacts/`, `labs/`, `cache/`, `infra/hetzner-burst/`).
 - [`modules/system/default.nix`](../modules/system/default.nix) — Active NixOS system module import list.
 - [`modules/home/default.nix`](../modules/home/default.nix) — Active Home Manager module import list.
 - [`pkgs/`](../pkgs/README.md) & [`overlays/default.nix`](../overlays/default.nix) — Auto-discovered upstream package overrides (`brave`, `brave-origin`) with a `lib.versionOlder` no-downgrade guard.
@@ -33,7 +34,7 @@ Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake
 
 ### Fresh Bare-Metal / VirtualBox Install (`aevora`)
 
-See [`docs/INSTALL_RUNBOOK.md`](INSTALL_RUNBOOK.md) for the full LUKS2 dual-NVMe `disko-install` one-liner and quick install steps, and [`docs/VM.md`](VM.md) for step-by-step VirtualBox 7.x hardware emulation (`VBoxManage` script, dual NVMe/SATA SSDs, `x86_64-v3` CPU profile, TPM 2.0, and the Hyprland + Noctalia `VMSVGA` VM override).
+See [`docs/INSTALL_RUNBOOK.md`](INSTALL_RUNBOOK.md) for the full LUKS2 dual-NVMe `disko-install` one-liner and quick install steps, [`docs/VM.md`](VM.md) for step-by-step VirtualBox 7.x hardware emulation (`VBoxManage` script, dual NVMe/SATA SSDs, `x86_64-v3` CPU profile, TPM 2.0, and the Hyprland + Noctalia `VMSVGA` VM override), and [`docs/TESTING.md`](TESTING.md) for the plain-English non-VM testing, `nixos-rebuild test`, `specialisation`, external-SSD rehearsal, and rollback guide.
 
 ### Applying Configuration Changes
 
@@ -56,7 +57,8 @@ sudo nixos-rebuild switch --flake .#zephyrus
 Configured in [`modules/system/nix/default.nix`](../modules/system/nix/default.nix):
 
 - **Auto-upgrade:** `system.autoUpgrade` builds `github:aahsnr-configs/nix-dots` daily at `04:00` (+ up to `45min` jitter) with `operation = "boot"` and `allowReboot = false` (new generation activates on your next reboot).
-- **Binary caches:** `cache.nixos.org`, Determinate FlakeHub, `nix-community`, `nixpkgs-unfree`, `cuda-maintainers`, `yazi`, `cache.numtide.com`, and `cache.lantian.pub/lantian` (for `nix-cachyos-kernel`).
+- **Binary caches:** `cache.nixos.org`, Determinate FlakeHub, `nix-community`, `nixpkgs-unfree`, `yazi`, `cache.numtide.com`, and `cache.lantian.pub/lantian` (for `nix-cachyos-kernel`). *(Note: `cuda-maintainers.cachix.org` was removed after returning HTTP `401`.)*
+- **Opt-in LAN/Tailscale Harmonia Cache & Remote Builder ([`modules/system/nix/cache-server.nix`](../modules/system/nix/cache-server.nix)):** Disabled by default (`nixDots.nixCacheServer.enable = false`). Once `aevora` is installed on bare metal, enabling it serves a signed Harmonia cache (`services.harmonia.cache`) and an optional `ssh-ng://nix-builder` remote builder to `zephyrus` and Live ISOs with zero cloud cost and full private unfree-package safety.
 - **Garbage collection:** Automatic daily `nix.gc` deletes generations older than `14d`; store auto-frees up to `1GiB` if `< 100MiB` remains.
 - **Deduplication:** `aevora` disables `nix.settings.auto-optimise-store` because Btrfs `beesd` deduplicates across `/nix` at the block level; `zephyrus` uses `auto-optimise-store = true`.
 
@@ -312,7 +314,7 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 ## 6. Desktop, Kernel, Hardware & Printing
 
 - **Kernel & Swap:** `nix-cachyos-kernel` (`linuxPackages-cachyos-latest-lto-x86_64-v3`) with `systemd-boot`, Plymouth `square_hud`, TuneD (`tuned-ppd`) power management, and `zramSwap` (`zstd`, `50%` RAM, priority `100`) paired with `aevora`'s `16G` NVMe swap LV (priority `10`, `vm.swappiness = 100`, `vm.page-cluster = 0`).
-- **Wayland Compositor & Shell:** Hyprland (`hy3`, `hyprland-scroll-overview`, `pyprland`) + Noctalia Shell v5 + Noctalia Greeter (passwordless wallpaper/layout sync for `ahsan`) + Luciole file manager.
+- **Wayland Compositor & Shell:** Hyprland (`hy3`, `hyprland-scroll-overview`, `pyprland` — with conditional Hyprland 0.57 compatibility patches in [`modules/home/hypr/plugins.nix`](../modules/home/hypr/plugins.nix) and [`modules/home/hypr/patches/scrolloverview-hyprland-0.57.patch`](../modules/home/hypr/patches/scrolloverview-hyprland-0.57.patch)) + Noctalia Shell v5 + Noctalia Greeter (passwordless wallpaper/layout sync for `ahsan`) + Luciole file manager.
 - **Theming:** Stylix (`Flamingo Haze` Base24 palette, `JetBrainsMono Nerd Font`, `Inter`, `Bibata-Modern-Ice` cursor) themes GTK, Qt, Hyprland, Zen Browser, terminals, editors, and CLI tools declaratively (with Noctalia Shell templates scoped strictly to `luciole` so Stylix/HM symlinks are never overwritten).
 - **Dynamic Linker (`nix-ld`):** `programs.nix-ld.enable = true` ([`modules/system/misc/default.nix`](../modules/system/misc/default.nix)) provides standard C/SSL/zlib libraries so unpatched prebuilt binaries downloaded by `uv`, `pixi`, `asdf`, or language servers run cleanly on NixOS.
 - **HP Printing & Scanning** ([`modules/system/printing/default.nix`](../modules/system/printing/default.nix)):
@@ -325,7 +327,7 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 
 ### Emacs (`modules/home/emacs/`)
 
-- Restart the user daemon after a rebuild so it picks up the new `emacs-pgtk` binary, `LSP_USE_PLISTS=true`, and compiled `ar-emacs-config`:
+- Restart the user daemon after a rebuild so it picks up the new `emacs-pgtk` binary, `LSP_USE_PLISTS=true`, and compiled `ar-emacs-config` (shared macros live in [`modules/home/emacs/config/macros.nix`](../modules/home/emacs/config/macros.nix)):
   ```bash
   systemctl --user restart emacs
   ```
@@ -401,24 +403,13 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 
 ---
 
-## 10. Custom Fish Scripts & Maintenance Tools
+## 10. Custom Shell Scripts & Maintenance Tools
 
 ### Custom Scripts ([`modules/home/scripts/`](../modules/home/scripts/default.nix))
 
-| Command                  | Purpose                                                                  |
-| :----------------------- | :----------------------------------------------------------------------- |
-| `fconf`                  | Fuzzy-find and edit config files                                         |
-| `fe`                     | Fuzzy-find and open files in editor                                      |
-| `fkill`                  | Fuzzy-find and kill running processes                                    |
-| `fp`                     | Fuzzy project switcher                                                   |
-| `fssh`                   | Fuzzy SSH launcher (Fuzzel + Wayland clipboard/typing)                   |
-| `fuzzel-emoji`           | Emoji picker via Fuzzel + `wtype`/`wl-clipboard`                         |
-| `launch_first_available` | Launch the first available command from a candidate list                 |
-| `org-capture`            | Quick Emacs Org-capture trigger                                          |
-| `safe-rm`                | Safer interactive file removal helper                                    |
-| `se`                     | Fuzzy preview/edit helper (`fd`, `fzf`, `eza`, `bat`, `chafa`)           |
-| `setup-github-keys`      | Interactive SSH/GitHub key helper                                        |
-| `nuke-nvim`              | **Destructive:** wipes local Neovim state/cache — run only intentionally |
+| Command     | Purpose                                                                                                                                   |
+| :---------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| `git-setup` | Multi-account GitHub Ed25519 SSH key & commit-signing bootstrapper (`v7.0.0`, pure Bash in [`modules/home/scripts/bin/git-setup`](../modules/home/scripts/bin/git-setup), packaged on `PATH` via `pkgs.writeShellApplication`) |
 
 ### Topgrade ([`modules/home/topgrade/default.nix`](../modules/home/topgrade/default.nix))
 
@@ -428,20 +419,26 @@ Run `topgrade` to update non-Nix tools (Flatpaks, Podman images, language-local 
 
 ## 11. GitHub Actions Automation & Upstream Packages (`pkgs/`)
 
-### Weekly Workflows (`.github/workflows/`)
+### GitHub Actions Workflows (`.github/workflows/`)
 
-| Workflow                                                                                              | Schedule (UTC / Asia/Dhaka) | Action                                                                                                                                    |
-| :---------------------------------------------------------------------------------------------------- | :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Sun 21:00 UTC / Mon 03:00   | Runs `nix run .#update-upstream-packages`, builds updated `pkgs/*`, optionally pushes to Cachix, evaluates both hosts, and auto-merges PR |
-| [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml)                         | Sun 22:00 UTC / Mon 04:00   | Runs `nix flake update`, evaluates `aevora` & `zephyrus`, and opens a PR                                                                  |
-| [`.github/workflows/emacs-packages-update.yml`](../.github/workflows/emacs-packages-update.yml)       | Sun 23:00 UTC / Mon 05:00   | Runs `nix run .#update-emacs-packages`, evaluates Emacs config, and auto-merges PR                                                        |
+| Workflow                                                                                              | Trigger / Schedule (UTC / Asia/Dhaka) | Action                                                                                                                                                                     |
+| :---------------------------------------------------------------------------------------------------- | :------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)                                             | PRs, pushes to `master`, manual       | 4-stage Zero-VM DAG: `gate-fast` (Pillars 1 & 2 + `Mic92/hestia@v3`), `lab-storage` (`lab-disko-loopback`), `pr-telemetry`, and `closure-build-and-cache` (`nothing-but-nix@v12` + pluggable private cache push) |
+| [`.github/workflows/hestia-gc.yml`](../.github/workflows/hestia-gc.yml)                               | Daily 01:30 UTC / 07:30, manual       | Prunes unused Hestia cache entries (`Mic92/hestia@v3` + `hestia gc`) within GitHub's 10 GB repository GHA cache quota                                                                          |
+| [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Sun 21:00 UTC / Mon 03:00             | Runs `nix run .#update-upstream-packages`, builds updated `pkgs/*`, evaluates both hosts, and opens a PR for CI verification                                               |
+| [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml)                         | Sun 22:00 UTC / Mon 04:00             | Runs `nix flake update`, evaluates `aevora` & `zephyrus` with job-level `NIX_CONFIG`, and opens a PR for CI verification                                                   |
+| [`.github/workflows/emacs-packages-update.yml`](../.github/workflows/emacs-packages-update.yml)       | Sun 23:00 UTC / Mon 05:00             | Runs `nix run .#update-emacs-packages`, evaluates Emacs config, and opens a PR for CI verification                                                                         |
 
-### One-Time GitHub Repository Settings (for Auto-Merge & Cachix)
+### One-Time GitHub Repository Settings (for CI, Auto-Merge & Private Binary Caches)
 
-1. **Settings → General → Pull Requests:** Enable **Allow auto-merge**.
+See [`docs/github_workflow.md`](github_workflow.md) for the complete step-by-step GitHub UI setup checklist (rulesets, required check names, fine-grained `AUTO_MERGE_TOKEN` scopes, optional private cache secrets/variables, and first-run verification). Quick summary:
+
+1. **Settings → General → Pull Requests:** Enable **Allow auto-merge** (enable branch protection requiring `ci.yml` status checks before merging automated update PRs).
 2. **Settings → Actions → General → Workflow permissions:** Enable **Allow GitHub Actions to create and approve pull requests**.
-3. **If your default branch has required status checks/approvals:** Create a fine-grained PAT (`Contents: Read and write`, `Pull requests: Read and write`) and store it as repository secret `AUTO_MERGE_TOKEN` (otherwise workflows fall back to `GITHUB_TOKEN`).
-4. **Optional Cachix binary cache (for `pkgs/*`):** Create a cache at `https://app.cachix.org`, set GitHub Secret `CACHIX_AUTH_TOKEN` and Variable `CACHIX_CACHE_NAME`, then add the cache URL + public key to [`modules/system/nix/default.nix`](../modules/system/nix/default.nix).
+3. **If your default branch has required status checks/approvals:** Create a fine-grained PAT (`Contents: Read and write`, `Pull requests: Read and write`) and store it as repository secret `AUTO_MERGE_TOKEN` (otherwise `GITHUB_TOKEN` PRs do not trigger `on: pull_request` workflows automatically).
+4. **Optional private binary cache for full closures (`ci.yml`):**
+   - **Self-hosted `niks3` + Cloudflare R2 / S3 (recommended for unfree packages):** Either set GitHub Variables `NIKS3_SERVER_URL` + `NIKS3_AUTH_MODE=oidc` (zero-secret GitHub OIDC via `Mic92/niks3-action@v1`) or set Variable `NIKS3_SERVER_URL` + Secret `NIKS3_AUTH_TOKEN` (static token file fallback).
+   - **FlakeHub Cache:** Set GitHub Variable `FLAKEHUB_CACHE_ENABLED=true` and configure FlakeHub OIDC.
 
 ### Manual Upstream Package Updates (`pkgs/`)
 
@@ -456,21 +453,41 @@ nix run .#update-upstream-packages -- brave brave-origin
 
 ## 12. Local Validation & Editing Hygiene
 
-Before committing edits (full host toplevel builds are best left to CI / target hosts):
+Before committing edits (full host toplevel builds are best left to CI / target hosts; see [`docs/TESTING.md`](TESTING.md) for the everyday non-VM testing ladder and [`docs/EXTENDED_VERIFICATION.md`](EXTENDED_VERIFICATION.md) for `sudo` loopback Disko, online heavy checks/CI/Hetzner burst, full offline USB seeding, and bare-metal hardware verification):
 
 ```bash
-# Parse check
-nix-instantiate --parse <changed-file.nix>
+# Full flake evaluation (hosts, checks, devShells, apps) without building host toplevels
+nix flake check --no-build
 
-# Format & lint changed Nix files (ignore Statix's `{...}:` -> `_:` style warning)
+# Fast Pillar 1 & 2 pure checks (see docs/TESTING.md for the full 6-Pillar catalog)
+nix build --no-link \
+  .#checks.x86_64-linux.contract-preservation \
+  .#checks.x86_64-linux.contract-phase2-agenix \
+  .#checks.x86_64-linux.contract-system-invariants \
+  .#checks.x86_64-linux.apparmor-fast-parser \
+  .#checks.x86_64-linux.hyprland-lua-runtime \
+  .#checks.x86_64-linux.systemd-hardening-scores \
+  .#checks.x86_64-linux.openssh-config \
+  .#checks.x86_64-linux.chrony-config \
+  .#checks.x86_64-linux.nftables-aevora \
+  .#checks.x86_64-linux.udev-verify \
+  .#checks.x86_64-linux.disko-script-audit \
+  .#checks.x86_64-linux.desktop-and-json-integrity \
+  .#checks.x86_64-linux.shell-scripts \
+  .#checks.x86_64-linux.nix-lint
+
+# Zero-VM behavioral labs (unprivileged)
+nix run .#lab-hm-activation -- --mode fast
+nix run .#lab-sandboxes
+nix run .#lab-netns-sshd
+
+# Parse, format & lint changed Nix files (ignore Statix's `{...}:` -> `_:` style warning)
+nix-instantiate --parse <changed-file.nix>
 alejandra <changed-file.nix>
 statix check <changed-file.nix>
 deadnix --fail <changed-file.nix>
 
-# Fish script syntax check
-fish -n modules/home/scripts/bin/<script>.fish
-
-# Scoped module & security test suites
+# Legacy scoped module & security test suites (still supported)
 nix eval --impure --file tests/agent-home-modules.nix
 nix eval --impure --file tests/apparmor-profiles.nix evalChecks
 nix build --no-link --impure --file tests/apparmor-profiles.nix fastParserCheck
