@@ -48,11 +48,33 @@
       hl.config(${lua {plugin.${name} = settings;}})
     end
   '';
+  hy3Pkg = inputs.hy3.packages.${system}.hy3.overrideAttrs (old: {
+    # Hyprland 0.57 removed hyprlang; upstream outfoxxed/hy3@70191f5 drops this unused include.
+    # Idempotent once flake.lock updates hy3 past 70191f5.
+    postPatch =
+      (old.postPatch or "")
+      + ''
+        if [ -f src/globals.hpp ]; then
+          sed -i '/#include <hyprlang\.hpp>/d' src/globals.hpp
+        fi
+      '';
+  });
+  scrolloverviewPkg = inputs.hyprland-scroll-overview.packages.${system}.scrolloverview.overrideAttrs (old: {
+    # Hyprland 0.57 removed hyprlang and changed rounding() to Math::SCornerRadii (upstream PR #103).
+    # Conditionally applied so weekly flake updates stay clean once PR #103 merges.
+    postPatch =
+      (old.postPatch or "")
+      + ''
+        if grep -q 'Hyprlang::' Config.hpp 2>/dev/null; then
+          patch -p1 < ${./patches/scrolloverview-hyprland-0.57.patch}
+        fi
+      '';
+  });
 in {
   wayland.windowManager.hyprland = {
     plugins = [
-      inputs.hy3.packages.${system}.hy3
-      inputs.hyprland-scroll-overview.packages.${system}.scrolloverview
+      hy3Pkg
+      scrolloverviewPkg
     ];
     settings = {
       # Home Manager loads the plugins before evaluating Lua locals.
