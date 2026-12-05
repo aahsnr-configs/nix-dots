@@ -407,9 +407,20 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 
 ### Custom Scripts ([`modules/home/scripts/`](../modules/home/scripts/default.nix))
 
-| Command     | Purpose                                                                                                                                   |
-| :---------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| `git-setup` | Multi-account GitHub Ed25519 SSH key & commit-signing bootstrapper (`v7.0.0`, pure Bash in [`modules/home/scripts/bin/git-setup`](../modules/home/scripts/bin/git-setup), packaged on `PATH` via `pkgs.writeShellApplication`) |
+| Command       | Purpose                                                                                                                                   |
+| :------------ | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| `git-setup`   | Multi-account GitHub Ed25519 SSH key & commit-signing bootstrapper (`v7.0.0`, pure Bash in [`modules/home/scripts/bash/git-setup`](../modules/home/scripts/bash/git-setup), packaged on `PATH` via `pkgs.writeShellApplication`) |
+| `fconf`       | Fuzzy-find and edit config files under `~/.config` (or custom dir) using `fd` + `fzf` + `bat` ([`modules/home/scripts/python/fconf.py`](../modules/home/scripts/python/fconf.py)) |
+| `fe`          | Fuzzy-find and open one or more files in `$EDITOR` using `fd` + `fzf` + `bat` ([`modules/home/scripts/python/fe.py`](../modules/home/scripts/python/fe.py)) |
+| `fetch-image` | Fastfetch helper printing Universal Blue image label + signed/unsigned glyph; degrades gracefully on NixOS where `rpm-ostree` is absent ([`modules/home/scripts/python/fetch-image.py`](../modules/home/scripts/python/fetch-image.py)) |
+| `ff`          | Fast case-insensitive filename search wrapper (`fd` with `find` fallback) ([`modules/home/scripts/python/ff.py`](../modules/home/scripts/python/ff.py)) |
+| `fkill`       | Interactive process killer using `ps` + `fzf` with signal selection and dry-run support ([`modules/home/scripts/python/fkill.py`](../modules/home/scripts/python/fkill.py)) |
+| `fp`          | Fuzzy-pick files/directories with `bat`/`tree` previews and print selected paths ([`modules/home/scripts/python/fp.py`](../modules/home/scripts/python/fp.py)) |
+| `fssh`        | Interactive SSH host picker reading `~/.ssh/config` + `~/.ssh/config.d/*` via `fzf` ([`modules/home/scripts/python/fssh.py`](../modules/home/scripts/python/fssh.py)) |
+| `rmi`         | Safer interactive `rm` wrapper with confirmation, recursive prompt, and dry-run support ([`modules/home/scripts/python/rmi.py`](../modules/home/scripts/python/rmi.py)) |
+| `rmtmp`       | Root-only (`sudo rmtmp`) cleaner for aged files in `/tmp` and `/var/tmp` ([`modules/home/scripts/python/rmtmp.py`](../modules/home/scripts/python/rmtmp.py)) |
+| `screenshot`  | Wayland screenshot utility (`grim` + `slurp` + `swappy`); `-r` region and `-f` fullscreen work on Hyprland, while `-w` window mode requires `niri` ([`modules/home/scripts/python/screenshot.py`](../modules/home/scripts/python/screenshot.py)) |
+| `se`          | Interactive live content search (`rg` + `fzf` + `bat`) that opens matching file:line in `$EDITOR` ([`modules/home/scripts/python/se.py`](../modules/home/scripts/python/se.py)) |
 
 ### Topgrade ([`modules/home/topgrade/default.nix`](../modules/home/topgrade/default.nix))
 

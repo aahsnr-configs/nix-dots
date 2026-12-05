@@ -9,7 +9,7 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 - `hosts/<host>/hardware-configuration.nix` — Generated machine-specific disk UUIDs and boot config.
 - `modules/system/` — Shared NixOS modules (`modules/system/default.nix` is the active import list).
 - `modules/home/` — Shared Home Manager modules (`modules/home/default.nix` is the active import list).
-- `modules/home/scripts/` — Bash scripts (`git-setup`) in `bin/` packaged by `default.nix` via `pkgs.writeShellApplication` (keep runtime deps in sync).
+- `modules/home/scripts/` — Custom CLI scripts: Bash (`git-setup` in `bash/`, via `pkgs.writeShellApplication`) and Python 3 (`python/*.py`, compiled + wrapped with runtime CLI deps in `default.nix`).
 - `docs/Instructions.md` — Authoritative setup, operations, sandboxing, secrets, and maintenance handbook for `nix-dots`.
 - `tests/` — Focused checks (`agent-home-modules.nix`).
 

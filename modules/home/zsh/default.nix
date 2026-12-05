@@ -259,11 +259,6 @@
           fi
           return 127
         }
-        fkill() {
-          local pid
-          pid=$(ps -ef | sed 1d | fzf -m --header='Select process to kill' | awk '{print $2}')
-          [[ -n $pid ]] && print -r -- $pid | xargs kill -''${1:-9}
-        }
         export FZF_PREVIEW_COMMAND='
           if [[ -f {} ]]; then
             bat --color=always --style=numbers --line-range :500 {} 2>/dev/null || cat {}

@@ -1,4 +1,6 @@
 {pkgs, ...}: let
+  inherit (pkgs) lib;
+
   # Package the multi-account Git + SSH setup Bash script with pinned runtime tools.
   # `writeShellApplication` automatically runs `bash -n` and `shellcheck` in checkPhase.
   gitSetup = pkgs.writeShellApplication {
@@ -12,8 +14,92 @@
       pkgs.gnugrep
       pkgs.gh
     ];
-    text = builtins.readFile ./bin/git-setup;
+    text = builtins.readFile ./bash/git-setup;
   };
+
+  # Package a standalone Python 3 stdlib CLI script with syntax checking and
+  # optional runtime CLI dependencies appended to PATH (preserving `$0` and
+  # user overrides like `$EDITOR`).
+  mkPythonScript = {
+    name,
+    src,
+    runtimeInputs ? [],
+  }:
+    pkgs.runCommandLocal name {
+      nativeBuildInputs = [
+        pkgs.python3
+        pkgs.makeWrapper
+      ];
+      meta.mainProgram = name;
+    } ''
+      mkdir -p "$out/bin"
+      {
+        printf '#!%s\n' "${pkgs.python3}/bin/python3"
+        cat ${src}
+      } > "$out/bin/${name}"
+      chmod +x "$out/bin/${name}"
+      PYTHONPYCACHEPREFIX="$TMPDIR/pycache" python3 -m py_compile "$out/bin/${name}"
+      ${lib.optionalString (runtimeInputs != []) ''
+        wrapProgram "$out/bin/${name}" \
+          --inherit-argv0 \
+          --suffix PATH : "${lib.makeBinPath runtimeInputs}"
+      ''}
+    '';
+
+  pythonScripts = [
+    (mkPythonScript {
+      name = "fconf";
+      src = ./python/fconf.py;
+      runtimeInputs = [pkgs.fd pkgs.fzf pkgs.bat];
+    })
+    (mkPythonScript {
+      name = "fe";
+      src = ./python/fe.py;
+      runtimeInputs = [pkgs.fd pkgs.fzf pkgs.bat];
+    })
+    (mkPythonScript {
+      name = "fetch-image";
+      src = ./python/fetch-image.py;
+    })
+    (mkPythonScript {
+      name = "ff";
+      src = ./python/ff.py;
+      runtimeInputs = [pkgs.fd pkgs.findutils];
+    })
+    (mkPythonScript {
+      name = "fkill";
+      src = ./python/fkill.py;
+      runtimeInputs = [pkgs.fzf pkgs.procps];
+    })
+    (mkPythonScript {
+      name = "fp";
+      src = ./python/fp.py;
+      runtimeInputs = [pkgs.fd pkgs.fzf pkgs.bat pkgs.coreutils pkgs.tree];
+    })
+    (mkPythonScript {
+      name = "fssh";
+      src = ./python/fssh.py;
+      runtimeInputs = [pkgs.fzf pkgs.openssh pkgs.gnugrep pkgs.util-linux];
+    })
+    (mkPythonScript {
+      name = "rmi";
+      src = ./python/rmi.py;
+    })
+    (mkPythonScript {
+      name = "rmtmp";
+      src = ./python/rmtmp.py;
+    })
+    (mkPythonScript {
+      name = "screenshot";
+      src = ./python/screenshot.py;
+      runtimeInputs = [pkgs.grim pkgs.slurp pkgs.swappy];
+    })
+    (mkPythonScript {
+      name = "se";
+      src = ./python/se.py;
+      runtimeInputs = [pkgs.ripgrep pkgs.fzf pkgs.bat];
+    })
+  ];
 in {
-  home.packages = [gitSetup];
+  home.packages = [gitSetup] ++ pythonScripts;
 }
