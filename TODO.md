@@ -4,6 +4,16 @@
 
 - [ ] Determine if there a cli, tool or a custom way to ingest files and feed the context to the LLM for the task in the prompt
 
+- [ ] Analyze the emacs module to determine if there is a more elegant way to setup
+
+- [ ] Is gcmh really needed for nix managed emacs config.
+
+- [ ] Add umask=0077 on /boot + DNSOverTLS = "true"
+
+- [ ] Leave antigravity as is. Only add rtk plugin, keenable and keenable select and then selectively add the skills from
+
+- [ ] https://github.com/NixOS/nixpkgs/blob/master/lib/systems/architectures.nix
+
 - [ ] `Important` Use the following nixos configurations for general purpose config files:
   - https://github.com/ryan4yin/nix-config
   - https://github.com/hlissner/dotfiles

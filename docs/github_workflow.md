@@ -82,4 +82,4 @@ Because **`master-ci-protection`** has **Repository Admin bypass** enabled, your
 - **Labels (`Issues → Labels`):**
   - `build-full`, `automated`, and `dependencies` created.
 - **Automated GHA Cache Maintenance (`.github/workflows/hestia-gc.yml`):**
-  - Scheduled daily at `01:30 UTC` (`07:30 Asia/Dhaka`) using `Mic92/hestia/gc@v3` (`actions: write`) to prune unused cache packs within GitHub's 10 GB repository quota.
+  - Scheduled daily at `01:30 UTC` (`07:30 Asia/Dhaka`) using `Mic92/hestia@v3` + `"$HESTIA_BIN" gc` (`actions: write`) to prune unused cache packs within GitHub's 10 GB repository quota.

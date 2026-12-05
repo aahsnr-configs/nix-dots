@@ -6,7 +6,7 @@
 - Then rebuild/switch as usual:
   `sudo nixos-rebuild switch --flake .#<host>`
 
-Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake (`x86_64-linux`, user `ahsan`, `stateVersion = "26.11"`).
+Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake (`x86_64-linux`, user `ahsan`, `stateVersion = "27.05"`).
 
 ---
 
@@ -436,9 +436,9 @@ Run `topgrade` to update non-Nix tools (Flatpaks, Podman images, language-local 
 | :---------------------------------------------------------------------------------------------------- | :------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)                                             | PRs, pushes to `master`, manual       | 4-stage Zero-VM DAG: `gate-fast` (Pillars 1 & 2 + `Mic92/hestia@v3`), `lab-storage` (`lab-disko-loopback`), `pr-telemetry`, and `closure-build-and-cache` (`nothing-but-nix@v12` + pluggable private cache push) |
 | [`.github/workflows/hestia-gc.yml`](../.github/workflows/hestia-gc.yml)                               | Daily 01:30 UTC / 07:30, manual       | Prunes unused Hestia cache entries (`Mic92/hestia@v3` + `hestia gc`) within GitHub's 10 GB repository GHA cache quota                                                                          |
-| [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Sun 21:00 UTC / Mon 03:00             | Runs `nix run .#update-upstream-packages`, builds updated `pkgs/*`, evaluates both hosts, and opens a PR for CI verification                                               |
+| [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Sat 21:00 UTC / Sun 03:00             | Runs `nix run .#update-upstream-packages`, builds updated `pkgs/*`, evaluates both hosts, and opens a PR for CI verification                                               |
 | [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml)                         | Sun 22:00 UTC / Mon 04:00             | Runs `nix flake update`, evaluates `aevora` & `zephyrus` with job-level `NIX_CONFIG`, and opens a PR for CI verification                                                   |
-| [`.github/workflows/emacs-packages-update.yml`](../.github/workflows/emacs-packages-update.yml)       | Sun 23:00 UTC / Mon 05:00             | Runs `nix run .#update-emacs-packages`, evaluates Emacs config, and opens a PR for CI verification                                                                         |
+| [`.github/workflows/emacs-packages-update.yml`](../.github/workflows/emacs-packages-update.yml)       | Mon 23:00 UTC / Tue 05:00             | Runs `nix run .#update-emacs-packages`, evaluates Emacs config, and opens a PR for CI verification                                                                         |
 
 ### One-Time GitHub Repository Settings (for CI, Auto-Merge & Private Binary Caches)
 
