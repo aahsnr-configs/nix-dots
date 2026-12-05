@@ -31,8 +31,8 @@ NONGNU_ELPA_PACKAGES_URLS = [
     "https://git.savannah.gnu.org/cgit/emacs/nongnu.git/plain/elpa-packages",
     "https://raw.githubusercontent.com/emacsmirror/nongnu_elpa/main/elpa-packages",
 ]
-GNU_ELPA_GIT = "https://git.savannah.gnu.org/git/emacs/elpa.git"
-NONGNU_ELPA_GIT = "https://git.savannah.gnu.org/git/emacs/nongnu.git"
+GNU_ELPA_GIT = "https://github.com/emacsmirror/gnu_elpa.git"
+NONGNU_ELPA_GIT = "https://github.com/emacsmirror/nongnu_elpa.git"
 NIX_CMD = ["nix", "--extra-experimental-features", "nix-command flakes"]
 
 # GNU ELPA packages whose standalone repo requires autotools/make or whose

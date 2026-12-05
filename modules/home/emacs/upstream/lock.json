@@ -40,7 +40,7 @@
     "adaptive-wrap": {
       "source": "gnu-elpa",
       "fetcher": "git",
-      "url": "https://git.savannah.gnu.org/git/emacs/elpa.git",
+      "url": "https://github.com/emacsmirror/gnu_elpa.git",
       "rev": "e929b38c12f17aa6f8d6270326301d61fbb09cab",
       "date": "20260322",
       "hash": "sha256-EejEVT8rE8AG87H/F0cSKUUvoLyU9h+g7a1OiOWgCb8=",
@@ -109,7 +109,7 @@
     "auctex": {
       "source": "gnu-elpa",
       "fetcher": "git",
-      "url": "https://git.savannah.gnu.org/git/emacs/elpa.git",
+      "url": "https://github.com/emacsmirror/gnu_elpa.git",
       "rev": "6ca5fece0fd303c00da9c46d9fe48907715f83f6",
       "date": "20261129",
       "hash": "sha256-p58hNX1S5PcvzxO+FuTvKutku8C8+KaQjL5sw3BAu74=",
@@ -416,7 +416,7 @@
     "csv-mode": {
       "source": "gnu-elpa",
       "fetcher": "git",
-      "url": "https://git.savannah.gnu.org/git/emacs/elpa.git",
+      "url": "https://github.com/emacsmirror/gnu_elpa.git",
       "rev": "a693259ddef057eda82421b2a4410b3e35832e91",
       "date": "20260907",
       "hash": "sha256-hIxDLiD+sfx94PS4hhytWOc9EoHV7EYwfHOKfX9HQuY=",
@@ -2402,7 +2402,7 @@
     "rainbow-mode": {
       "source": "gnu-elpa",
       "fetcher": "git",
-      "url": "https://git.savannah.gnu.org/git/emacs/elpa.git",
+      "url": "https://github.com/emacsmirror/gnu_elpa.git",
       "rev": "9d333d3a92132c2a9057d2a39e1ebd8cc575a1bb",
       "date": "20260905",
       "hash": "sha256-0AWgpSwYAiYezHaIs57h2iDT2+2F8s2lA3y750gFINw=",
@@ -2863,7 +2863,7 @@
     "ws-butler": {
       "source": "melpa",
       "fetcher": "git",
-      "url": "https://https.git.savannah.gnu.org/git/elpa/nongnu.git",
+      "url": "https://github.com/emacsmirror/nongnu_elpa.git",
       "rev": "67c49cfdf5a5a9f28792c500c8eb0017cfe74a3a",
       "date": "20250612",
       "hash": "sha256-maOhnDkG3GibrbI1EuPRY+Ej4AZJgbFheu6lC72vZ4w=",

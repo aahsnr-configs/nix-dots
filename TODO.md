@@ -9,7 +9,7 @@
   - https://github.com/hlissner/dotfiles
   - https://github.com/anotherhadi/nixy
   - https://github.com/fufexan/dotfiles
-  - https://github.com/Misterio77/Foundry
+  -
 
 - [x] Is there anything left to borrow from https://github.com/clementpoiret/nixos-config and https://github.com/ryan4yin/nix-config for security hardening my nix-dots project?
       _Answer_: 1. Immediate, zero-risk config win: umask=0077 on /boot + DNSOverTLS = "true" on aevora. 2. Biggest real-world security upgrade once on live NixOS: Lanzaboote Secure Boot + TPM2/PCR measured boot, followed by USBGuard on zephyrus.
@@ -127,7 +127,7 @@ Since we are not configuring any of the above packages, the tree structure and w
 
   3.  Finally for luciole read and understand its docs from https://docs.noctalia.dev/luciole/settings/. The nix file will be luciole.nix in ./modules/home/noctalia as well. You must use custom nix code and nix syntax for configuring luciole.
 
-- [x] `Important`: Install the latest texlive packages from their upstream sources. But the packages must go through nix when being installed from upstream sources. Determine how to do that.
+- [ ] `Important`: Install the latest texlive packages from their upstream sources. But the packages must go through nix when being installed from upstream sources. Determine how to do that.
 
 - [x] Determine how useful nixpak from https://github.com/nixpak/nixpak will be with respect to the whole nix-dots project. Use keenable and keenable select. nixpak implementation not complete yet.
 
