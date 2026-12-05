@@ -33,8 +33,21 @@
   # Installs virt-manager and enables dconf automatically.
   programs.virt-manager.enable = true;
 
-  # Allow guest DHCP/DNS traffic on libvirt's default NAT bridge.
-  networking.firewall.trustedInterfaces = ["virbr0"];
+  # Least-privilege libvirt NAT bridge firewall rules: guests get DHCP + DNS only
+  # (never full `trustedInterfaces` access to host SSH/services) plus explicit NAT egress.
+  networking.firewall = {
+    interfaces."virbr0" = {
+      allowedUDPPorts = [
+        53
+        67
+        547
+      ];
+      allowedTCPPorts = [53];
+    };
+    extraForwardRules = ''
+      iifname "virbr0" accept comment "allow libvirt NAT guest egress"
+    '';
+  };
 
   # Grant user access to KVM hardware acceleration and libvirtd.
   users.users.ahsan.extraGroups = [

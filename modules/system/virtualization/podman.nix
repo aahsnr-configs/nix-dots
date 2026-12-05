@@ -5,6 +5,12 @@
 {pkgs, ...}: {
   hardware.nvidia-container-toolkit.enable = true;
 
+  # Rootful netavark bridges need explicit forwarding now that `filterForward = true`
+  # (rootless pasta is unaffected). Return traffic is covered by conntrack.
+  networking.firewall.extraForwardRules = ''
+    iifname "podman*" accept comment "rootful Podman bridge egress"
+  '';
+
   virtualisation = {
     containers = {
       enable = true;

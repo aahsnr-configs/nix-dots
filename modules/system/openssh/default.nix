@@ -5,6 +5,9 @@
 {...}: {
   services.openssh = {
     enable = true;
+    # Port 47 is opened via CIDR-scoped, per-IP rate-limited nftables rules in
+    # `modules/system/network/firewall.nix` instead of an unrestricted global allow rule.
+    openFirewall = false;
     ports = [47];
     settings = {
       PasswordAuthentication = false;

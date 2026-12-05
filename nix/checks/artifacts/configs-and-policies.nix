@@ -144,8 +144,8 @@ in {
       set -euo pipefail
       script="${aevoraCfg.system.build.diskoScriptNoDeps}"
       bash -n "$script"
-      # Verify both LUKS2 containers, LVM vg0, and all 7 Btrfs subvolumes appear in the script
-      for needle in cryptlvm cryptlvm2 vg0 @home @nix @persist @log @tmp @persist-snapshots @home-snapshots argon2id aes-xts-plain64; do
+      # Verify both LUKS2 containers, LVM vg0, /boot 0077 masks, and all 7 Btrfs subvolumes appear in the script
+      for needle in cryptlvm cryptlvm2 vg0 fmask=0077 dmask=0077 @home @nix @persist @log @tmp @persist-snapshots @home-snapshots argon2id aes-xts-plain64; do
         grep -qF "$needle" "$script" || {
           echo "ERROR: expected '$needle' in generated aevora diskoScriptNoDeps script" >&2
           exit 1
