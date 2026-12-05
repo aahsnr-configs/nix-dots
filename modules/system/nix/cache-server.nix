@@ -84,7 +84,11 @@ in {
 
     nix.settings.trusted-users = lib.mkIf cfg.remoteBuilder.enable ["nix-builder"];
 
-    # Allow `nix-builder` to log in alongside `ahsan` when remoteBuilder is opted in.
-    services.openssh.settings.AllowUsers = lib.mkIf cfg.remoteBuilder.enable ["nix-builder"];
+    # Allow `nix-builder` to log in alongside `ahsan` when remoteBuilder is opted in
+    # (OpenSSH requires BOTH AllowUsers and AllowGroups to match when both are set).
+    services.openssh.settings = lib.mkIf cfg.remoteBuilder.enable {
+      AllowUsers = ["nix-builder"];
+      AllowGroups = ["nix-builder"];
+    };
   };
 }
