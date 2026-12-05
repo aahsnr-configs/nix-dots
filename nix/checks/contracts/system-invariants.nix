@@ -39,6 +39,10 @@
   aevoraSubs = aevora.nix.settings.substituters;
   aevoraKeys = aevora.nix.settings.trusted-public-keys;
 
+  hasStrictBootMask = opts:
+    builtins.elem "umask=0077" opts
+    || (builtins.elem "fmask=0077" opts && builtins.elem "dmask=0077" opts);
+
   checks = {
     aevoraAssertionsClean = failedOf aevora == [];
     aevoraHmAssertionsClean = failedOf aevoraHm == [];
@@ -48,6 +52,43 @@
     zephyrusNoAaAssertionsClean = failedOf zephyrusNoAa == [];
     aevoraGamingEnabled = aevora.nixDots.gaming.enable == true;
     zephyrusGamingDisabled = zephyrus.nixDots.gaming.enable == false;
+    aevoraBootMaskStrict = hasStrictBootMask aevora.fileSystems."/boot".options;
+    zephyrusBootMaskStrict = hasStrictBootMask zephyrus.fileSystems."/boot".options;
+    usbBootMaskStrict = hasStrictBootMask usbValidCfg.fileSystems."/boot".options;
+    aevoraStrictDot = aevora.services.resolved.settings.Resolve.DNSOverTLS == "true";
+    zephyrusOpportunisticDot = zephyrus.services.resolved.settings.Resolve.DNSOverTLS == "opportunistic";
+    dotNameserversHaveSni = aevora.networking.nameservers != [] && builtins.all (lib.hasInfix "#") aevora.networking.nameservers;
+    dotRoutingDomainGlobal = aevora.services.resolved.settings.Resolve.Domains == ["~."];
+    nmVpnDotExempt = aevora.networking.networkmanager.settings."connection-vpn-dot"."connection.dns-over-tls" == 0;
+    opensshFirewallClosed = aevora.services.openssh.openFirewall == false && zephyrus.services.openssh.openFirewall == false;
+    virbr0NotTrusted = !(builtins.elem "virbr0" aevora.networking.firewall.trustedInterfaces) && !(builtins.elem "virbr0" zephyrus.networking.firewall.trustedInterfaces);
+    virbr0LeastPrivilege =
+      aevora.networking.firewall.interfaces."virbr0".allowedUDPPorts
+      == [53 67 547]
+      && aevora.networking.firewall.interfaces."virbr0".allowedTCPPorts == [53];
+    firewallFilterForwardEnabled = aevora.networking.firewall.filterForward == true && zephyrus.networking.firewall.filterForward == true;
+    firewallStealthDrop = aevora.networking.firewall.rejectPackets == false && zephyrus.networking.firewall.rejectPackets == false;
+    aevoraEgressDnsGuardEnabled = aevora.nixDots.firewall.egressDnsGuard.enable == true && aevora.networking.nftables.tables ? "nixdots-egress";
+    zephyrusEgressDnsGuardDisabled = zephyrus.nixDots.firewall.egressDnsGuard.enable == false;
+    nmVpnDotMatchesWireguard = lib.hasInfix "type:wireguard" aevora.networking.networkmanager.settings."connection-vpn-dot"."match-device";
+    sshDeniedFromGuests =
+      lib.hasInfix "iifname \"virbr0\" tcp dport" aevora.networking.firewall.extraInputRules
+      && lib.hasInfix "iifname \"podman*\" tcp dport" aevora.networking.firewall.extraInputRules;
+    podmanBridgeForwarded = lib.hasInfix "iifname \"podman*\" accept" aevora.networking.firewall.extraForwardRules;
+    piaEnabledOnBothHosts = aevora.nixDots.vpn.pia.enable && zephyrus.nixDots.vpn.pia.enable;
+    piaWireGuardIsDefault = aevora.nixDots.vpn.pia.defaultProtocol == "wireguard" && aevora.nixDots.vpn.pia.defaultRegion == "singapore";
+    piaRegionsComplete = builtins.attrNames aevora.nixDots.vpn.pia.regions == ["hongkong" "india" "japan" "singapore"];
+    piaKillSwitchOffByDefault = !(aevora.networking.nftables.tables ? "nixdots-vpn-killswitch");
+    piaCredentialsOutsideStore = !(lib.hasPrefix "/nix/store" aevora.nixDots.vpn.pia.credentialsFile);
+    piaOpenvpnPluginPresent = lib.any (p: lib.hasPrefix "NetworkManager-openvpn" (p.name or "")) aevora.networking.networkmanager.plugins;
+    piaRefreshSandboxed =
+      aevora.systemd.services."pia-refresh@".serviceConfig.ProtectSystem
+      == "strict"
+      && aevora.systemd.services."pia-refresh@".serviceConfig.NoNewPrivileges == true
+      && aevora.systemd.services."pia-refresh@".serviceConfig.PrivateTmp == true;
+    piaPolkitScoped = lib.hasInfix "pia-refresh@" aevora.security.polkit.extraConfig;
+    piaAppletOnAevora = aevoraHm.services.network-manager-applet.enable == true;
+    piaEnvPersistedOnAevora = lib.any (d: (d.directory or d) == "/etc/nixdots") aevora.preservation.preserveAt."/persist".directories;
     noDeadCudaCache = !(builtins.elem "https://cuda-maintainers.cachix.org" aevoraSubs);
     noDeadCudaKey = !(lib.any (lib.hasPrefix "cuda-maintainers.cachix.org-1:") aevoraKeys);
     lantianCachePresent = builtins.elem "https://cache.lantian.pub/lantian" aevoraSubs;

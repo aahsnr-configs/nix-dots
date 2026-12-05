@@ -93,6 +93,53 @@
     }
   ];
 
+  strictDotEval = evalSystem [
+    {
+      services.resolved.settings.Resolve.DNSOverTLS = "true";
+      nixDots.firewall.egressDnsGuard.enable = true;
+    }
+  ];
+  strictDotCfg = strictDotEval.config;
+
+  egressGuardWithoutStrictDot = evalSystem [
+    {
+      nixDots.firewall.egressDnsGuard.enable = true;
+    }
+  ];
+
+  piaEval = evalSystem [{nixDots.vpn.pia.enable = true;}];
+  piaCfg = piaEval.config;
+  piaKillSwitchEval = evalSystem [
+    {
+      nixDots.vpn.pia = {
+        enable = true;
+        killSwitch.enable = true;
+      };
+    }
+  ];
+  piaKillSwitchCfg = piaKillSwitchEval.config;
+  piaBadRegion = evalSystem [
+    {
+      nixDots.vpn.pia = {
+        enable = true;
+        defaultRegion = "mars";
+      };
+    }
+  ];
+  piaAgenixEval = evalSystem [
+    {
+      nixDots.secrets = {
+        enable = true;
+        piaCredentials.enable = true;
+      };
+      nixDots.vpn.pia.enable = true;
+      age.secrets = {
+        ahsan-password.file = lib.mkForce (pkgs.writeText "stub-ahsan.age" "x");
+        pia-credentials.file = lib.mkForce (pkgs.writeText "stub-pia.age" "x");
+      };
+    }
+  ];
+
   evalChecks =
     # 1. Default security stack evaluates with zero failed assertions.
     assert failedAssertionsOf defaultEval == [];
@@ -124,16 +171,60 @@
     assert defaultCfg.services.printing.browsing == false;
     assert defaultCfg.services.printing.browsed.enable == false;
     assert defaultCfg.xdg.portal.config.common."org.freedesktop.impl.portal.Secret" == "gnome-keyring";
+    assert defaultCfg.services.openssh.openFirewall == false;
     assert defaultCfg.services.openssh.settings.PermitTunnel == false;
     assert defaultCfg.services.openssh.settings.LoginGraceTime == 30;
     assert defaultCfg.services.openssh.settings.UseDns == false;
-    # 4. Network, nftables, systemd-resolved, chrony NTS, systemd sandboxing.
+    # 4. Network, hardened nftables, systemd-resolved DoT, chrony NTS, systemd sandboxing.
     assert defaultCfg.networking.nftables.enable == true;
     assert defaultCfg.networking.firewall.backend == "nftables";
     assert defaultCfg.networking.firewall.autoLoadConntrackHelpers == false;
+    assert defaultCfg.networking.firewall.filterForward == true;
+    assert defaultCfg.networking.firewall.rejectPackets == false;
+    assert defaultCfg.networking.firewall.logRefusedConnections == false;
+    assert lib.hasInfix "ssh_ratelimit_v4" defaultCfg.networking.firewall.extraInputRules;
+    assert lib.hasInfix "drop non-SYN new TCP" defaultCfg.networking.firewall.extraInputRules;
+    assert lib.hasInfix "nixos-fw drop:" defaultCfg.networking.firewall.extraInputRules;
+    assert defaultCfg.networking.nameservers != [];
+    assert builtins.all (lib.hasInfix "#") defaultCfg.networking.nameservers;
+    assert defaultCfg.networking.networkmanager.settings."connection-vpn-dot"."connection.dns-over-tls" == 0;
     assert defaultCfg.services.resolved.enable == true;
     assert defaultCfg.services.resolved.settings.Resolve.DNSOverTLS == "opportunistic";
+    assert defaultCfg.services.resolved.settings.Resolve.Domains == ["~."];
+    assert defaultCfg.services.resolved.settings.Resolve.FallbackDNS == defaultCfg.networking.nameservers;
     assert defaultCfg.services.resolved.settings.Resolve.MulticastDNS == "false";
+    assert failedAssertionsOf strictDotEval == [];
+    assert strictDotCfg.services.resolved.settings.Resolve.DNSOverTLS == "true";
+    assert strictDotCfg.networking.nftables.tables ? "nixdots-egress";
+    assert lib.hasInfix "output-dns-guard" strictDotCfg.networking.nftables.tables."nixdots-egress".content;
+    assert failedAssertionsOf egressGuardWithoutStrictDot != [];
+    # 4b. SSH is never reachable from libvirt/Podman guests; Podman bridges can forward.
+    assert lib.hasInfix "iifname \"virbr0\" tcp dport" defaultCfg.networking.firewall.extraInputRules;
+    assert lib.hasInfix "iifname \"podman*\" tcp dport" defaultCfg.networking.firewall.extraInputRules;
+    # 4c. PIA VPN via NetworkManager: off unless enabled; WireGuard default; sandboxed refresh; killswitch opt-in.
+    assert defaultCfg.nixDots.vpn.pia.enable == false;
+    assert !(defaultCfg.systemd.services ? "pia-refresh@");
+    assert failedAssertionsOf piaEval == [];
+    assert piaCfg.nixDots.vpn.pia.defaultProtocol == "wireguard";
+    assert piaCfg.nixDots.vpn.pia.defaultRegion == "singapore";
+    assert builtins.attrNames piaCfg.nixDots.vpn.pia.regions == ["hongkong" "india" "japan" "singapore"];
+    assert piaCfg.nixDots.vpn.pia.credentialsFile == "/etc/nixdots/pia.env";
+    assert !(lib.hasPrefix "/nix/store" piaCfg.nixDots.vpn.pia.credentialsFile);
+    assert lib.any (p: lib.hasPrefix "NetworkManager-openvpn" (p.name or "")) piaCfg.networking.networkmanager.plugins;
+    assert piaCfg.systemd.services."pia-refresh@".serviceConfig.ProtectSystem == "strict";
+    assert piaCfg.systemd.services."pia-refresh@".serviceConfig.NoNewPrivileges == true;
+    assert piaCfg.systemd.services."pia-refresh@".serviceConfig.LoadCredential == "pia:/etc/nixdots/pia.env";
+    assert piaCfg.systemd.services."pia-refresh@".unitConfig.ConditionPathExists == "/etc/nixdots/pia.env";
+    assert piaCfg.systemd.timers.pia-refresh.timerConfig.Unit == "pia-refresh@all.service";
+    assert lib.hasInfix "pia-refresh@" piaCfg.security.polkit.extraConfig;
+    assert !(piaCfg.networking.nftables.tables ? "nixdots-vpn-killswitch");
+    assert failedAssertionsOf piaKillSwitchEval == [];
+    assert piaKillSwitchCfg.networking.nftables.tables ? "nixdots-vpn-killswitch";
+    assert lib.hasInfix "socket cgroupv2 level 1 \"pia.slice\"" piaKillSwitchCfg.networking.nftables.tables."nixdots-vpn-killswitch".content;
+    assert failedAssertionsOf piaBadRegion != [];
+    assert failedAssertionsOf piaAgenixEval == [];
+    assert piaAgenixEval.config.nixDots.vpn.pia.credentialsFile == piaAgenixEval.config.age.secrets.pia-credentials.path;
+    assert piaAgenixEval.config.age.secrets.pia-credentials.owner == "root";
     assert defaultCfg.services.chrony.enable == true;
     assert defaultCfg.services.chrony.enableNTS == true;
     assert defaultCfg.services.timesyncd.enable == false;

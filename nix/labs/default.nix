@@ -1,4 +1,4 @@
-# Pillar 3: Packages the 5 Zero-VM Behavioral Linux Labs as `apps.x86_64-linux.lab-*`.
+# Pillar 3: Packages the 8 Zero-VM Behavioral Linux Labs as `apps.x86_64-linux.lab-*`.
 {pkgs}: let
   mkLab = {
     name,
@@ -102,6 +102,62 @@ in {
       jq
       nix
       python3
+    ];
+  };
+
+  lab-firewall-netns = mkLab {
+    name = "lab-firewall-netns";
+    description = "Load the real aevora/zephyrus nftables rulesets in a private netns and assert LAN/WAN/virbr0/podman/VPN reachability, SSH rate limit, egress DNS guard and PIA killswitch";
+    script = ./firewall-netns.sh;
+    runtimeInputs = with pkgs; [
+      coreutils
+      findutils
+      git
+      gnugrep
+      iproute2
+      iputils
+      jq
+      nftables
+      nix
+      python3
+      util-linux
+    ];
+  };
+
+  lab-dot-resolved = mkLab {
+    name = "lab-dot-resolved";
+    description = "Run a real systemd-resolved against a local DoT fixture: strict fails closed, wrong SNI rejected, opportunistic falls back";
+    script = ./dot-resolved.sh;
+    runtimeInputs = with pkgs; [
+      bind
+      coreutils
+      gawk
+      git
+      gnugrep
+      iproute2
+      jq
+      nix
+      openssl
+      python3
+      util-linux
+    ];
+  };
+
+  lab-pia-wg-render = mkLab {
+    name = "lab-pia-wg-render";
+    description = "Render PIA WireGuard/OpenVPN NetworkManager profiles from fixtures and validate them (libnm when available)";
+    script = ./pia-wg-render.sh;
+    runtimeInputs = with pkgs; [
+      coreutils
+      curl
+      findutils
+      gawk
+      git
+      gnugrep
+      jq
+      python3
+      util-linux
+      wireguard-tools
     ];
   };
 }

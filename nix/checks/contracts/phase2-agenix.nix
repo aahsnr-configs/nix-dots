@@ -36,6 +36,8 @@
     inherit allGitSymlinksPresent noHmSshCollision noHmPluginSecretsCollision;
     atuinKeySymlinkPresent = hasRule "L+ /home/ahsan/.local/share/atuin/key - ahsan users - ${cfg.age.secrets.atuin-key.path}";
     pluginSecretsSymlinkPresent = hasRule "L+ /home/ahsan/.config/antigravity/plugin-secrets.json - ahsan users - ${cfg.age.secrets.antigravity-plugin-secrets.path}";
+    piaCredentialsRootOnly = cfg.age.secrets.pia-credentials.owner == "root" && cfg.age.secrets.pia-credentials.mode == "0400";
+    piaCredentialsWired = cfg.nixDots.vpn.pia.credentialsFile == cfg.age.secrets.pia-credentials.path;
     nixAccessTokensIncluded = lib.hasInfix "!include ${cfg.age.secrets.nix-access-tokens.path}" cfg.nix.extraOptions;
     auditdWatchesAgenix = lib.any (r: lib.hasInfix "-F dir=/run/agenix" r) cfg.security.audit.rules;
   };
