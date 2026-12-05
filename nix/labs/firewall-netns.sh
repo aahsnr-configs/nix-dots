@@ -5,8 +5,8 @@
 # "host" namespace, wires veth peers (LAN, WAN, libvirt `virbr0`, `podman0`, VPN `proton0`) and
 # asserts who can reach what. Peers are anonymous namespaces driven with nsenter.
 #
-# nft `log` statements do not log in a non-init netns and `socket cgroupv2` needs real cgroups:
-# the log rule is exercised only for syntax, and the cgroup rule is stripped (see docs).
+# nft `log` statements do not emit in a non-init netns (exercised here for syntax only);
+# the killswitch table loads verbatim because `meta skgid` needs no cgroupv2 path at load time.
 set -euo pipefail
 
 REPO_ROOT="${NIXDOTS_REPO:-$(realpath "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")}"
@@ -20,8 +20,8 @@ if [ "${NIXDOTS_NETNS_INNER:-0}" != "1" ]; then
     --file "$REPO_ROOT/nix/labs/render-rulesets.nix" >"$WORK/rendered.json"
   jq -r '.aevora' "$WORK/rendered.json" >"$WORK/aevora.nft"
   jq -r '.zephyrus' "$WORK/rendered.json" >"$WORK/zephyrus.nft"
-  # Strip the cgroup match (needs a real cgroup path) from the killswitch ruleset.
-  jq -r '.aevoraKillswitch' "$WORK/rendered.json" | grep -v 'socket cgroupv2' >"$WORK/killswitch.nft"
+  # Load the killswitch ruleset verbatim (no cgroupv2 path stripping needed).
+  jq -r '.aevoraKillswitch' "$WORK/rendered.json" >"$WORK/killswitch.nft"
   export NIXDOTS_NETNS_INNER=1
   exec unshare --user --map-root-user --net -- bash "$0" "$WORK"
 fi
@@ -157,15 +157,23 @@ mkpeer wan wan0 203.0.113.10/24 203.0.113.2/24 2001:db8::10/64 2001:db8::2/64
 mkpeer vm virbr0 192.168.122.1/24 192.168.122.2/24
 mkpeer ctr podman0 10.88.0.1/16 10.88.0.2/16
 mkpeer vpn proton0 10.2.0.2/24 10.2.0.1/24
+# Give WAN peer one pinned Quad9 DoT IP (9.9.9.9) and a route to PIA's internal DNS IP (10.0.0.243)
+# so the lab verifies DoT pinning and off-tunnel PIA DNS leak blocking.
+pe wan ip addr add 9.9.9.9/32 dev eth0
+pe wan ip addr add 10.0.0.243/32 dev eth0
+ip route add 9.9.9.9/32 via 203.0.113.2 dev wan0
+ip route add 10.0.0.243/32 via 203.0.113.2 dev wan0
 # default routes + return routes (the lab tests the filter, not NAT)
 pe vm ip route add default via 192.168.122.1
 pe ctr ip route add default via 10.88.0.1
 pe lan ip route add default via 192.168.1.10
 for r in 192.168.122.0/24 10.88.0.0/16 192.168.1.0/24; do pe wan ip route add "$r" via 203.0.113.10; done
 
-serve host tcp:47 tcp:53 udp:53
-serve wan tcp:853 tcp:80 tcp:443 udp:53 udp:1337 tcp:1337
+serve host tcp:47 tcp:53 udp:53 udp:5353
+serve wan tcp:853 udp:853 tcp:80 tcp:443 udp:53 udp:1337 tcp:1337
 serve vpn udp:53 tcp:80
+serve vm tcp:80
+serve ctr tcp:80
 sleep 0.6
 echo "  topology up (IPv6: $HAVE_V6)"
 
@@ -175,10 +183,18 @@ ruleset_checks_common() {
   expect "WAN -> closed port stealth-dropped" timeout "$(probe wan tcp 203.0.113.10 9999)"
   expect "virbr0 guest -> ssh tcp/47 dropped" timeout "$(probe vm tcp 192.168.122.1 47)"
   expect "podman0 container -> ssh tcp/47 dropped" timeout "$(probe ctr tcp 10.88.0.1 47)"
+  expect "commercial VPN peer (proton0) -> ssh tcp/47 dropped" timeout "$(probe vpn tcp 10.2.0.2 47)"
+  expect "LAN -> mDNS udp/5353 accepted" reply "$(probe lan udp 192.168.1.10 5353)"
+  expect "WAN -> mDNS udp/5353 dropped" timeout "$(probe wan udp 203.0.113.10 5353)"
+  expect "virbr0 guest -> mDNS udp/5353 dropped" timeout "$(probe vm udp 192.168.122.1 5353)"
+  expect "podman0 container -> mDNS udp/5353 dropped" timeout "$(probe ctr udp 10.88.0.1 5353)"
+  expect "commercial VPN peer (proton0) -> mDNS udp/5353 dropped" timeout "$(probe vpn udp 10.2.0.2 5353)"
   expect "virbr0 guest -> DNS udp/53 accepted" reply "$(probe vm udp 192.168.122.1 53)"
   expect "virbr0 guest -> DNS tcp/53 accepted" open "$(probe vm tcp 192.168.122.1 53)"
   expect "virbr0 guest -> WAN forwarded" open "$(probe vm tcp 203.0.113.2 80)"
   expect "podman0 container -> WAN forwarded" open "$(probe ctr tcp 203.0.113.2 80)"
+  expect "inter-bridge: virbr0 guest -> podman0 container dropped" timeout "$(probe vm tcp 10.88.0.2 80)"
+  expect "inter-bridge: podman0 container -> virbr0 guest dropped" timeout "$(probe ctr tcp 192.168.122.2 80)"
   expect "LAN -> WAN forward dropped" timeout "$(probe lan tcp 203.0.113.2 80)"
   expect "WAN -> LAN forward dropped" timeout "$(probe wan tcp 192.168.1.2 80)"
   if [ "$HAVE_V6" = 1 ]; then
@@ -199,12 +215,19 @@ echo "-- aevora ruleset"
 load "$WORK/aevora.nft"
 ruleset_checks_common
 expect "egress: host -> WAN udp/53 rejected" unreach "$(probe host udp 203.0.113.2 53)"
-expect "egress: host -> WAN tcp/53 rejected" unreach "$(probe host tcp 203.0.113.2 53)"
+expect "egress: host -> WAN tcp/53 rejected (TCP reset)" refused "$(probe host tcp 203.0.113.2 53)"
 expect "egress: host -> LAN udp/53 rejected" unreach "$(probe host udp 192.168.1.2 53)"
+expect "egress: virbr0 guest -> WAN udp/53 blocked (forward)" unreach "$(probe vm udp 203.0.113.2 53)"
+expect "egress: virbr0 guest -> WAN tcp/53 blocked (forward)" refused "$(probe vm tcp 203.0.113.2 53)"
+expect "egress: podman0 container -> WAN udp/53 blocked (forward)" unreach "$(probe ctr udp 203.0.113.2 53)"
 expect "egress: loopback stub 127.0.0.1:53 allowed" reply "$(probe host udp 127.0.0.1 53)"
 expect "egress: VPN iface (proton0) udp/53 allowed" reply "$(probe host udp 10.2.0.1 53)"
-expect "egress: virbr0 udp/53 allowed" open "$(probe vm tcp 192.168.122.1 53)"
-expect "egress: DoT tcp/853 allowed" open "$(probe host tcp 203.0.113.2 853)"
+expect "input: virbr0 guest -> host tcp/53 still allowed" open "$(probe vm tcp 192.168.122.1 53)"
+expect "egress: pinned DoT (9.9.9.9:853/tcp) allowed" open "$(probe host tcp 9.9.9.9 853)"
+expect "egress: unpinned DoT (203.0.113.2:853/tcp) rejected (TCP reset)" refused "$(probe host tcp 203.0.113.2 853)"
+expect "egress: off-tunnel DoQ (9.9.9.9:853/udp) rejected" unreach "$(probe host udp 9.9.9.9 853)"
+expect "egress: virbr0 guest -> unpinned DoT (203.0.113.2:853/tcp) blocked (forward)" refused "$(probe vm tcp 203.0.113.2 853)"
+expect "egress: virbr0 guest -> DoQ (9.9.9.9:853/udp) blocked (forward)" unreach "$(probe vm udp 9.9.9.9 853)"
 expect "egress: ordinary https unaffected" open "$(probe host tcp 203.0.113.2 443)"
 
 echo "-- aevora SSH rate limit (new LAN source 192.168.1.3)"
@@ -240,8 +263,15 @@ expect "killswitch: off-tunnel IPv4 http rejected (TCP reset)" refused "$(probe 
 expect "killswitch: off-tunnel UDP rejected" unreach "$(probe host udp 203.0.113.2 443)"
 expect "killswitch: tunnel (proton0) traffic allowed" open "$(probe host tcp 10.2.0.1 80)"
 expect "killswitch: LAN traffic allowed" refused "$(probe host tcp 192.168.1.2 80)"
-expect "killswitch: PIA WireGuard udp/1337 allowed" reply "$(probe host udp 203.0.113.2 1337)"
-expect "killswitch: DoT tcp/853 allowed (resolve PIA hostnames)" open "$(probe host tcp 203.0.113.2 853)"
+expect "killswitch: unpopulated PIA udp/1337 rejected" unreach "$(probe host udp 203.0.113.2 1337)"
+nft add element inet nixdots-vpn-killswitch pia_endpoints_v4 '{ 203.0.113.2 }'
+expect "killswitch: allowlisted PIA WireGuard udp/1337 allowed" reply "$(probe host udp 203.0.113.2 1337)"
+expect "killswitch: non-allowlisted WAN udp/1337 (9.9.9.9) rejected" unreach "$(probe host udp 9.9.9.9 1337)"
+expect "killswitch: pinned DoT (9.9.9.9:853) allowed" open "$(probe host tcp 9.9.9.9 853)"
+expect "killswitch: unpinned DoT (203.0.113.2:853) rejected" refused "$(probe host tcp 203.0.113.2 853)"
+expect "killswitch: PIA internal DNS off-tunnel (10.0.0.243) rejected" unreach "$(probe host udp 10.0.0.243 53)"
+expect "killswitch: virbr0 guest -> WAN tcp/80 dropped (forward)" timeout "$(probe vm tcp 203.0.113.2 80)"
+expect "killswitch: podman0 container -> WAN tcp/80 dropped (forward)" timeout "$(probe ctr tcp 203.0.113.2 80)"
 if [ "$HAVE_V6" = 1 ]; then
   expect "killswitch: off-tunnel IPv6 GUA rejected (TCP reset)" refused "$(probe host tcp 2001:db8::2 443)"
 fi

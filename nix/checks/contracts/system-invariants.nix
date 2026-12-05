@@ -59,8 +59,30 @@
     zephyrusOpportunisticDot = zephyrus.services.resolved.settings.Resolve.DNSOverTLS == "opportunistic";
     dotNameserversHaveSni = aevora.networking.nameservers != [] && builtins.all (lib.hasInfix "#") aevora.networking.nameservers;
     dotRoutingDomainGlobal = aevora.services.resolved.settings.Resolve.Domains == ["~."];
+    resolvedDnssecUpstreamValidated = aevora.services.resolved.settings.Resolve.DNSSEC == "false";
+    nmGlobalPrivacyDefaults =
+      aevora.networking.networkmanager.settings.connection."ipv6.ip6-privacy"
+      == 2
+      && aevora.networking.networkmanager.settings.connection."connection.mdns" == 0
+      && aevora.networking.networkmanager.settings.connection."connection.llmnr" == 0;
+    nmVpnDnsFanoutDispatcher = aevora.networking.networkmanager.dispatcherScripts != [];
+    zephyrusWifiPrivacy =
+      zephyrus.networking.networkmanager.wifi.macAddress
+      == "stable"
+      && zephyrus.networking.networkmanager.settings.connection."ipv4.dhcp-send-hostname" == 0
+      && zephyrus.networking.networkmanager.settings.connection."ipv6.dhcp-send-hostname" == 0;
     nmVpnDotExempt = aevora.networking.networkmanager.settings."connection-vpn-dot"."connection.dns-over-tls" == 0;
     opensshFirewallClosed = aevora.services.openssh.openFirewall == false && zephyrus.services.openssh.openFirewall == false;
+    opensshHardened10 =
+      aevora.services.openssh.settings.AuthenticationMethods
+      == "publickey"
+      && aevora.services.openssh.settings.DisableForwarding == true
+      && lib.hasInfix "authfail:15s" aevora.services.openssh.settings.PerSourcePenalties;
+    avahiFirewallScoped =
+      aevora.services.avahi.openFirewall
+      == false
+      && builtins.elem "wgpia0" aevora.services.avahi.settings.server.deny-interfaces
+      && lib.hasInfix "LAN mDNS IPv4" aevora.networking.firewall.extraInputRules;
     virbr0NotTrusted = !(builtins.elem "virbr0" aevora.networking.firewall.trustedInterfaces) && !(builtins.elem "virbr0" zephyrus.networking.firewall.trustedInterfaces);
     virbr0LeastPrivilege =
       aevora.networking.firewall.interfaces."virbr0".allowedUDPPorts
@@ -69,11 +91,23 @@
     firewallFilterForwardEnabled = aevora.networking.firewall.filterForward == true && zephyrus.networking.firewall.filterForward == true;
     firewallStealthDrop = aevora.networking.firewall.rejectPackets == false && zephyrus.networking.firewall.rejectPackets == false;
     aevoraEgressDnsGuardEnabled = aevora.nixDots.firewall.egressDnsGuard.enable == true && aevora.networking.nftables.tables ? "nixdots-egress";
+    egressDotGuardPinned = lib.hasInfix "output-dot-guard" aevora.networking.nftables.tables."nixdots-egress".content;
     zephyrusEgressDnsGuardDisabled = zephyrus.nixDots.firewall.egressDnsGuard.enable == false;
     nmVpnDotMatchesWireguard = lib.hasInfix "type:wireguard" aevora.networking.networkmanager.settings."connection-vpn-dot"."match-device";
     sshDeniedFromGuests =
       lib.hasInfix "iifname \"virbr0\" tcp dport" aevora.networking.firewall.extraInputRules
-      && lib.hasInfix "iifname \"podman*\" tcp dport" aevora.networking.firewall.extraInputRules;
+      && lib.hasInfix "iifname \"podman*\" tcp dport" aevora.networking.firewall.extraInputRules
+      && lib.hasInfix "iifname \"wgpia*\" tcp dport" aevora.networking.firewall.extraInputRules
+      && lib.hasInfix "iifname \"tun*\" tcp dport" aevora.networking.firewall.extraInputRules;
+    rpfilterLogBounded =
+      aevora.networking.firewall.logReversePathDrops
+      == false
+      && lib.hasInfix "limit rate" aevora.networking.firewall.extraReversePathFilterRules;
+    sshSetsBounded = lib.hasInfix "size 65535" aevora.networking.nftables.tables."nixos-fw".content;
+    egressDnsGuardCoversForward = lib.hasInfix "hook forward" aevora.networking.nftables.tables."nixdots-egress".content;
+    interBridgeIsolated =
+      lib.hasInfix "iifname \"virbr0\" oifname \"podman*\" drop" aevora.networking.firewall.extraForwardRules
+      && lib.hasInfix "iifname \"podman*\" oifname \"virbr*\" drop" aevora.networking.firewall.extraForwardRules;
     podmanBridgeForwarded = lib.hasInfix "iifname \"podman*\" accept" aevora.networking.firewall.extraForwardRules;
     piaEnabledOnBothHosts = aevora.nixDots.vpn.pia.enable && zephyrus.nixDots.vpn.pia.enable;
     piaWireGuardIsDefault = aevora.nixDots.vpn.pia.defaultProtocol == "wireguard" && aevora.nixDots.vpn.pia.defaultRegion == "singapore";

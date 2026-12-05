@@ -131,6 +131,7 @@ conf_has() { # conf_has <desc> <file> <pattern>
   if grep -q -- "$3" "$2"; then ok "$1"; else bad "$1"; fi
 }
 conf_has "aevora conf: DNSOverTLS=true" "$WORK/aevora-resolved.conf" '^DNSOverTLS=true'
+conf_has "aevora conf: DNSSEC=false (upstream DoT validates)" "$WORK/aevora-resolved.conf" '^DNSSEC=false'
 conf_has "zephyrus conf: DNSOverTLS=opportunistic" "$WORK/zephyrus-resolved.conf" '^DNSOverTLS=opportunistic'
 conf_has "aevora conf: SNI hostnames present" "$WORK/aevora-resolved.conf" 'dns.quad9.net'
 
@@ -138,6 +139,34 @@ echo "-- strict (aevora): DoT fixture up, good certificate"
 start_fixture 192.0.2.10 tls good
 start_resolved "$WORK/aevora-resolved.conf" || { bad "resolved start (aevora)"; echo "== Lab 7 result: ${pass} passed, 1 failed =="; exit 1; }
 expect "strict resolves over DoT" 192.0.2.10 "$(q strict1.test)"
+
+echo "-- vpn-dns-fanout dispatcher drop-in + SIGHUP reload"
+DISPATCHER="$REPO_ROOT/modules/system/network/vpn-dns-fanout-dispatcher.sh"
+DROPIN="/run/systemd/resolved.conf.d/90-vpn-no-global-routing.conf"
+RESOLVED_DROPIN_DIR=/run/systemd/resolved.conf.d bash "$DISPATCHER" eth0 up
+if [ ! -e "$DROPIN" ]; then ok "dispatcher ignores non-VPN link up"; else bad "dispatcher created drop-in for eth0"; fi
+RESOLVED_DROPIN_DIR=/run/systemd/resolved.conf.d bash "$DISPATCHER" wgpia0 up
+if [ -f "$DROPIN" ] && grep -qx 'Domains=' "$DROPIN" && [ "$(stat -c %a "$DROPIN")" = 644 ]; then
+  ok "dispatcher writes 0644 Domains= reset drop-in on wgpia0 up"
+else
+  bad "dispatcher failed to write valid drop-in on wgpia0 up"
+fi
+kill -HUP "$RESOLVED_PID"
+sleep 0.4
+if kill -0 "$RESOLVED_PID" 2>/dev/null && ! grep -qiE 'failed to parse|unknown key name' "$WORK/resolved.log"; then
+  ok "systemd-resolved reloads Domains= drop-in via SIGHUP cleanly"
+else
+  bad "systemd-resolved failed SIGHUP reload with Domains= drop-in"
+fi
+RESOLVED_DROPIN_DIR=/run/systemd/resolved.conf.d bash "$DISPATCHER" wgpia0 down
+if [ ! -e "$DROPIN" ]; then ok "dispatcher removes drop-in on wgpia0 down"; else bad "dispatcher left stale drop-in on wgpia0 down"; fi
+kill -HUP "$RESOLVED_PID"
+sleep 0.4
+expect "strict resolves over DoT again after drop-in removed + SIGHUP" 192.0.2.10 "$(q strict-after-vpn.test)"
+VPN_IP_IFACE=tun0 RESOLVED_DROPIN_DIR=/run/systemd/resolved.conf.d bash "$DISPATCHER" eth0 vpn-up
+if [ -f "$DROPIN" ]; then ok "dispatcher writes drop-in on OpenVPN vpn-up (tun0)"; else bad "dispatcher missed OpenVPN vpn-up"; fi
+VPN_IP_IFACE=tun0 RESOLVED_DROPIN_DIR=/run/systemd/resolved.conf.d bash "$DISPATCHER" eth0 vpn-down
+if [ ! -e "$DROPIN" ]; then ok "dispatcher removes drop-in on OpenVPN vpn-down (tun0)"; else bad "dispatcher left drop-in on vpn-down"; fi
 stop_resolved
 stop_fixture
 

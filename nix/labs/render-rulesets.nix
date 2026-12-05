@@ -21,6 +21,7 @@ let
       modules =
         [
           (modulesDir + "/network")
+          (modulesDir + "/printing")
           (modulesDir + "/secrets")
           (modulesDir + "/openssh")
           (modulesDir + "/virtualization/qemu.nix")
@@ -36,9 +37,10 @@ let
               isNormalUser = true;
               extraGroups = ["wheel"];
             };
-            # Rootful Podman bridge rule (modules/system/virtualization/podman.nix) without the
+            # Rootful Podman bridge rules (modules/system/virtualization/podman.nix) without the
             # unrelated NVIDIA assertion that needs the full desktop module graph.
             networking.firewall.extraForwardRules = ''
+              iifname "podman*" oifname "virbr*" drop comment "isolate Podman bridges from libvirt guests"
               iifname "podman*" accept comment "rootful Podman bridge egress"
             '';
           }
