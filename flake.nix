@@ -67,7 +67,47 @@
 
     emacs-overlay = {
       url = "github:nix-community/emacs-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
+      # Keep emacs-overlay's own locked nixpkgs so emacs-overlay.packages.*
+      # (emacs-igc-pgtk) hits https://nix-community.cachix.org without local
+      # C/native-comp rebuilds.
+    };
+
+    # Upstream GitHub pins for the 9 Emacs packages absent from MELPA / GNU ELPA / NonGNU ELPA.
+    emacs-denote-merge = {
+      url = "github:protesilaos/denote-merge";
+      flake = false;
+    };
+    emacs-doom-dashboard = {
+      url = "github:emacs-dashboard/doom-dashboard";
+      flake = false;
+    };
+    emacs-doom-snippets = {
+      url = "github:doomemacs/snippets";
+      flake = false;
+    };
+    emacs-evil-markdown = {
+      url = "github:Somelauw/evil-markdown";
+      flake = false;
+    };
+    emacs-evil-quick-diff = {
+      url = "github:rgrinberg/evil-quick-diff";
+      flake = false;
+    };
+    emacs-evil-ts-obj = {
+      url = "github:dvzubarev/evil-ts-obj";
+      flake = false;
+    };
+    emacs-gptel-quick = {
+      url = "github:karthink/gptel-quick";
+      flake = false;
+    };
+    emacs-ob-gptel = {
+      url = "github:jwiegley/ob-gptel";
+      flake = false;
+    };
+    emacs-qml-ts-mode = {
+      url = "github:xhcoding/qml-ts-mode";
+      flake = false;
     };
 
     hyprland = {
@@ -206,18 +246,6 @@
     labApps = import ./nix/labs {pkgs = pkgsUnfree;};
     cacheApps = import ./nix/cache {pkgs = pkgsUnfree;};
     infraApps = import ./nix/infra/hetzner-burst {pkgs = pkgsUnfree;};
-    updateEmacsPackages = pkgs.writeShellApplication {
-      name = "update-emacs-packages";
-      runtimeInputs = with pkgs; [
-        emacs-nox
-        git
-        nix
-        python3
-      ];
-      text = ''
-        exec python3 ${./modules/home/emacs/upstream/update.py} "$@"
-      '';
-    };
     updateTexlivePackages = pkgs.writeShellApplication {
       name = "update-texlive-packages";
       runtimeInputs = with pkgs; [
@@ -276,11 +304,6 @@
       // cacheApps
       // infraApps
       // {
-        update-emacs-packages = {
-          type = "app";
-          program = "${updateEmacsPackages}/bin/update-emacs-packages";
-          meta.description = "Update upstream Git Emacs package pins in modules/home/emacs/upstream/lock.json";
-        };
         update-texlive-packages = {
           type = "app";
           program = "${updateTexlivePackages}/bin/update-texlive-packages";

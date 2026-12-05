@@ -1,6 +1,6 @@
 # GitHub Repository & Workflow Setup (`nix-dots`)
 
-Remaining manual steps to finish setting up [`aahsnr-configs/nix-dots`](https://github.com/aahsnr-configs/nix-dots) for [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), [`.github/workflows/hestia-gc.yml`](../.github/workflows/hestia-gc.yml), [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml), [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml), and [`.github/workflows/emacs-packages-update.yml`](../.github/workflows/emacs-packages-update.yml).
+Remaining manual steps to finish setting up [`aahsnr-configs/nix-dots`](https://github.com/aahsnr-configs/nix-dots) for [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), [`.github/workflows/hestia-gc.yml`](../.github/workflows/hestia-gc.yml), [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml), and [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml).
 
 > **Related docs:**
 > - [`docs/Instructions.md`](Instructions.md) — Main repository, CI, secrets, and operations handbook.
@@ -61,7 +61,7 @@ Because **`master-ci-protection`** has **Repository Admin bypass** enabled, your
      -f build_full_closures=true \
      -f fail_on_kernel_miss=true
    ```
-3. **Test weekly update workflows & Hestia GC:** Trigger `flake-update.yml`, `upstream-packages-update.yml`, `emacs-packages-update.yml`, and `hestia-gc.yml` (`dry-run=true`) once via `workflow_dispatch` to confirm automated PRs trigger `ci.yml` automatically and Hestia GC authenticates cleanly.
+3. **Test weekly update workflows & Hestia GC:** Trigger `flake-update.yml`, `upstream-packages-update.yml`, and `hestia-gc.yml` (`dry-run=true`) once via `workflow_dispatch` to confirm automated PRs trigger `ci.yml` automatically and Hestia GC authenticates cleanly.
 
 ---
 

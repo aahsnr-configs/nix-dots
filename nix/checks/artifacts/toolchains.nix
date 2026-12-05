@@ -82,12 +82,13 @@ in {
       export XDG_STATE_HOME="$HOME/.local/state"
       export LSP_USE_PLISTS=true
       mkdir -p "$XDG_CONFIG_HOME/emacs" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
+      cp "${aevoraHm.xdg.configFile."emacs/ar-nix-env.el".source}" "$XDG_CONFIG_HOME/emacs/ar-nix-env.el"
       cp "${aevoraHm.xdg.configFile."emacs/early-init.el".source}" "$XDG_CONFIG_HOME/emacs/early-init.el"
       cp "${aevoraHm.xdg.configFile."emacs/init.el".source}" "$XDG_CONFIG_HOME/emacs/init.el"
       emacs --batch \
         -l "$XDG_CONFIG_HOME/emacs/early-init.el" \
         -l "$XDG_CONFIG_HOME/emacs/init.el" \
-        --eval '(progn (require (quote org)) (message "EMACS_BATCH_OK"))' 2>&1 | tee "$out"
+        --eval '(progn (require (quote org)) (unless (featurep (quote mps)) (error "Expected MPS/IGC-enabled Emacs")) (message "EMACS_BATCH_OK"))' 2>&1 | tee "$out"
       if grep -q "Error (use-package):" "$out"; then
         echo "ERROR: One or more use-package blocks raised startup errors!" >&2
         exit 1

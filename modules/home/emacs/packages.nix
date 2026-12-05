@@ -1,118 +1,18 @@
-# Declarative upstream Emacs package manifest for Emacs 31.1 (emacs-pgtk).
+# Declarative Emacs package selection & upstream custom GitHub builds.
 #
-# - `packages`: direct pure-Elisp packages built as /nix/store derivations from
-#   their upstream Git repositories (see `builder.nix` and `lock.json`).
-# - `customRecipes`: upstream Git recipes for packages absent from MELPA / GNU
-#   ELPA / NonGNU ELPA or requiring custom file specs.
-# - `builtinPackages`: Emacs 31.1 built-ins intentionally skipped during
-#   dependency resolution so Nix never shadows them.
-# - `nixNativePackages`: native C/C++/Zig modules built by Nix so shared
-#   libraries (enchant-2, poppler, zeromq, libghostty-vt) link cleanly on NixOS.
+# - `archivePackageNames`: pure-Elisp packages resolved from `emacs-overlay`'s
+#   8-hourly upstream MELPA / GNU ELPA / NonGNU ELPA package sets (`epkgs`).
+# - `nativePackageNames`: C/C++/Zig Emacs modules built by Nix/emacs-overlay so
+#   shared libraries (enchant-2, poppler, zeromq, libghostty-vt) link cleanly.
+# - `mkCustomPackages`: builds the 9 upstream GitHub packages absent from
+#   MELPA / GNU ELPA / NonGNU ELPA via `epkgs.melpaBuild`, pinned in `flake.lock`.
 {
-  builtinPackages = [
-    "cl-lib"
-    "eldoc"
-    "emacs"
-    "external-completion"
-    "flymake"
-    "jsonrpc"
-    "let-alist"
-    "markdown-ts-mode"
-    "nadvice"
-    "org"
-    "project"
-    "seq"
-    "subr-x"
-    "transient"
-    "use-package"
-    "which-key"
-    "xref"
-  ];
-
-  nixNativePackages = [
-    "ghostel"
-    "evil-ghostel"
-    "jinx"
-    "pdf-tools"
-    "zmq"
-  ];
-
-  customRecipes = {
-    denote-merge = {
-      fetcher = "github";
-      owner = "protesilaos";
-      repo = "denote-merge";
-    };
-
-    doom-dashboard = {
-      fetcher = "github";
-      owner = "emacs-dashboard";
-      repo = "doom-dashboard";
-      files = ''(:defaults "banners")'';
-    };
-
-    doom-snippets = {
-      fetcher = "github";
-      owner = "doomemacs";
-      repo = "snippets";
-      files = ''("doom-snippets*.el" "*-mode")'';
-    };
-
-    evil-markdown = {
-      fetcher = "github";
-      owner = "Somelauw";
-      repo = "evil-markdown";
-    };
-
-    evil-quick-diff = {
-      fetcher = "github";
-      owner = "rgrinberg";
-      repo = "evil-quick-diff";
-    };
-
-    evil-ts-obj = {
-      fetcher = "github";
-      owner = "dvzubarev";
-      repo = "evil-ts-obj";
-      files = ''("lisp/*.el" "README.org")'';
-    };
-
-    gptel-quick = {
-      fetcher = "github";
-      owner = "karthink";
-      repo = "gptel-quick";
-    };
-
-    ob-gptel = {
-      fetcher = "github";
-      owner = "jwiegley";
-      repo = "ob-gptel";
-      files = ''("ob-gptel.el")'';
-    };
-
-    qml-ts-mode = {
-      fetcher = "github";
-      owner = "xhcoding";
-      repo = "qml-ts-mode";
-    };
-  };
-
-  # Packages whose upstream source omits Package-Requires headers.
-  extraRequires = {
-    evil-markdown = ["evil" "markdown-mode"];
-    stylus-mode = ["sws-mode"];
-    conda = ["projectile"];
-  };
-
-  # Explicit MELPA :files specs for archive-branch packages whose layout
-  # includes non-Elisp data directories required at runtime.
-  extraFiles = {
-    auctex = ''("*.el" "doc/*.texi" "etc" "images" "latex" "style" (:exclude "lpath.el"))'';
-  };
-
-  packages = [
-    # Core
-    "gcmh"
+  inputs,
+  lib,
+  pkgs,
+}: let
+  archivePackageNames = [
+    # Core (gcmh intentionally omitted on emacs-igc-pgtk)
     "compat"
     "nerd-icons"
     "posframe"
@@ -143,9 +43,6 @@
     "iedit"
     "expreg"
     "evil-textobj-tree-sitter"
-    "evil-ts-obj"
-    "evil-markdown"
-    "evil-quick-diff"
     "undo-fu"
     "undo-fu-session"
     "visual-fill-column"
@@ -161,7 +58,6 @@
     "vundo"
     "yasnippet"
     "yasnippet-capf"
-    "doom-snippets"
     "auto-yasnippet"
     "vimish-fold"
     "evil-vimish-fold"
@@ -179,7 +75,6 @@
     "doom-modeline"
     "diff-hl"
     "dashboard"
-    "doom-dashboard"
     "persp-mode"
     "treemacs"
     "treemacs-nerd-icons"
@@ -231,7 +126,6 @@
     "denote-regexp"
     "denote-solo"
     "denote-explore"
-    "denote-merge"
     "denote-wordcloud"
     "consult-denote"
     "markdown-mode"
@@ -266,9 +160,7 @@
     "acp"
     "agent-shell"
     "gptel"
-    "gptel-quick"
     "gptel-magit"
-    "ob-gptel"
 
     # Tools: notebooks, evaluation, lookup, PDF helpers
     "ein"
@@ -305,7 +197,6 @@
     "python-pytest"
     "qml-mode"
     "qt-pro-mode"
-    "qml-ts-mode"
     "bash-completion"
     "emmet-mode"
     "haml-mode"
@@ -321,4 +212,90 @@
     # Windows
     "ace-window"
   ];
+
+  nativePackageNames = [
+    "ghostel"
+    "evil-ghostel"
+    "jinx"
+    "pdf-tools"
+    "zmq"
+  ];
+
+  customSpecs = {
+    denote-merge = {
+      repo = "protesilaos/denote-merge";
+      requires = ["denote"];
+    };
+    doom-dashboard = {
+      repo = "emacs-dashboard/doom-dashboard";
+      requires = ["dashboard" "nerd-icons"];
+      files = ''(:defaults "banners")'';
+    };
+    doom-snippets = {
+      repo = "doomemacs/snippets";
+      requires = ["yasnippet"];
+      files = ''("doom-snippets*.el" "*-mode")'';
+    };
+    evil-markdown = {
+      repo = "Somelauw/evil-markdown";
+      requires = ["evil" "markdown-mode"];
+    };
+    evil-quick-diff = {
+      repo = "rgrinberg/evil-quick-diff";
+      requires = ["evil"];
+    };
+    evil-ts-obj = {
+      repo = "dvzubarev/evil-ts-obj";
+      requires = ["avy" "evil"];
+      files = ''("lisp/*.el" "README.org")'';
+    };
+    gptel-quick = {
+      repo = "karthink/gptel-quick";
+      requires = ["compat" "gptel"];
+    };
+    ob-gptel = {
+      repo = "jwiegley/ob-gptel";
+      requires = ["gptel"];
+      files = ''("ob-gptel.el")'';
+    };
+    qml-ts-mode = {
+      repo = "xhcoding/qml-ts-mode";
+      requires = [];
+    };
+  };
+
+  customPackageNames = builtins.attrNames customSpecs;
+
+  mkCustomPackages = final: prev:
+    lib.mapAttrs (name: spec: let
+      src = inputs."emacs-${name}";
+      datePrefix = builtins.substring 0 8 (src.lastModifiedDate or "19700101");
+      filesPart =
+        if spec ? files
+        then " :files ${spec.files}"
+        else "";
+    in
+      prev.melpaBuild {
+        pname = name;
+        version = "${datePrefix}.0";
+        inherit src;
+        commit = src.rev;
+        recipe = pkgs.writeText "${name}-recipe" ''
+          (${name} :fetcher github :repo "${spec.repo}"${filesPart})
+        '';
+        packageRequires = map (dep: final.${dep}) spec.requires;
+      })
+    customSpecs;
+
+  select = epkgs:
+    (map (name: epkgs.${name}) (archivePackageNames ++ customPackageNames ++ nativePackageNames))
+    ++ [epkgs.treesit-grammars.with-all-grammars];
+in {
+  inherit
+    archivePackageNames
+    customPackageNames
+    nativePackageNames
+    mkCustomPackages
+    select
+    ;
 }

@@ -94,12 +94,13 @@
 
     # Custom package overlays:
     # - self.overlays.default: local custom packages in pkgs/ (Brave, Brave Origin, etc.)
-    # - emacs-overlay: newer Emacs builds and package sets
+    # - emacs-overlay.overlays.package: 8-hourly upstream MELPA / GNU ELPA / NonGNU ELPA package sets
+    #   (Emacs itself comes from inputs.emacs-overlay.packages.<system>.emacs-igc-pgtk so it hits Cachix)
     # - nix-cachyos-kernel: pinned CachyOS BORE/sched_ext desktop kernel
     # (nixpkgs-wayland overlay intentionally omitted so grim/slurp/imv/wl-clipboard stay cached from nixpkgs)
     overlays = with inputs; [
       self.overlays.default
-      emacs-overlay.overlays.default
+      emacs-overlay.overlays.package
       nix-cachyos-kernel.overlays.pinned
     ];
 
