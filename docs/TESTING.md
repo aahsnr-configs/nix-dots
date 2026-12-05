@@ -266,7 +266,9 @@ nix eval --impure --file tests/security-hardening.nix evalChecks
 nix eval --impure --file tests/gaming.nix evalChecks
 ```
 
-### Step 2 — Run the 5 Zero-VM Behavioral Linux Labs (Pillar 3)
+### Step 2 — Run the Zero-VM Behavioral Linux Labs (Pillar 3)
+Labs 6–8 (firewall, DoT, PIA) are listed after the table and detailed in [EXTENDED_VERIFICATION.md](EXTENDED_VERIFICATION.md#labs-6-8-firewall-dot--pia-behavioural-labs-zero-vm).
+
 Each lab executes real binaries inside isolated Linux namespaces or loopback images—zero VMs, zero host mutations:
 
 | Lab | Command | Root? | What it proves |
@@ -276,6 +278,9 @@ Each lab executes real binaries inside isolated Linux namespaces or loopback ima
 | **3. Isolated OpenSSH (`:47`)** | `nix run .#lab-netns-sshd` | No | Boots real OpenSSH 10.6p2 inside `unshare -Urn` on `127.0.0.1:47` using `aevora`'s exact `sshd_config`, audits with `ssh-audit` (0 critical failures), and proves root & password auth are rejected. |
 | **4. Dual-LUKS2 / LVM / Btrfs Disko** | `sudo nix run .#lab-disko-loopback` | **Yes** | Runs `aevora`'s exact dual-NVMe Disko layout (LUKS2 `cryptlvm` + `cryptlvm2` → LVM `vg0` → `16G` swap + 7 Btrfs subvolumes) on sparse loopback images, tests unmount → remount (catching `nix-community/disko#1263`), and runs `systemd-tmpfiles` `+C` No-CoW checks. Also runs automatically in CI. |
 | **5. Desktop / Hyprland Smoke** | `nix run .#lab-desktop-smoke -- --headless` *(or `--nested`)* | No | Verifies Hyprland, `hy3` / `scrolloverview` plugin `.so` `ldd` linkage, Noctalia v5 (`noctalia/config.toml` + `palettes/stylix.json`), and (in `--nested` mode) live `hyprctl configerrors` + `hyprctl plugins list` inside virtual `kwin_wayland`. |
+| **6. Firewall (netns)** | `nix run .#lab-firewall-netns` | No | Loads the rendered `aevora`/`zephyrus`/killswitch nftables rulesets in an `unshare -Urn` namespace and probes real traffic: default-drop, SSH `:47` rate limit, guest-bridge SSH deny, IPv6/ICMP policy, killswitch reject. |
+| **7. DoT (real systemd-resolved)** | `nix run .#lab-dot-resolved` | No | Runs host `systemd-resolved` against a local DoT fixture: strict DoT answers, fail-closed when DoT is down, wrong-SNI rejected, opportunistic fallback. |
+| **8. PIA profile renderer** | `nix run .#lab-pia-wg-render` | No | Renders WireGuard/OpenVPN NetworkManager keyfiles from API fixtures (modes, DoT off, IPv6 blackhole, credentials handling, failure paths) and validates them with libnm. |
 
 ### Step 3 — Cache Intelligence, Online CI & Burst Builds (Pillars 4 & 5)
 ```bash

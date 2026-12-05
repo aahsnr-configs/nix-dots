@@ -125,6 +125,21 @@ nix run .#lab-desktop-smoke -- --nested --screenshot /tmp/nixdots-hypr.png
 
 ---
 
+## Labs 6–8: Firewall, DoT & PIA Behavioural Labs (Zero VM)
+
+All three run unprivileged (`unshare --user --map-root-user …`) and need no sudo, no network and no VM. They render the **real** module output via `nix eval --offline` (only `modules/system/network`, `secrets`, `openssh`, `virtualization/qemu.nix` and the Podman forward rule are evaluated, so each run takes seconds). Run them from the repo root; when launched from an agent sandbox use a runner that permits `unshare`.
+
+### Lab 6: `nix run .#lab-firewall-netns` ([`nix/labs/firewall-netns.sh`](../nix/labs/firewall-netns.sh))
+Loads the aevora, zephyrus and aevora+PIA-killswitch rulesets into a private "host" netns and wires veth peers for **LAN**, **WAN**, libvirt **`virbr0`**, **`podman0`** and a VPN link (**`proton0`**). Asserts (47 checks): LAN reaches SSH `:47` (v4 + IPv6 ULA) while WAN is silently dropped; `virbr0`/`podman0` guests cannot reach host SSH but get DNS/DHCP (virbr0) and NAT forwarding; LAN↔WAN forwarding dropped; ICMP echo unanswered; per-IP SSH rate limit (`ssh_ratelimit_v4` set populated, other sources unaffected); aevora egress `:53` guard (rejects physical/LAN `:53`, allows `lo`, `virbr0`, VPN ifaces and DoT `:853`); zephyrus has no guard; the killswitch rejects non-tunnel egress (TCP reset, IPv6 included) while tunnel, LAN, `udp/1337` and DoT stay open. `nft log` and the `socket cgroupv2` rule cannot run in a netns (the cgroup rule is stripped; verify it live).
+
+### Lab 7: `nix run .#lab-dot-resolved` ([`nix/labs/dot-resolved.sh`](../nix/labs/dot-resolved.sh))
+Runs the host's real `systemd-resolved` (needs `/usr/lib/systemd/systemd-resolved` or `RESOLVED_BIN_OVERRIDE`, plus a `/etc/subuid` range for `unshare --map-auto`) with the rendered aevora/zephyrus `resolved.conf` against a local fixture impersonating Quad9/Cloudflare (addresses on `lo`, throw-away CA, SNI-matching certificate). Asserts (8 checks): strict mode resolves over DoT; strict **fails closed** when only plaintext DNS exists; strict **rejects a wrong-SNI certificate**; opportunistic mode falls back to plaintext and prefers DoT when available. The `connection-vpn-dot` per-link exemption needs NetworkManager and cannot run here — check live with `resolvectl status wgpia0`.
+
+### Lab 8: `nix run .#lab-pia-wg-render` ([`nix/labs/pia-wg-render.sh`](../nix/labs/pia-wg-render.sh))
+Runs `pia-refresh` against fixture JSON (no network) and asserts 25 properties of the generated profiles: `0600`, WireGuard endpoint/keepalive/`allowed-ips = 0.0.0.0/0;::/0;`, dummy ULA address for the IPv6 blackhole, `dns-over-tls=0`, `autoconnect=false`, OpenVPN remote/cipher/auth, credentials substituted correctly (including passwords with spaces), deterministic UUIDs, no temp files left, rejection of non-`OK` `addKey` replies, unknown regions and missing credentials. When PyGObject/`libnm` is available it also validates both profiles with NetworkManager's own parser ([`nix/labs/nm-keyfile-verify.py`](../nix/labs/nm-keyfile-verify.py)).
+
+---
+
 ## 4. Full-Closure Behavioral Labs (Requires Online Cache)
 
 Run the full-closure modes of Labs 1 and 2 after upstream binaries are cached:

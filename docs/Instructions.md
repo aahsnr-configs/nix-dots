@@ -327,20 +327,70 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 
 ### Emacs (`modules/home/emacs/`)
 
-- Restart the user daemon after a rebuild so it picks up the new `emacs-pgtk` binary, `LSP_USE_PLISTS=true`, and compiled `ar-emacs-config` (shared macros live in [`modules/home/emacs/config/macros.nix`](../modules/home/emacs/config/macros.nix)):
+- **Binary & packages architecture:**
+  - **Emacs binary:** `inputs.emacs-overlay.packages.<system>.emacs-igc-pgtk` (Pure GTK native Wayland + MPS incremental/generational garbage collector). `emacs-overlay` intentionally omits `inputs.nixpkgs.follows = "nixpkgs"` in [`flake.nix`](../flake.nix) so the pre-built `emacs-igc-pgtk` binary matches `nix-community`'s Hydra lock and hits `https://nix-community.cachix.org` without local C/native-comp rebuilds.
+  - **Elisp & native packages:** [`modules/system/nix/default.nix`](../modules/system/nix/default.nix) applies `emacs-overlay.overlays.package` (refreshed every 8 hours from upstream MELPA, GNU ELPA, and NonGNU ELPA). Package selection and the 9 custom upstream GitHub packages (absent from MELPA/ELPA and pinned as `flake = false` inputs in [`flake.nix`](../flake.nix)) live in [`modules/home/emacs/packages.nix`](../modules/home/emacs/packages.nix), with minimal compile-time overrides (`LSP_USE_PLISTS=true` and patching `emacs-zmq` so `emacs_module_init` preserves MPS's `SIGSEGV` barrier handler) in [`modules/home/emacs/overrides.nix`](../modules/home/emacs/overrides.nix).
+  - **Native Elisp configuration:** All 14 config files under [`modules/home/emacs/config/`](../modules/home/emacs/config/init.el) are plain `.el` files (shared macros live in [`modules/home/emacs/config/ar-macros.el`](../modules/home/emacs/config/ar-macros.el)) backed by a single Nix-generated `ar-nix-env.el` exporting Stylix palette colors and XDG fallback paths, compiled into `ar-emacs-config`. Because MPS IGC handles memory collection incrementally, `gcmh` is not installed and legacy `gc-cons-*` tuning in [`early-init.el`](../modules/home/emacs/config/early-init.el) is guarded behind `(unless (featurep 'mps) ...)`.
+- Restart the user daemon after a rebuild so it picks up the new `emacs-igc-pgtk` binary, `LSP_USE_PLISTS=true`, and compiled `ar-emacs-config`:
   ```bash
   systemctl --user restart emacs
   ```
 - **`agent-shell` (`SPC o a p` / `SPC o a g` / `SPC o a a`):** Uses `GEMINI_API_KEY` automatically if exported (e.g., via `agenix` `geminiApiKey`) or reads `/run/agenix/gemini-api-key` directly, otherwise falls back to interactive OAuth (`:login t`; run `gemini` once in a terminal for OAuth).
 - **`gptel` (`SPC o a ...`):** Uses `GEMINI_API_KEY`, `/run/agenix/gemini-api-key`, or `~/.authinfo.gpg` for `generativelanguage.googleapis.com`.
 - **Migrating from Bazzite / Elpaca:** Back up or delete leftover `~/.local/share/emacs/elpaca` or `~/.emacs.d` so they do not shadow Nix-managed `~/.config/emacs`.
-- **Manual Emacs package updates:**
-  ```bash
-  nix run .#update-emacs-packages
-  nix run .#update-emacs-packages -- --check
-  nix run .#update-emacs-packages -- --package magit --package gptel
-  ```
-  To add a pure-Elisp package: add it to [`modules/home/emacs/upstream/manifest.nix`](../modules/home/emacs/upstream/manifest.nix), run `nix run .#update-emacs-packages`, and commit `manifest.nix` + `lock.json`.
+- **Updating & adding Emacs packages:**
+  - Weekly updates are unified into [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml). To update manually:
+    ```bash
+    nix flake update emacs-overlay
+    # Or update one of the 9 custom GitHub inputs (e.g., emacs-denote-merge):
+    nix flake update emacs-denote-merge
+    ```
+  - To add a MELPA / GNU ELPA / NonGNU ELPA package: add its name to `archivePackageNames` in [`modules/home/emacs/packages.nix`](../modules/home/emacs/packages.nix).
+  - To add a GitHub package absent from MELPA/ELPA: add a `flake = false` input `emacs-<name>` to [`flake.nix`](../flake.nix), add its recipe entry to `customSpecs` in [`modules/home/emacs/packages.nix`](../modules/home/emacs/packages.nix), and run `nix flake lock`.
+- **Validate that Emacs packages are pulled from `emacs-overlay` (not stale `nixpkgs`):**
+  1. Confirm `elpaPackages`, `nongnuPackages`, and `melpaPackages` resolve directly from `inputs.emacs-overlay` (and compare against plain `inputs.nixpkgs`):
+     ```bash
+     nix eval --no-write-lock-file --json '.#nixosConfigurations.aevora' --apply 'cfg: let
+       ep = cfg.pkgs.emacsPackagesFor cfg.config.home-manager.users.ahsan.programs.emacs.package;
+       overlayStore = toString cfg._module.specialArgs.inputs.emacs-overlay;
+       overlayMelpa = builtins.fromJSON (builtins.readFile "${overlayStore}/repos/melpa/recipes-archive-melpa.json");
+       magitRecipe = builtins.head (builtins.filter (x: x.ename == "magit") overlayMelpa);
+       nixpkgsPlain = import cfg._module.specialArgs.inputs.nixpkgs { system = "x86_64-linux"; };
+       epPlain = nixpkgsPlain.emacsPackagesFor nixpkgsPlain.emacs-pgtk;
+     in {
+       emacsOverlayStore = overlayStore;
+       elpaFromOverlay = builtins.substring 0 (builtins.stringLength overlayStore) (builtins.unsafeGetAttrPos "vertico" ep.elpaPackages).file == overlayStore;
+       nongnuFromOverlay = builtins.substring 0 (builtins.stringLength overlayStore) (builtins.unsafeGetAttrPos "evil" ep.nongnuPackages).file == overlayStore;
+       melpaMagitRevMatchesOverlay = (ep.melpaPackages.magit.src.rev or "") == magitRecipe.unstable.commit;
+       overlayMagitVer = ep.melpaPackages.magit.version;
+       nixpkgsMagitVer = epPlain.melpaPackages.magit.version;
+     }'
+     ```
+     All three `*FromOverlay` / `*MatchesOverlay` flags must be `true`, and `overlayMagitVer` tracks `emacs-overlay`'s 8-hourly snapshot rather than `nixpkgsMagitVer`.
+  2. Confirm the actual installed Home Manager closure (`programs.emacs.finalPackage.deps.explicitRequires`) uses those exact `emacs-overlay` derivations across MELPA (`magit`), GNU ELPA (`denote`), and NonGNU ELPA (`org-contrib`):
+     ```bash
+     nix eval --no-write-lock-file --json '.#nixosConfigurations.aevora' --apply 'cfg: let
+       ep = cfg.pkgs.emacsPackagesFor cfg.config.home-manager.users.ahsan.programs.emacs.package;
+       installed = cfg.config.home-manager.users.ahsan.programs.emacs.finalPackage.deps.explicitRequires;
+       findPkg = name: builtins.head (builtins.filter (x: (x.pname or "") == name) installed);
+       instMagit = findPkg "magit";
+       instDenote = findPkg "denote";
+       instOrgContrib = findPkg "org-contrib";
+     in {
+       magitMatchesMelpaOverlay = instMagit.drvPath == ep.melpaPackages.magit.drvPath;
+       denoteMatchesElpaOverlay = instDenote.drvPath == ep.elpaPackages.denote.drvPath;
+       orgContribMatchesNongnuOverlay = instOrgContrib.drvPath == ep.nongnuPackages.org-contrib.drvPath;
+       installedMagitRev = instMagit.src.rev or null;
+       overlayMagitRev = ep.melpaPackages.magit.src.rev or null;
+     }'
+     ```
+  3. Confirm `emacs-igc-pgtk` hits `https://nix-community.cachix.org` (dry-run — should list `emacs-igc-pgtk` under paths to be *fetched*, not *built*; allow ~30–90 min after a fresh `emacs-overlay` commit for Hydra to publish):
+     ```bash
+     nix build --dry-run --no-link \
+       --option extra-substituters https://nix-community.cachix.org \
+       --option extra-trusted-public-keys nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= \
+       '.#nixosConfigurations.aevora.config.home-manager.users.ahsan.programs.emacs.package'
+     ```
 - **Re-enabling legacy Doom Emacs ([`modules/home/doom/`](../modules/home/doom/default.nix)):** Re-add `nix-doom-emacs-unstraightened` to `flake.nix`, run `nix flake lock`, and uncomment `./doom` in [`modules/home/default.nix`](../modules/home/default.nix).
 
 ### Neovim (`modules/home/nvim/`)
@@ -389,7 +439,7 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 
 ### QEMU/KVM + `libvirt` ([`modules/system/virtualization/qemu.nix`](../modules/system/virtualization/qemu.nix))
 
-- Preconfigured with `virt-manager`, `swtpm` (TPM 2.0 for Windows 11/Secure Boot), `virtiofsd`, SPICE USB redirection, `virtio-win`, `virbr0` trusted on firewall, and `ahsan` in `kvm` + `libvirtd`.
+- Preconfigured with `virt-manager`, `swtpm` (TPM 2.0 for Windows 11/Secure Boot), `virtiofsd`, SPICE USB redirection, `virtio-win`, least-privilege `virbr0` firewall rules (DHCP `67`/`547` + DNS `53` + NAT forward only; guests cannot reach host SSH/services), and `ahsan` in `kvm` + `libvirtd`.
 - Enable the default NAT network once if not yet active:
   ```bash
   sudo virsh net-autostart default
@@ -437,8 +487,7 @@ Run `topgrade` to update non-Nix tools (Flatpaks, Podman images, language-local 
 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)                                             | PRs, pushes to `master`, manual       | 4-stage Zero-VM DAG: `gate-fast` (Pillars 1 & 2 + `Mic92/hestia@v3`), `lab-storage` (`lab-disko-loopback`), `pr-telemetry`, and `closure-build-and-cache` (`nothing-but-nix@v12` + pluggable private cache push) |
 | [`.github/workflows/hestia-gc.yml`](../.github/workflows/hestia-gc.yml)                               | Daily 01:30 UTC / 07:30, manual       | Prunes unused Hestia cache entries (`Mic92/hestia@v3` + `hestia gc`) within GitHub's 10 GB repository GHA cache quota                                                                          |
 | [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Sat 21:00 UTC / Sun 03:00             | Runs `nix run .#update-upstream-packages`, builds updated `pkgs/*`, evaluates both hosts, and opens a PR for CI verification                                               |
-| [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml)                         | Sun 22:00 UTC / Mon 04:00             | Runs `nix flake update`, evaluates `aevora` & `zephyrus` with job-level `NIX_CONFIG`, and opens a PR for CI verification                                                   |
-| [`.github/workflows/emacs-packages-update.yml`](../.github/workflows/emacs-packages-update.yml)       | Mon 23:00 UTC / Tue 05:00             | Runs `nix run .#update-emacs-packages`, evaluates Emacs config, and opens a PR for CI verification                                                                         |
+| [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml)                         | Sun 22:00 UTC / Mon 04:00             | Runs `nix flake update` (including `emacs-overlay` and custom Emacs GitHub pins), evaluates `aevora` & `zephyrus` with job-level `NIX_CONFIG`, and opens a PR for CI verification |
 
 ### One-Time GitHub Repository Settings (for CI, Auto-Merge & Private Binary Caches)
 
@@ -491,6 +540,9 @@ nix build --no-link \
 nix run .#lab-hm-activation -- --mode fast
 nix run .#lab-sandboxes
 nix run .#lab-netns-sshd
+nix run .#lab-firewall-netns
+nix run .#lab-dot-resolved
+nix run .#lab-pia-wg-render
 
 # Parse, format & lint changed Nix files (ignore Statix's `{...}:` -> `_:` style warning)
 nix-instantiate --parse <changed-file.nix>
@@ -522,14 +574,14 @@ This section summarizes the full host and user security posture in `nix-dots`, h
 
 | Layer                               | Source Module                                                                                                                                                                                                                                   | Active Controls                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | :---------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Boot & Disk**                     | [`modules/system/kernel/bootloader.nix`](../modules/system/kernel/bootloader.nix), [`hosts/aevora/disko.nix`](../hosts/aevora/disko.nix), [`hosts/aevora/preservation.nix`](../hosts/aevora/preservation.nix)                                   | Full-disk LUKS2 encryption (dual-NVMe on `aevora` with ephemeral `tmpfs` `/` via `preservation`; LUKS on `zephyrus`), `systemd-boot` with `editor = false`, `boot.tmp.cleanOnBoot = true`. Persistent state on `aevora` includes OpenSSH host keys directly on `/persist/etc/ssh/`, `/var/lib/swtpm-localca`, `/var/lib/ipp-usb`, `/var/lib/fwupd`, `/var/lib/chrony`, `/var/lib/colord`, `/var/lib/udisks2`, `/var/lib/lastlog`, and `/var/lib/logrotate` (`/var/log/audit` sits on the compressed `@log` subvolume). |
+| **Boot & Disk**                     | [`modules/system/kernel/bootloader.nix`](../modules/system/kernel/bootloader.nix), [`hosts/aevora/disko.nix`](../hosts/aevora/disko.nix), [`hosts/aevora/preservation.nix`](../hosts/aevora/preservation.nix)                                   | Full-disk LUKS2 encryption (dual-NVMe on `aevora` with ephemeral `tmpfs` `/` via `preservation`; LUKS on `zephyrus`), root-only `/boot` ESP permissions (`fmask=0077,dmask=0077`, kernel-equivalent to `umask=0077`, enforced by Nix contract checks across `aevora`, `zephyrus`, and `aevora-usb`), `systemd-boot` with `editor = false`, `boot.tmp.cleanOnBoot = true`. Persistent state on `aevora` includes OpenSSH host keys directly on `/persist/etc/ssh/`, `/var/lib/swtpm-localca`, `/var/lib/ipp-usb`, `/var/lib/fwupd`, `/var/lib/chrony`, `/var/lib/colord`, `/var/lib/udisks2`, `/var/lib/lastlog`, and `/var/lib/logrotate` (`/var/log/audit` sits on the compressed `@log` subvolume). |
 | **Kernel Memory, Exec & Coredumps** | [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix), [`modules/system/security/default.nix`](../modules/system/security/default.nix)                                                                                | Boot params: `page_alloc.shuffle=1`, `slab_nomerge`, `vsyscall=none`. Sysctls: `kernel.kptr_restrict = 2`, `kernel.dmesg_restrict = 1`, `kernel.yama.ptrace_scope = 1`, `kernel.perf_event_paranoid = 2`, `kernel.unprivileged_bpf_disabled = 2`, `net.core.bpf_jit_harden = 1`, `vm.unprivileged_userfaultfd = 0`, `dev.tty.ldisc_autoload = 0`, `kernel.kexec_load_disabled = 1` (blocks live kernel swap while preserving hibernation), `kernel.randomize_va_space = 2`, `vm.mmap_min_addr = 65536`, `fs.suid_dumpable = 0`, `kernel.sysrq = 0`. Zero-payload `systemd-coredump` (`Storage = "none"`, `ProcessSizeMax = 0`), `DefaultLimitCORE = "0"`, PAM soft + hard `core = 0`. |
 | **VFS Aliasing Protection**         | [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix)                                                                                                                                                                 | `fs.protected_hardlinks = 1`, `fs.protected_symlinks = 1`, `fs.protected_fifos = 2`, `fs.protected_regular = 2` (reinforces path-based AppArmor MAC against link-aliasing attacks).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **Firewall, DNS, Time & Firmware**  | [`modules/system/network/default.nix`](../modules/system/network/default.nix), [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix), [`modules/system/security/default.nix`](../modules/system/security/default.nix) | `nftables` firewall (`backend = "nftables"`, `allowPing = false`, `checkReversePath = "loose"`, `logReversePathDrops = true`, `autoLoadConntrackHelpers = false`, `connectionTrackingModules = []`, compatible with `libvirtd` + Podman), `systemd-resolved` (`DNSOverTLS = "opportunistic"`, `DNSSEC = "allow-downgrade"`, `LLMNR = "false"`, `MulticastDNS = "false"` so Avahi owns `.local` printers), `chrony` with `enableNTS = true` (Cloudflare/Netnod/PTB NTS servers, `minsources 2`), `services.fwupd.enable = true`, IPv4/IPv6 source routing & ICMP redirects disabled, `icmp_echo_ignore_broadcasts = 1`, `tcp_syncookies = 1`, `tcp_rfc1337 = 1`, `bbr` + `cake` + `tcp_fastopen = 3`.                   |
+| **Firewall, DNS, Time & Firmware**  | [`modules/system/network/default.nix`](../modules/system/network/default.nix), [`modules/system/network/firewall.nix`](../modules/system/network/firewall.nix), [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix), [`modules/system/security/default.nix`](../modules/system/security/default.nix) | Hardened `nftables` firewall (`backend = "nftables"`, `rejectPackets = false`, `allowPing = false`, `filterForward = true` with explicit `virbr0` NAT egress, least-privilege `virbr0` DHCP/DNS-only input, `checkReversePath = "loose"`, `logReversePathDrops = true`, `autoLoadConntrackHelpers = false`, `connectionTrackingModules = []`, non-SYN new TCP drops, rate-limited SYN drop logging, LAN/Tailscale CIDR-scoped + `4/min` per-IP rate-limited SSH `:47`, and optional `nixDots.firewall.services.*` toggles). `systemd-resolved` uses SNI-authenticated Quad9 + Cloudflare DoT (`#dns.quad9.net`, `#cloudflare-dns.com`, `Domains = ["~."]`), strict `DNSOverTLS = "true"` + outbound `:53` plaintext-DNS leak guard (`nixdots-egress`) on `aevora`, `"opportunistic"` on `zephyrus` (captive-portal friendly), NetworkManager `connection-vpn-dot` exemption (`connection.dns-over-tls = 0` on `wireguard`/`tun`/`proton*`/`pvpn*` so ProtonVPN `10.2.0.1:53` works; every PIA profile also sets it explicitly), `DNSSEC = "allow-downgrade"`, `LLMNR = "false"`, `MulticastDNS = "false"` (Avahi owns `.local` printers). `chrony` with `enableNTS = true` (`minsources 2`), `services.fwupd.enable = true`, IPv4/IPv6 source routing & ICMP redirects disabled, `icmp_echo_ignore_broadcasts = 1`, `tcp_syncookies = 1`, `tcp_rfc1337 = 1`, `bbr` + `cake` + `tcp_fastopen = 3`. |
 | **Blacklisted Modules**             | [`modules/system/kernel/hardening.nix`](../modules/system/kernel/hardening.nix)                                                                                                                                                                 | Blocks unused network protocols (`ax25`, `netrom`, `rose`, `esp4`, `esp6`, `rxrpc`) and 18 rare/legacy filesystems (`adfs`, `affs`, `bfs`, `befs`, `cramfs`, `efs`, `exofs`, `freevxfs`, `hfs`, `hpfs`, `jfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `sysv`, `ufs`). `ntfs`/`ntfs3` is intentionally kept unblocked for Windows USB drives.                                                                                                                                                                                                                                                                                                                                                                       |
 | **Auth, Sudo, Polkit & Hardware**   | [`modules/system/security/default.nix`](../modules/system/security/default.nix), [`modules/home/keyring/default.nix`](../modules/home/keyring/default.nix), [`modules/system/portal/default.nix`](../modules/system/portal/default.nix)         | `sudo` (`execWheelOnly = true`, `withInsults = true`, `use_pty`, `timestamp_timeout=5`, `passwd_tries=3`), `polkit`, `rtkit`, `jitterentropy-rngd`, `hardware.ledger.enable = true`, `gnome-keyring` (`secrets` only; `ssh-agent` owns `SSH_AUTH_SOCK`), `xdg.portal` (`hyprland` + `gtk`, with `org.freedesktop.impl.portal.Secret` routed explicitly to `gnome-keyring`). `security.allowUserNamespaces = true` and `security.allowSimultaneousMultithreading = true` remain enabled for NixPak/bwrap/Podman and full desktop performance. |
 | **Systemd Service Sandboxing**      | [`modules/system/security/systemd-hardening.nix`](../modules/system/security/systemd-hardening.nix), [`modules/system/printing/default.nix`](../modules/system/printing/default.nix)                                                            | Targeted systemd sandboxing drop-ins for `cups` (`cups-browsed` disabled via `browsing = false` + `browsed.enable = false`), `ratbagd`, `flatpak-repo`, and `jitterentropy`. |
-| **OpenSSH Server**                  | [`modules/system/openssh/default.nix`](../modules/system/openssh/default.nix)                                                                                                                                                                   | Port `47`, key-only (`PasswordAuthentication = false`, `KbdInteractiveAuthentication = false`, `PubkeyAuthentication = true`), `PermitRootLogin = "no"`, `AllowUsers = ["ahsan"]`, `AllowGroups = ["wheel"]`, `PermitTunnel = false`, `PermitUserEnvironment = false`, `GatewayPorts = "no"`, `AllowTcpForwarding = false`, `AllowAgentForwarding = false`, `X11Forwarding = false`, `LoginGraceTime = 30`, `MaxAuthTries = 3`, `MaxSessions = 2`, `ClientAliveCountMax = 2`, `TCPKeepAlive = false`, `UseDns = false`, `LogLevel = "VERBOSE"`.                                                                                                                                                                        |
+| **OpenSSH Server**                  | [`modules/system/openssh/default.nix`](../modules/system/openssh/default.nix), [`modules/system/network/firewall.nix`](../modules/system/network/firewall.nix)                                                                                                                                                                   | Port `47`, `openFirewall = false` (firewall access is restricted to RFC1918 LAN + Tailscale `100.64.0.0/10` + IPv6 ULA/link-local with per-IP `4/min` nftables rate limiting; `virbr0` and `podman*` guests are explicitly denied via `nixDots.firewall.ssh.denyInterfaces`), key-only (`PasswordAuthentication = false`, `KbdInteractiveAuthentication = false`, `PubkeyAuthentication = true`), `PermitRootLogin = "no"`, `AllowUsers = ["ahsan"]`, `AllowGroups = ["wheel"]`, `PermitTunnel = false`, `PermitUserEnvironment = false`, `GatewayPorts = "no"`, `AllowTcpForwarding = false`, `AllowAgentForwarding = false`, `X11Forwarding = false`, `LoginGraceTime = 30`, `MaxAuthTries = 3`, `MaxSessions = 2`, `ClientAliveCountMax = 2`, `TCPKeepAlive = false`, `UseDns = false`, `LogLevel = "VERBOSE"`. |
 | **Linux Audit (`auditd`)**          | [`modules/system/security/auditd.nix`](../modules/system/security/auditd.nix)                                                                                                                                                                   | `audit-4.2.1` enabled by default (`backlogLimit = 8192`, `failureMode = "printk"`, `ENRICHED` logs capped at ~256 MiB on `@log`, `SUSPEND` on low disk, Boot #1 guaranteed paths, `nixdots-audit-report` CLI).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **Antivirus (`clamav`)**            | [`modules/system/security/default.nix`](../modules/system/security/default.nix), [`modules/system/security/apparmor/services.nix`](../modules/system/security/apparmor/services.nix)                                                            | Daily `clamav-freshclam` signature updates (`frequency = 1`), confined in **enforce** mode by `nixdots-clamav-freshclam`. Run on-demand scans with `clamscan -r --infected <path>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
@@ -655,9 +707,11 @@ sudo nixdots-aa-status
 # 2. Verify auditd health, zero lost events, AppArmor AVCs, and recent security alerts
 sudo nixdots-audit-report today
 
-# 3. Verify nftables firewall, encrypted DNS, NTS time sync, firmware daemon, SSH port 47 & sysctls
-sudo nft list ruleset | head -n 40
+# 3. Verify nftables firewall, encrypted DNS, egress :53 guard, NTS time sync, firmware daemon, SSH port 47 & sysctls
+sudo nft list ruleset
 resolvectl status
+resolvectl query --cache=no example.com
+dig @8.8.8.8 example.com             # on aevora: should fail immediately (admin-prohibited by nixdots-egress)
 chronyc -N authdata
 fwupdmgr get-devices
 ss -tlnp | grep ':47'
@@ -667,6 +721,52 @@ sysctl kernel.kptr_restrict kernel.dmesg_restrict kernel.yama.ptrace_scope kerne
 ls -la /run/agenix
 systemctl status clamav-freshclam.timer
 ```
+
+**Firewall & Encrypted DNS Day-to-Day Operations:**
+
+- **Stop DHCP router DNS probes on persistent home profiles (run once per saved NetworkManager profile; persisted under `/etc/NetworkManager/system-connections` on `aevora`):**
+  ```bash
+  nmcli connection show
+  nmcli connection modify "<CONNECTION_NAME>" ipv4.ignore-auto-dns yes ipv6.ignore-auto-dns yes
+  nmcli connection up "<CONNECTION_NAME>"
+  ```
+- **Temporarily open a dev server port without rebuilding** (auto-clears on reboot or `reset`):
+  ```bash
+  sudo nixos-firewall-tool open tcp 8000
+  sudo nixos-firewall-tool show
+  sudo nixos-firewall-tool reset
+  ```
+- **Declarative LAN service toggles** in [`modules/system/network/firewall.nix`](../modules/system/network/firewall.nix) (all `false` by default): `nixDots.firewall.services.kdeConnect.enable`, `nixDots.firewall.services.syncthing.enable`, `nixDots.firewall.services.localSend.enable`, and `nixDots.firewall.ssh.restrictToPrivateCidrs`.
+- **Captive portals (if strict DoT is ever enabled on a mobile link):** temporarily relax DoT on the Wi-Fi interface with `sudo resolvectl dnsovertls <iface> opportunistic` to complete portal login, then restore `sudo resolvectl dnsovertls <iface> yes`.
+- **Wrong clock → no DNS (strict DoT on `aevora`):** TLS certificates fail validation when the RTC is badly wrong, which also stops `chrony` NTS from resolving its servers. Recover with `sudo resolvectl dnsovertls <iface> opportunistic`, fix the time (`sudo chronyc makestep` or `sudo date -s ...`), then restore `sudo resolvectl dnsovertls <iface> yes`.
+- **Libvirt / Podman guests can never SSH into the host:** `nixDots.firewall.ssh.denyInterfaces` (`virbr0`, `podman*`) drops host `:47` from those bridges even though their RFC1918 addresses would otherwise match the LAN CIDR rule. Rootful Podman bridges are forwarded explicitly (`iifname "podman*" accept`); libvirt NAT keeps `virbr0` forwarding.
+- **`log` rules cannot be tested in the netns lab** (nft `log` is silent in non-init network namespaces). After a rebuild, verify live: `sudo journalctl -k -g 'nixos-fw'`.
+
+**Private Internet Access (PIA) VPN via NetworkManager — WireGuard default, OpenVPN fallback:**
+
+Implemented by [`modules/system/network/vpn-pia.nix`](../modules/system/network/vpn-pia.nix) (`nixDots.vpn.pia.*`, enabled on both hosts in [`nix/lib/mkHost.nix`](../nix/lib/mkHost.nix)) plus the tray GUI in [`modules/home/network-manager-applet/default.nix`](../modules/home/network-manager-applet/default.nix). NetworkManager is only the VPN client; the servers are PIA's, so a PIA subscription is required.
+
+- **How it works:** PIA WireGuard has no static configs. `pia-refresh@.service` (root, sandboxed, `LoadCredential`) logs in to PIA's API, picks the lowest-latency server per region, registers a fresh key (`addKey`), and writes runtime profiles `PIA WG <Region>` / `PIA OVPN <Region>` into `/run/NetworkManager/system-connections` (RAM only, `0600`, never in the Nix store or git). A timer refreshes them every 12 h (PIA's login token lasts 24 h); a polkit rule lets only `ahsan` start `pia-refresh@*.service`.
+- **Regions:** `singapore` (default), `japan`, `india`, `hongkong` (`nixDots.vpn.pia.regions`).
+- **Credentials (one-time, never in git):** the module reads `PIA_USER=` and `PIA_PASS=` lines.
+  - *Phase 1 (agenix off, default):* `sudo install -d -m700 /etc/nixdots && sudo install -m600 /dev/stdin /etc/nixdots/pia.env` then type `PIA_USER=p1234567` + `PIA_PASS=...` and press Ctrl-D (`/etc/nixdots` is preserved on `aevora`).
+  - *Phase 2 (agenix on):* `agenix -e secrets/pia-credentials.age` with the same two lines, then set `nixDots.secrets.piaCredentials.enable = true` (decrypts to root-only `/run/agenix/pia-credentials`, picked up automatically).
+- **Connect / disconnect:** tray icon (nm-applet lists every `PIA WG …` / `PIA OVPN …` profile) or CLI/desktop entries `pia-connect [region] [wireguard|openvpn]` (WireGuard first, automatic OpenVPN fallback) and `pia-disconnect`. Nothing connects at boot. Re-run `pia-connect` whenever a connection goes stale: PIA expires WireGuard keys after inactivity, so it always registers a fresh key first.
+- **DNS / IPv6:** every PIA profile sets `connection.dns-over-tls=0` (PIA's DNS is plaintext *inside* the tunnel; global strict DoT is untouched) and uses PIA's resolver with a `~` routing domain. `wg*`/`tun*` are exempt from the egress `:53` guard. The WireGuard profile routes `::/0` into the tunnel (dummy ULA address) so IPv6 is blackholed instead of leaking; OpenVPN has no IPv6, so IPv6 only stays fully blocked with the killswitch on.
+- **Optional killswitch (off by default):** `nixDots.vpn.pia.killSwitch.enable = true` adds `table inet nixdots-vpn-killswitch` (rejects all non-tunnel egress except loopback, LAN/DHCP, PIA endpoints `udp 1197/1337`, the refresh service's login/key registration via `pia.slice`, and DoT `tcp/853` so PIA hostnames resolve while the VPN is down). Time sync (NTS) and normal browsing stop until the VPN is up; `nixDots.vpn.pia.killSwitch.allowDoT = false` removes the DoT hole (OpenVPN then cannot resolve PIA hostnames).
+- **PIA CA:** pinned by hash (`ca.rsa.4096.crt` from PIA's official `manual-connections` repo, identical to `openvpn-strong.zip`); the build fails loudly if PIA ever rotates it.
+- **Verify after a rebuild:**
+  ```bash
+  systemctl status pia-refresh.timer && sudo systemctl start pia-refresh@all.service
+  nmcli -f NAME,TYPE connection show | grep PIA
+  pia-connect                              # WireGuard + Singapore
+  curl -s https://www.privateinternetaccess.com/site-api/exposed-check | head -c 200   # or check your IP
+  resolvectl status wgpia0                 # DNS over TLS off, PIA DNS present
+  curl -6 --max-time 5 https://ifconfig.co || echo "no IPv6 leak (expected)"
+  pia-connect hongkong openvpn             # OpenVPN fallback path
+  pia-disconnect
+  ```
+- **Tests (zero VM):** `nix run .#lab-pia-wg-render` (profile renderer + libnm validation), `nix run .#lab-firewall-netns` (rulesets incl. killswitch), `nix run .#lab-dot-resolved` (real `systemd-resolved`); see [`EXTENDED_VERIFICATION.md`](EXTENDED_VERIFICATION.md#labs-6-8-firewall-dot--pia-behavioural-labs-zero-vm).
 
 **Emergency Boot Recovery (`no-apparmor` specialisation):**
 

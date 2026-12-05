@@ -4,13 +4,15 @@
 
 - [ ] Determine if there a cli, tool or a custom way to ingest files and feed the context to the LLM for the task in the prompt
 
-- [ ] Analyze the emacs module to determine if there is a more elegant way to setup
+- [x] Analyze the emacs module to determine if there is a more elegant way to setup
 
-- [ ] Is gcmh really needed for nix managed emacs config.
+- [x] Is gcmh really needed for nix managed emacs config.
 
-- [ ] Add umask=0077 on /boot + DNSOverTLS = "true"
+- [x] Add umask=0077 on /boot + DNSOverTLS = "true"
 
-- [ ] Leave antigravity as is. Only add rtk plugin, keenable and keenable select and then selectively add the skills from
+- [x] Audit/test the nftables firewall + DoT (labs 6–7) and add PIA VPN via NetworkManager (WireGuard default, OpenVPN fallback, tray GUI; lab 8)
+
+- [ ] Leave antigravity as is. Only add rtk plugin, keenable and keenable select and then selectively add the skills from. Add caveman as cli
 
 - [ ] https://github.com/NixOS/nixpkgs/blob/master/lib/systems/architectures.nix
 
@@ -184,6 +186,177 @@ Look at $HOME and $HOME/.config and port the following config files to NixOS
 
 ## Plugins
 
-- [ ] agy-fast + rtk + billion-context
+- [ ] agy-fast + rtk + billion-context + caveman-cli only
 
 - [x] token-optimizer [https://github.com/alexgreensh/token-optimizer] `TODO` Determmine if token-optimizer add any benefit alongside agy-fast + rtk + billion-context. [Answer:] token-optimizer cannot be used since it is in beta for antigravity.
+
+---
+
+---
+
+---
+
+# Top 3 Agent Skills for Emacs Lisp & Emacs Configuration
+
+These three skills cover distinct layers—idiomatic Emacs Lisp code quality, Emacs configuration and debugging, and live Emacs introspection—without duplicating instructions in your context window.
+
+---
+
+## 1. `emacs-lisp` (`jkitchin/skillz` / `jkitchin/knowhow`)
+
+**Best for:** Writing idiomatic Emacs Lisp
+
+Enforces Bozhidar Batsov's Emacs Lisp Style Guide, including lexical binding headers, package-prefixed public symbols, `defcustom`, autoload cookies, macro `declare` forms, docstrings, and graceful error handling. Beyond its 18.1 KB `SKILL.md`, it bundles a 10.6 KB `QUICK_REFERENCE.md` and four working `.el` templates (`library-functions.el`, `major-mode.el`, `minor-mode.el`, and `package-template.el`), and holds a Grade A (100/100) security scan on Skills Directory.
+
+- **Install:**
+  ```bash
+  npx -y skills add jkitchin/skillz --skill emacs-lisp
+  ```
+  _(Alternatively installable via `jkitchin/knowhow`)_
+- **Links:**
+  - [Skills Directory Audit & Preview](https://www.skillsdirectory.com/skills/jkitchin-emacs-lisp)
+  - [GitHub (`jkitchin/knowhow`)](https://github.com/jkitchin/knowhow)
+
+---
+
+## 2. `emacs-configuration-assistant` (`captainflasmr/ollama-buddy`)
+
+**Best for:** Configuring and debugging Emacs
+
+Fills the configuration gap that pure language-style skills skip, holding a Grade A rating on Skills Directory. Because `captainflasmr` maintains modular skills inside `.agents/skills/`, you can install just `emacs-configuration-assistant` and optionally add `elisp-debugging-guide` from the same repository without pulling in unrelated skills.
+
+- **Install:**
+  ```bash
+  npx skills add https://github.com/captainflasmr/ollama-buddy --skill emacs-configuration-assistant
+  ```
+- **Links:**
+  - [GitHub (`captainflasmr/ollama-buddy`)](https://github.com/captainflasmr/ollama-buddy)
+  - [Skills Directory (`emacs-configuration-assistant`)](https://www.skillsdirectory.com/skills/captainflasmr-emacs-configuration-assistant)
+  - [Optional Companion: `elisp-debugging-guide/SKILL.md`](https://github.com/captainflasmr/ollama-buddy/blob/main/.agents/skills/elisp-debugging-guide/SKILL.md)
+
+---
+
+## 3. `xenodium/emacs-skills` (`describe` + `emacsclient`)
+
+**Best for:** Grounding the agent in your live Emacs instance
+
+Instead of letting the agent guess APIs or keybindings from training data, the lightweight 25-line `describe` skill runs a bundled helper (`agent-skill-describe.el`) via `emacsclient --eval` to query your running Emacs instance across functions, variables, faces, key bindings, `apropos`, `info`, and `shortdoc` in a single call. Pair it with the repo's auto-activating `emacsclient` skill so the agent always targets your live daemon rather than spawning separate `emacs` processes.
+
+> **Tip:** Since the repository also includes unrelated charting and macOS/Xcode skills, cherry-pick only the `skills/describe` and `skills/emacsclient` directories (plus `skills/open` or `skills/select` if you want direct buffer/region jumping) into your skills folder.
+
+- **Install:**
+  ```bash
+  git clone --depth 1 https://github.com/xenodium/emacs-skills.git
+  # Copy skills/describe and skills/emacsclient into your .agents/skills/ directory
+  ```
+- **Links:**
+  - [GitHub (`xenodium/emacs-skills`)](https://github.com/xenodium/emacs-skills)
+  - [`skills/describe/SKILL.md`](https://github.com/xenodium/emacs-skills/blob/main/skills/describe/SKILL.md)
+
+---
+
+## How They Work Together
+
+Together, `xenodium`'s `describe` and `emacsclient` verify what actually exists in your installed Emacs environment, `emacs-configuration-assistant` handles init structure and troubleshooting, and `jkitchin`'s `emacs-lisp` keeps every generated snippet or package compliant with modern Elisp conventions.
+
+---
+
+---
+
+---
+
+# Token Efficiency.
+
+Effective token optimization in **Google Antigravity** (IDE, Desktop 2.0, and `agy` CLI) comes down to one constraint: **cut redundant input tokens without breaking provider prompt caching, stripping debugging signal, or bloating the system prompt with extra MCP schemas.** Many widely advertised "token savers" fail this test—either invalidating KV prompt caches by rewriting earlier turns or injecting thousands of schema tokens on every turn.
+
+Below are the highest-signal Antigravity plugins, hooks, and MCP tools that measurably reduce token bleed and duplicate reads without degrading model reasoning, followed by non-conflicting stacks that work cleanly together.
+
+---
+
+## Best Verified Extensions, Plugins & Tools for Antigravity
+
+| Tool                                       | Type                              | Primary Problem Solved                                       | Safe for LLM Quality & Cache?                                        |
+| ------------------------------------------ | --------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------- |
+| **Tokenade** (`@tokenade/cli`)             | Local Rust hook & MCP wrapper     | Duplicate file reads, noisy CLI/MCP output, stale context    | **Yes.** Lossless hash-recoverable folding; cache-aware compaction.  |
+| **agy-fast** (`INK-Q/agy-fast`)            | Native Antigravity MCP plugin     | Multi-turn token bleed from serial searches/reads/edits      | **Yes.** Non-invasive; uses prompt-cache prefix alignment.           |
+| **TokenMS v2** (`harshnexx/tokenms`)       | Local MCP context resolver        | Duplicate symbol reads, agent retry loops, MCP schema bloat  | **Yes.** Prefix-stable assembly keeps KV cache warm; 7-tool surface. |
+| **RTK** (`rtk-ai/rtk`)                     | Local Rust `PreToolUse` CLI proxy | Massive terminal output bleed (`git`, tests, builds, Docker) | **Yes.** Deterministic structural filtering; under 10ms overhead.    |
+| **agy-context** (`ahmetdotsh/agy-context`) | Native Antigravity sidecar UI     | Blind token bleed & hidden prompt-cache misses               | **Yes.** 100% local observability; adds **zero** tokens to prompts.  |
+| **Antigravity Token Visualizer**           | Open VSX IDE extension            | Catching per-turn token spikes from large file reads         | **Yes.** Reads local `.gemini` logs out-of-band; zero prompt impact. |
+| **antigravity-token-optimizations**        | Rules & schema templates          | Static per-turn startup bloat in `AGENTS.md` / MCP configs   | **Yes.** Pure configuration hygiene; zero runtime overhead.          |
+
+---
+
+### 1. All-in-One Compaction & Deduplication: **Tokenade**
+
+- **How it works:** A local Rust binary that attaches to Antigravity's lifecycle hooks and wraps third-party MCP servers.
+- **What it fixes:**
+- **Duplicate reads:** If the agent re-reads a file already in context, Tokenade returns a compact reference—or only the diff if the file changed.
+- **Token bleed:** Folds verbose test suites, build logs, `git`/`docker`/`kubectl` output, raw web fetches, and oversized MCP responses _before_ they reach the model.
+- **Zero signal loss:** Every folded block gets a hash and stays on disk; if the LLM genuinely needs the exact raw lines, `tokenade expand-ref` restores them verbatim.
+- **Code intelligence:** Includes `map`, `skeleton`, `query`, and `impact` tools so the agent inspects structure instead of dumping entire files.
+
+- **Benchmark nuance:** Tokenade ranked #1 on the open Token-Harness Optimizer Leaderboard (THOL) with a **39% total session cost reduction** on long tasks (over 200k tokens). Note transparently that THOL is maintained by Tokenade's author and was benchmarked on Claude Code rather than Antigravity directly, though its harness and raw data are public.
+
+### 2. Native Antigravity Accelerators (Pick One—Do Not Stack Both)
+
+Installing multiple codebase-indexing MCP servers simultaneously inflates your per-turn tool schema overhead and confuses model routing. Choose the one that fits your workflow:
+
+- **`agy-fast` (`INK-Q/agy-fast`) — Most mature Antigravity-native option**
+- Zero-dependency TypeScript/ESM plugin built specifically for Antigravity CLI, Desktop 2.0, and IDE (3.7k+ GitHub stars).
+- Batches code searches, symbol outlines, and multi-file edits into single tool calls, reducing LLM turns by roughly 34%, token quota burn by roughly 31%, and upload traffic by roughly 40% without breaking Antigravity's native UI or diffs.
+- Includes prompt-cache prefix alignment and validates cleanly via `agy plugin validate --strict`.
+
+- **`TokenMS v2` (`harshnexx/tokenms`) — Best architecture for duplicate prevention & cache protection**
+- Local MCP context resolver built specifically to stop quota drain on Antigravity and Gemini.
+- **Prefix-stable context assembly:** Separates context into a deterministically sorted static prefix (repo map + outlines) and an append-only suffix so online KV prompt caching stays warm across turns.
+- **SQLite Delta Ledger & Loop Guard:** Tracks which symbols have already been sent in the current session so unchanged code is never re-sent, and flags when an agent loops on the same failing action.
+- **Low "tools tax":** Exposes only 7 core tools by default and loads secondary tools on demand via `discover_tools` + `dispatch`, plus runs long builds asynchronously and distills logs into under-400-token failure summaries.
+- _Caveat:_ Very recent release (v2 launched December 2026) with author-reported 40–50% quota savings rather than third-party benchmarks yet.
+
+### 3. Lightweight Shell Output Filtering: **RTK (Rust Token Killer)**
+
+- **How it works:** A single statically-linked Rust binary (`rtk init -g`) that registers a `PreToolUse` hook in Google Antigravity, transparently rewriting shell calls through 100+ deterministic command filters (`git`, `pytest`, `jest`, `vitest`, `cargo test`, `tsc`, `eslint`, `docker`, `kubectl`).
+- **Why it won't hurt LLM reasoning:** It does not summarize with a smaller model or rewrite conversation history. Instead, it collapses noise structurally (e.g., summarizing passing tests into a count while preserving exact failure stack traces) with under 10ms of latency. Includes local SQLite analytics via `rtk gain` and `rtk discover`.
+- **Limitation:** Intercepts Bash/shell tool calls only—it does not intercept Antigravity's built-in file read or grep tools.
+
+### 4. Zero-Token Observability (Essential for Stopping Silent Bleed)
+
+You cannot verify whether an optimizer is helping or accidentally breaking your prompt cache without live visibility:
+
+- **`agy-context` (`ahmetdotsh/agy-context`):** Native Antigravity sidecar plugin that runs 100% locally with zero token overhead. It breaks down live context window consumption by MCP schemas, rules, skills, compaction savings, and **prompt cache efficiency**.
+- **`Antigravity Token Visualizer` (`Akaitougarashi/antigravity-token-viz` on Open VSX):** Lightweight IDE sidebar that parses Antigravity's local `.gemini` `.pb` logs to graph session growth and display exact per-turn deltas (e.g., spotting a sudden `+40,000` spike from an accidental lockfile or log read).
+
+### 5. Baseline Prompt Hygiene (`AGENTS.md` & Lazy Skills)
+
+- **`antigravity-token-optimizations` (`aj1126/antigravity-token-optimizations`):** Provides trimmed `AGENTS.md`, `SKILL.md`, and MCP schema templates.
+- **Built-in Antigravity optimization:** Antigravity only loads the _name and description_ of enabled plugin skills at session startup, pulling the full `SKILL.md` body on demand. Moving task-specific instructions (e.g., migration guides, test conventions, deployment checklists) out of always-on `AGENTS.md` rules into on-demand skills eliminates recurring baseline token burn on every turn.
+
+---
+
+## Recommended Combinations (How to Pair Them Without Conflicts)
+
+Stacking overlapping optimizers causes duplicate `PreToolUse` hook conflicts and inflates MCP tool definitions. Pick **one** of these two clean stacks:
+
+### Stack A: Comprehensive & Low-Maintenance (Best for Most Users)
+
+1. **Tokenade** — handles shell compaction, file-read deduplication, MCP payload folding, and code skeletons in one place.
+2. **`agy-context`** — zero-token sidecar to verify your prompt cache hit rate stays high and inspect MCP schema size.
+3. **Lean `AGENTS.md` + on-demand `SKILL.md` skills** — eliminates static startup bloat.
+
+- _Skip RTK and extra code-search MCPs in this stack_—Tokenade already covers both layers, and doubling up hooks adds friction without extra savings.
+
+### Stack B: Antigravity-Native & Modular (Best for Power Users / Large Monorepos)
+
+1. **`agy-fast`** _(or **`TokenMS v2`** if you specifically want SQLite symbol deduplication and loop detection)_ — handles batched code discovery, symbol outlines, and prefix-stable context.
+2. **`RTK`** — cleanly complements `agy-fast` by compacting all terminal/test/git command outputs via `PreToolUse` hooks.
+3. **`agy-context`** (or **Antigravity Token Visualizer**) — monitors cache efficiency and per-turn spikes.
+
+---
+
+## Optimizers & Patterns That Can Backfire (Avoid or Use Selectively)
+
+- **In-place history compressors that break prompt caching:** Proxy tools that dynamically rewrite or prune earlier conversation messages in non-cache-aware modes can make long sessions _more_ expensive. In third-party evaluations (Marmelab and THOL), Headroom's token-compression mode increased total session costs by **+32% to +52.8%** because mutating prefixes forced full uncached re-billing.
+- **Aggressive "terse output" style skills (e.g., Caveman output mode):** While popular, JetBrains' benchmark of Caveman's terse output mode found only **8.5% fewer output tokens** while degrading task quality slightly more often than improving it (10 worse vs. 8 better across 82 tasks). In long coding sessions, _input context_—not assistant prose—dominates cost. If you use Caveman v4.0+, rely on its local log/JSON proxy rather than forcing truncated reasoning.
+- **Installing all tools inside one-click bundlers (`tokless`):** `tokless` conveniently installs RTK, CodeGraph, Context-Mode, and Caveman for Antigravity in one command. Enabling all four simultaneously stacks multiple MCP schemas and terse-output rules—if you use it, pass selective flags (for example, `tokless --tools rtk,codegraph`).
+- **`context-mode` via native Antigravity plugin install (check version first):** `mksglu/context-mode` is effective for sandboxing huge tool outputs out of context, but had a reported `spawn-cwd` compatibility issue when staged via `agy plugin install` in late November 2026—verify that fix is merged or wire it manually before relying on it in production.

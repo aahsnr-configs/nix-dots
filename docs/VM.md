@@ -17,7 +17,7 @@ This guide gives step-by-step instructions to emulate the bare-metal hardware of
 | **GPU & Wayland Display** (`modules/system/hardware/default.nix`, `modules/home/hypr/`) | RTX 2080 Ti (`nvidia` open driver, `HDMI-A-5` 4K@60 2x, VRR) | `--graphicscontroller vmsvga --vram 128 --accelerate-3d off` (`vmwgfx` DRM device) | Override `services.xserver.videoDrivers = mkForce ["modesetting"]`, clear `nvidia` initrd modules, set Hyprland `cursor.no_hardware_cursors = true`, `AQ_NO_ATOMIC=1`, `AQ_NO_MODIFIERS=1`, `vrr = 0`, and `Virtual-1` `1920x1080@60` scale `1.0`. |
 | **Guest Additions vs. CachyOS Kernel** | N/A (`virtualbox.host` enabled on bare metal) | In-tree `vboxguest`/`vboxsf`/`vmwgfx` modules (or cached LTS kernel + Guest Additions) | Disable `virtualisation.virtualbox.host` inside the VM. Do **not** compile out-of-tree `virtualboxGuestAdditions` against the CachyOS LTO kernel (see [Step 2.2](#kernel--virtualbox-guest-integration-two-paths)). |
 | **Audio** (`modules/system/sound/default.nix`) | PipeWire + WirePlumber | `--audio-controller hda --audio-enabled on --audio-out on --audio-in on` | Works out of the box. |
-| **Network** (`modules/system/network/default.nix`) | NetworkManager + `systemd-resolved` (DNS-over-TLS) + nftables | `--nic1 nat --nic-type1 virtio` + host SSH port forward (`127.0.0.1:2222 -> 22`) | Works out of the box (NAT is also required if running on a Cyberus VirtualBox-KVM host). Add `virtio_net` / `virtio_pci` to kernel modules if needed. |
+| **Network** (`modules/system/network/default.nix`) | NetworkManager + `systemd-resolved` (DNS-over-TLS) + nftables | `--nic1 nat --nic-type1 virtio` + host SSH port forward (`127.0.0.1:2222 -> 47`) | Works out of the box (NAT is also required if running on a Cyberus VirtualBox-KVM host). Add `virtio_net` / `virtio_pci` to kernel modules if needed. |
 | **USB & Input** (`hosts/aevora/hardware-configuration.nix`) | xHCI USB 3.0 + HID | `--usb-xhci on --mouse usbtablet --keyboard usb` | Matches `xhci_pci` + `usbhid` in `hardware-configuration.nix` and gives seamless mouse integration. |
 | **Bare-Metal-Only Daemons** (`hosts/default.nix`, `modules/system/gaming/`) | `thermald`, `scx-loader`, `lact`, `openrgb`, `xone`/`xpadneo` | No physical thermal sensors, AMD/NVIDIA GPU fan controller, or RGB SMBus | Disable `thermald`, `lact`, `openrgb`, and `scx` in the VM override so systemd boots cleanly with zero failed units. |
 | **Ephemeral `/` + Secrets** (`preservation.nix`, `modules/system/secrets/`) | `tmpfs` `/` + `/persist` + `agenix` (`/persist/etc/ssh/ssh_host_ed25519_key`) | Identical in VM | Use a temporary uncommitted `initialPassword` (Phase 1) or pre-seed a test host key in `/mnt/persist/etc/ssh/` (Phase 2). Never rely on `passwd ahsan` during install. |
@@ -116,7 +116,7 @@ VBoxManage modifyvm "$VM_NAME" \
   --keyboard usb \
   --nic1 nat \
   --nic-type1 virtio \
-  --nat-pf1 "ssh,tcp,127.0.0.1,2222,,22" \
+  --nat-pf1 "ssh,tcp,127.0.0.1,2222,,47" \
   --clipboard-mode bidirectional \
   --drag-and-drop bidirectional
 
@@ -166,7 +166,7 @@ If you prefer creating the VM in the VirtualBox GUI instead of the script:
 - **Display → Screen:** `128 MB` VRAM, Graphics Controller `VMSVGA`, **3D Acceleration unchecked** initially.
 - **Storage:** Add an **NVMe** controller (2 ports, attach `primary.vdi` `45 GiB` + `secondary.vdi` `25 GiB`, check **Solid-state Drive** on both) and a **SATA** optical drive with the NixOS Minimal ISO.
 - **Audio:** `Intel HD Audio`, enable Audio Output + Input.
-- **Network:** Adapter 1 `NAT` → Advanced → Adapter Type `Paravirtualized Network (virtio-net)` → Port Forwarding `127.0.0.1:2222 → 22`.
+- **Network:** Adapter 1 `NAT` → Advanced → Adapter Type `Paravirtualized Network (virtio-net)` → Port Forwarding `127.0.0.1:2222 → 47`.
 - **USB:** Select **USB 3.0 (xHCI) Controller**.
 
 ---
