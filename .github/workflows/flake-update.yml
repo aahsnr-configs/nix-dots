@@ -9,13 +9,21 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: update-flake-lock
+  cancel-in-progress: false
+
 jobs:
   update-flake-lock:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       NIX_CONFIG: |
         extra-substituters = https://cache.nixos.org https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://yazi.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian
         extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
+        sandbox = true
+        sandbox-fallback = false
+        accept-flake-config = false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -30,8 +38,12 @@ jobs:
 
       - name: Evaluate NixOS configurations
         run: |
-          nix eval --no-write-lock-file .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath
-          nix eval --no-write-lock-file .#nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath
+          nix eval --no-write-lock-file .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath &
+          PID_AEVORA=$!
+          nix eval --no-write-lock-file .#nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath &
+          PID_ZEPHYRUS=$!
+          wait "$PID_AEVORA"
+          wait "$PID_ZEPHYRUS"
 
       - name: Create Pull Request
         id: cpr

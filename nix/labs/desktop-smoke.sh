@@ -77,10 +77,25 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=== [Lab 5 / mode=$MODE] Building Hyprland, plugins (hy3, scrolloverview), and hyprland.lua ==="
-HYPR_PKG="$(nix build --no-link --print-out-paths "$REPO_ROOT#nixosConfigurations.aevora.config.programs.hyprland.package.out")"
-HY3_PKG="$(nix build --no-link --print-out-paths --impure --expr "let p = (builtins.getFlake \"path:${REPO_ROOT}\").nixosConfigurations.aevora.config.home-manager.users.ahsan.wayland.windowManager.hyprland.plugins; in builtins.head (builtins.filter (x: builtins.match \".*hy3.*\" (x.pname or x.name or \"\") != null) p)")"
-SCROLL_PKG="$(nix build --no-link --print-out-paths --impure --expr "let p = (builtins.getFlake \"path:${REPO_ROOT}\").nixosConfigurations.aevora.config.home-manager.users.ahsan.wayland.windowManager.hyprland.plugins; in builtins.head (builtins.filter (x: builtins.match \".*scrolloverview.*\" (x.pname or x.name or \"\") != null) p)")"
-HYPR_LUA="$(nix build --no-link --print-out-paths "$REPO_ROOT#nixosConfigurations.aevora.config.home-manager.users.ahsan.xdg.configFile.\"hypr/hyprland.lua\".source")"
+mapfile -t CORE_OUTS < <(
+  nix build --no-link --print-out-paths --impure --expr "
+    let
+      cfg = (builtins.getFlake \"path:${REPO_ROOT}\").nixosConfigurations.aevora.config;
+      hm = cfg.home-manager.users.ahsan;
+      plugins = hm.wayland.windowManager.hyprland.plugins;
+      findPlugin = pat: builtins.head (builtins.filter (x: builtins.match pat (x.pname or x.name or \"\") != null) plugins);
+    in [
+      cfg.programs.hyprland.package.out
+      (findPlugin \".*hy3.*\")
+      (findPlugin \".*scrolloverview.*\")
+      hm.xdg.configFile.\"hypr/hyprland.lua\".source
+    ]
+  "
+)
+HYPR_PKG="${CORE_OUTS[0]}"
+HY3_PKG="${CORE_OUTS[1]}"
+SCROLL_PKG="${CORE_OUTS[2]}"
+HYPR_LUA="${CORE_OUTS[3]}"
 
 echo "  Hyprland:       $HYPR_PKG"
 echo "  hy3:            $HY3_PKG"
@@ -101,16 +116,28 @@ done
 
 if [ "$MODE" = "headless" ]; then
   echo "=== [Lab 5 / headless] Verifying Noctalia v5 build + offscreen Quickshell probe ==="
-  NOCTALIA_PKG="$(nix build --no-link --print-out-paths "$REPO_ROOT#nixosConfigurations.aevora.config.home-manager.users.ahsan.programs.noctalia.package")"
+  mapfile -t NOCTALIA_OUTS < <(
+    nix build --no-link --print-out-paths --impure --expr "
+      let
+        hm = (builtins.getFlake \"path:${REPO_ROOT}\").nixosConfigurations.aevora.config.home-manager.users.ahsan;
+        palette = hm.xdg.configFile.\"noctalia/palettes/stylix.json\".source or null;
+      in [
+        hm.programs.noctalia.package
+        hm.xdg.configFile.\"noctalia/config.toml\".source
+      ] ++ (if palette != null then [ palette ] else [])
+    "
+  )
+  NOCTALIA_PKG="${NOCTALIA_OUTS[0]}"
+  NOCTALIA_TOML="${NOCTALIA_OUTS[1]}"
+  NOCTALIA_PALETTE="${NOCTALIA_OUTS[2]:-}"
+
   test -d "$NOCTALIA_PKG"
   echo "  [OK] Noctalia v5 package built cleanly: $NOCTALIA_PKG"
   # Validate Noctalia v5 generated TOML config and Stylix JSON palette
-  NOCTALIA_TOML="$(nix build --no-link --print-out-paths "$REPO_ROOT#nixosConfigurations.aevora.config.home-manager.users.ahsan.xdg.configFile.\"noctalia/config.toml\".source")"
   test -f "$NOCTALIA_TOML"
   python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$NOCTALIA_TOML"
   echo "  [OK] Noctalia config.toml valid TOML"
 
-  NOCTALIA_PALETTE="$(nix build --no-link --print-out-paths "$REPO_ROOT#nixosConfigurations.aevora.config.home-manager.users.ahsan.xdg.configFile.\"noctalia/palettes/stylix.json\".source" 2>/dev/null || true)"
   if [ -n "$NOCTALIA_PALETTE" ] && [ -f "$NOCTALIA_PALETTE" ]; then
     jq empty "$NOCTALIA_PALETTE"
     echo "  [OK] Noctalia palettes/stylix.json valid JSON"

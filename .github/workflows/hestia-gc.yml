@@ -25,6 +25,7 @@ jobs:
   gc:
     name: Prune Hestia 10 GB GHA Cache
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       actions: write # REST cache deletes
       contents: read

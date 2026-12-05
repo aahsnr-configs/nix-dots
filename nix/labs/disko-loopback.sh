@@ -65,25 +65,19 @@ echo "  primary  -> $LOOP1"
 echo "  secondary -> $LOOP2"
 
 echo "=== [Lab 4] Building real aevora Disko scripts targeting loop devices (rootMountPoint=$MNT) ==="
-DISKO_SCRIPT="$(nix build --no-link --print-out-paths --impure \
-  --file "$REPO_ROOT/nix/lib/mkDiskoLoopback.nix" \
-  --argstr primary "$LOOP1" \
-  --argstr secondary "$LOOP2" \
-  --argstr passwordFile "$KEYFILE" \
-  --argstr rootMountPoint "$MNT" \
-  --argstr swapSize "512M" \
-  --argstr espSize "256M" \
-  diskoScript)"
-
-MOUNT_SCRIPT="$(nix build --no-link --print-out-paths --impure \
-  --file "$REPO_ROOT/nix/lib/mkDiskoLoopback.nix" \
-  --argstr primary "$LOOP1" \
-  --argstr secondary "$LOOP2" \
-  --argstr passwordFile "$KEYFILE" \
-  --argstr rootMountPoint "$MNT" \
-  --argstr swapSize "512M" \
-  --argstr espSize "256M" \
-  mountScript)"
+mapfile -t DISKO_OUTS < <(
+  nix build --no-link --print-out-paths --impure \
+    --file "$REPO_ROOT/nix/lib/mkDiskoLoopback.nix" \
+    --argstr primary "$LOOP1" \
+    --argstr secondary "$LOOP2" \
+    --argstr passwordFile "$KEYFILE" \
+    --argstr rootMountPoint "$MNT" \
+    --argstr swapSize "512M" \
+    --argstr espSize "256M" \
+    diskoScript mountScript
+)
+DISKO_SCRIPT="${DISKO_OUTS[0]}"
+MOUNT_SCRIPT="${DISKO_OUTS[1]}"
 
 verify_live_stack() {
   local phase="$1"
