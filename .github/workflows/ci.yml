@@ -61,7 +61,14 @@ jobs:
           fail-mode: false
 
       - name: Verify pure flake evaluation
-        run: nix flake check --no-build
+        run: |
+          # Materialize eval-time source trees in a writable store first:
+          # `nix flake check --no-build` enables readOnlyMode, which skips
+          # writing builtins.path/cleanSourceWith copies (such as Hyprland's
+          # source tree) that upstream flakes read at eval time.
+          nix eval --raw .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath >/dev/null
+          nix eval --raw .#nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath >/dev/null
+          nix flake check --no-build
 
       - name: Closure Intelligence & CachyOS Kernel Cache-Hit Guard
         env:

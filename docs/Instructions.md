@@ -436,7 +436,7 @@ See [`docs/github_workflow.md`](github_workflow.md) for the complete step-by-ste
 1. **Settings → General → Pull Requests:** Enable **Allow auto-merge** (enable branch protection requiring `ci.yml` status checks before merging automated update PRs).
 2. **Settings → Actions → General → Workflow permissions:** Enable **Allow GitHub Actions to create and approve pull requests**.
 3. **If your default branch has required status checks/approvals:** Create a fine-grained PAT (`Contents: Read and write`, `Pull requests: Read and write`) and store it as repository secret `AUTO_MERGE_TOKEN` (otherwise `GITHUB_TOKEN` PRs do not trigger `on: pull_request` workflows automatically).
-4. **Optional private binary cache for full closures (`ci.yml`):**
+4. **Optional private binary cache for full closures (`ci.yml`):** You only ever need `niks3`/R2 or FlakeHub later if you want your real PC (or Live ISO) to download pre-built custom packages from CI instead of building them locally. Leaving these unset skips only the upload step; CI still runs and verifies full builds.
    - **Self-hosted `niks3` + Cloudflare R2 / S3 (recommended for unfree packages):** Either set GitHub Variables `NIKS3_SERVER_URL` + `NIKS3_AUTH_MODE=oidc` (zero-secret GitHub OIDC via `Mic92/niks3-action@v1`) or set Variable `NIKS3_SERVER_URL` + Secret `NIKS3_AUTH_TOKEN` (static token file fallback).
    - **FlakeHub Cache:** Set GitHub Variable `FLAKEHUB_CACHE_ENABLED=true` and configure FlakeHub OIDC.
 
