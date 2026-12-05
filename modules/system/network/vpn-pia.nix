@@ -16,9 +16,9 @@
 }: let
   cfg = config.nixDots.vpn.pia;
 
-  # PIA's official CA (identical to the one inside openvpn-strong.zip); pinned by hash.
+  # PIA's official CA (identical to the one inside openvpn-strong.zip); pinned to an immutable commit + SHA256.
   piaCa = pkgs.fetchurl {
-    url = "https://raw.githubusercontent.com/pia-foss/manual-connections/master/ca.rsa.4096.crt";
+    url = "https://raw.githubusercontent.com/pia-foss/manual-connections/fc2dd73a1ccfb5458c56a005b4592476d12f4875/ca.rsa.4096.crt";
     sha256 = "32e9b1d1433ea97614f2a14c6e358e3f57c0570cc9f6b2ee812699ba696c66ab";
   };
 
@@ -31,16 +31,18 @@
 
   refreshPkg = pkgs.writeShellApplication {
     name = "pia-refresh";
-    runtimeInputs = with pkgs; [
-      coreutils
-      curl
-      gawk
-      gnugrep
-      jq
-      networkmanager
-      util-linux
-      wireguard-tools
-    ];
+    runtimeInputs =
+      (with pkgs; [
+        coreutils
+        curl
+        gawk
+        gnugrep
+        jq
+        networkmanager
+        util-linux
+        wireguard-tools
+      ])
+      ++ lib.optional cfg.killSwitch.enable pkgs.nftables;
     inherit runtimeEnv;
     text = builtins.readFile ./pia-refresh.sh;
   };
@@ -51,6 +53,7 @@
       coreutils
       gnugrep
       jq
+      libnotify
       networkmanager
       systemd
     ];
@@ -63,6 +66,7 @@
     runtimeInputs = with pkgs; [
       coreutils
       gnugrep
+      libnotify
       networkmanager
     ];
     text = builtins.readFile ./pia-disconnect.sh;
@@ -91,6 +95,11 @@
 
   tunnelIfaces = cfg.killSwitch.tunnelInterfaces;
   quote = s: "\"${s}\"";
+  stripSni = s: lib.head (lib.splitString "#" s);
+  dotIps = map stripSni config.networking.nameservers;
+  dotIpsV4 = builtins.filter (ip: !(lib.hasInfix ":" ip)) dotIps;
+  dotIpsV6 = builtins.filter (ip: lib.hasInfix ":" ip) dotIps;
+  allowedUnitsJs = builtins.toJSON (map (k: "pia-refresh@${k}.service") (["all"] ++ builtins.attrNames cfg.regions));
 in {
   options.nixDots.vpn.pia = {
     enable = lib.mkEnableOption "Private Internet Access via NetworkManager (WireGuard default + OpenVPN fallback)";
@@ -174,6 +183,12 @@ in {
       description = "How often `pia-refresh@all.service` re-registers WireGuard keys (PIA's login token lasts 24h).";
     };
 
+    refreshGid = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 612;
+      description = "Static system GID assigned to `pia-refresh` so the nftables killswitch matches `meta skgid` reliably at early boot and across restarts without depending on transient cgroupv2 inodes.";
+    };
+
     killSwitch = {
       enable = lib.mkEnableOption "nftables killswitch (reject all non-tunnel egress except LAN, DHCP and PIA endpoints)";
 
@@ -207,11 +222,9 @@ in {
 
     environment.systemPackages = [refreshPkg connectPkg disconnectPkg] ++ desktopItems;
 
-    systemd = {
-      slices.pia = {
-        description = "Private Internet Access helper services (killswitch cgroup match)";
-      };
+    users.groups.pia-refresh.gid = cfg.refreshGid;
 
+    systemd = {
       tmpfiles.rules = [
         "d /run/NetworkManager/system-connections 0700 root root -"
       ];
@@ -223,9 +236,9 @@ in {
         unitConfig.ConditionPathExists = cfg.credentialsFile;
         serviceConfig = {
           Type = "oneshot";
-          Slice = "pia.slice";
+          Group = "pia-refresh";
           LoadCredential = "pia:${cfg.credentialsFile}";
-          ExecStart = "${refreshPkg}/bin/pia-refresh %i";
+          ExecStart = "${refreshPkg}/bin/pia-refresh -- %i";
           UMask = "0077";
           PrivateTmp = true;
           PrivateDevices = true;
@@ -234,11 +247,22 @@ in {
           ReadWritePaths = ["-/run/NetworkManager/system-connections"];
           ProtectKernelTunables = true;
           ProtectKernelModules = true;
+          ProtectKernelLogs = true;
           ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
           NoNewPrivileges = true;
-          RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
+          CapabilityBoundingSet =
+            ["CAP_CHOWN" "CAP_DAC_OVERRIDE" "CAP_FOWNER"]
+            ++ lib.optional cfg.killSwitch.enable "CAP_NET_ADMIN";
+          RestrictAddressFamilies =
+            ["AF_UNIX" "AF_INET" "AF_INET6"]
+            ++ lib.optional cfg.killSwitch.enable "AF_NETLINK";
           RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
           LockPersonality = true;
+          MemoryDenyWriteExecute = true;
           SystemCallArchitectures = "native";
         };
       };
@@ -254,13 +278,13 @@ in {
       };
     };
 
-    # Let only the configured local user start the refresh template (nothing else).
+    # Let only the configured local user start exact region instances (or `all`) of pia-refresh@.
     security.polkit.extraConfig = ''
       polkit.addRule(function(action, subject) {
+        var allowedUnits = ${allowedUnitsJs};
         if (action.id == "org.freedesktop.systemd1.manage-units" &&
             action.lookup("verb") == "start" &&
-            action.lookup("unit").indexOf("pia-refresh@") == 0 &&
-            action.lookup("unit").slice(-8) == ".service" &&
+            allowedUnits.indexOf(action.lookup("unit")) !== -1 &&
             subject.user == "${cfg.user}" && subject.local && subject.active) {
           return polkit.Result.YES;
         }
@@ -270,19 +294,38 @@ in {
     networking.nftables.tables."nixdots-vpn-killswitch" = lib.mkIf cfg.killSwitch.enable {
       family = "inet";
       content = ''
+        # Populated atomically at runtime by `pia-refresh` from PIA's serverlist (`wg` + `ovpnudp` IPs).
+        set pia_endpoints_v4 {
+          type ipv4_addr
+          size 4096
+        }
+
         chain output {
           type filter hook output priority filter + 10; policy accept;
           oifname "lo" accept
           ${lib.concatMapStringsSep "\n  " (i: "oifname ${quote i} accept") tunnelIfaces}
+          ip daddr { 10.0.0.242, 10.0.0.243 } reject with icmpx type admin-prohibited comment "block PIA internal DNS off-tunnel"
           ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept
           ip6 daddr { fc00::/7, fe80::/10, ff00::/8 } accept
           udp dport { 67, 68, 546, 547 } accept
-          udp dport { 1197, 1337 } accept comment "PIA OpenVPN/WireGuard endpoints"
-          socket cgroupv2 level 1 "pia.slice" tcp dport { 443, 1337 } accept comment "pia-refresh login + key registration"
-          ${lib.optionalString cfg.killSwitch.allowDoT ''tcp dport 853 accept comment "DoT (resolve PIA hostnames while the VPN is down)"''}
+          ip daddr @pia_endpoints_v4 udp dport { 1197, 1337 } accept comment "PIA OpenVPN/WireGuard endpoints (populated by pia-refresh)"
+          meta skgid ${toString cfg.refreshGid} tcp dport { 443, 1337 } accept comment "pia-refresh login + key registration"
+          ${lib.optionalString (cfg.killSwitch.allowDoT && dotIpsV4 != []) ''ip daddr { ${lib.concatStringsSep ", " dotIpsV4} } tcp dport 853 accept comment "DoT IPv4 (pinned resolvers only)"''}
+          ${lib.optionalString (cfg.killSwitch.allowDoT && dotIpsV6 != []) ''ip6 daddr { ${lib.concatStringsSep ", " dotIpsV6} } tcp dport 853 accept comment "DoT IPv6 (pinned resolvers only)"''}
           limit rate 5/minute burst 10 packets log level info prefix "nixos-fw vpn-killswitch: "
           meta l4proto tcp reject with tcp reset
           reject with icmpx type admin-prohibited
+        }
+
+        chain forward {
+          type filter hook forward priority filter + 10; policy accept;
+          ${lib.concatMapStringsSep "\n  " (i: "oifname ${quote i} accept") tunnelIfaces}
+          ${lib.concatMapStringsSep "\n  " (i: "iifname ${quote i} accept") tunnelIfaces}
+          ip daddr { 10.0.0.242, 10.0.0.243 } drop comment "block PIA internal DNS off-tunnel"
+          ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } accept
+          ip6 daddr { fc00::/7, fe80::/10 } accept
+          limit rate 5/minute burst 10 packets log level info prefix "nixos-fw vpn-killswitch-fwd: "
+          drop
         }
       '';
     };

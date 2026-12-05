@@ -5,6 +5,14 @@
 set -euo pipefail
 
 : "${PIA_CONFIG:?PIA_CONFIG is required}"
+
+notify() {
+  local urgency="$1" body="$2" icon="${3:-network-vpn}"
+  if [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "PIA VPN" -u "$urgency" -i "$icon" "PIA VPN" "$body" 2>/dev/null || true
+  fi
+}
+
 region="${1:-$(jq -r '.defaultRegion' "$PIA_CONFIG")}"
 proto="${2:-$(jq -r '.defaultProtocol' "$PIA_CONFIG")}"
 
@@ -29,27 +37,44 @@ nmcli -g NAME connection show --active | { grep -E '^PIA (WG|OVPN) ' || true; } 
   nmcli connection down id "$active" >/dev/null || true
 done
 
+refreshed=0
+
 try_wireguard() {
   # PIA expires WireGuard keys after inactivity: always register a fresh key before connecting.
   echo "pia-connect: registering a fresh WireGuard key for ${name}..."
+  refreshed=1
   systemctl start "pia-refresh@${region}.service" || return 1
   nmcli --wait 30 connection up id "$wg_id"
 }
 
 try_openvpn() {
-  systemctl start "pia-refresh@${region}.service" || true
+  # Skip redundant refresh if try_wireguard already ran it (pia-refresh renders OpenVPN even if token login fails).
+  if [[ $refreshed -eq 0 ]] || ! grep -Fxq -- "$ovpn_id" < <(nmcli -g NAME connection show); then
+    systemctl start "pia-refresh@${region}.service" || true
+  fi
   nmcli --wait 60 connection up id "$ovpn_id"
 }
 
 if [[ $proto == "wireguard" ]]; then
   if try_wireguard; then
     echo "pia-connect: connected via WireGuard (${name})"
+    notify normal "Connected to ${name} (WireGuard)"
   else
     echo "pia-connect: WireGuard failed, falling back to OpenVPN (${name})" >&2
-    try_openvpn
-    echo "pia-connect: connected via OpenVPN (${name})"
+    if try_openvpn; then
+      echo "pia-connect: connected via OpenVPN (${name})"
+      notify normal "Connected to ${name} (OpenVPN fallback)"
+    else
+      notify critical "Failed to connect to ${name} (WireGuard and OpenVPN failed)" network-vpn-disconnected
+      exit 1
+    fi
   fi
 else
-  try_openvpn
-  echo "pia-connect: connected via OpenVPN (${name})"
+  if try_openvpn; then
+    echo "pia-connect: connected via OpenVPN (${name})"
+    notify normal "Connected to ${name} (OpenVPN)"
+  else
+    notify critical "Failed to connect to ${name} (OpenVPN failed)" network-vpn-disconnected
+    exit 1
+  fi
 fi

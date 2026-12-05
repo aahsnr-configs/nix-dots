@@ -20,10 +20,19 @@
 set -euo pipefail
 
 render_only=0
-if [[ ${1:-} == "--render-only" ]]; then
-  render_only=1
-  shift
-fi
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --render-only)
+      render_only=1
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *) break ;;
+  esac
+done
 
 : "${PIA_CONFIG:?PIA_CONFIG is required}"
 out_dir="${PIA_OUT_DIR:-/run/NetworkManager/system-connections}"
@@ -51,10 +60,21 @@ cred_get() {
   line="$(grep -m1 -E "^${key}=" "$cred_file" || true)"
   line="${line#"${key}="}"
   line="${line%$'\r'}"
-  if [[ ${line} == \"*\" || ${line} == \'*\' ]]; then
+  if [[ ${#line} -ge 2 && (${line} == \"*\" || ${line} == \'*\') ]]; then
     line="${line:1:${#line}-2}"
   fi
   printf '%s' "$line"
+}
+
+# Escape a string for GLib KeyFile (.nmconnection) so literal `\`, tabs, or leading spaces parse losslessly.
+kf_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//$'\t'/\\t}"
+  if [[ $s == " "* ]]; then
+    s="\\s${s# }"
+  fi
+  printf '%s' "$s"
 }
 
 if [[ ! -r $cred_file ]]; then
@@ -63,10 +83,12 @@ if [[ ! -r $cred_file ]]; then
 fi
 pia_user="$(cred_get PIA_USER)"
 pia_pass="$(cred_get PIA_PASS)"
-if [[ -z $pia_user ]]; then
-  log "PIA_USER missing in $cred_file"
+if [[ -z $pia_user || -z $pia_pass ]]; then
+  log "PIA_USER and PIA_PASS must both be non-empty in $cred_file"
   exit 1
 fi
+pia_user_kf="$(kf_escape "$pia_user")"
+pia_pass_kf="$(kf_escape "$pia_pass")"
 
 # Names of currently active connections (never overwrite a live tunnel's profile).
 active=""
@@ -82,6 +104,10 @@ write_profile() {
   tmp="$(mktemp "$out_dir/.pia-tmp.XXXXXX")"
   printf '%s\n' "$content" >"$tmp"
   chmod 0600 "$tmp"
+  # Ensure NetworkManager sees root:root even when invoked under Group=pia-refresh.
+  if [[ $(id -u) -eq 0 ]]; then
+    chown 0:0 "$tmp"
+  fi
   mv -f "$tmp" "$out_dir/$file"
 }
 
@@ -116,7 +142,7 @@ dns-over-tls=0
 [vpn]
 service-type=org.freedesktop.NetworkManager.openvpn
 connection-type=password
-username=${pia_user}
+username=${pia_user_kf}
 password-flags=0
 remote=${remote}:1197:udp
 dev=tun
@@ -130,11 +156,12 @@ reneg-seconds=0
 compress=yes
 
 [vpn-secrets]
-password=${pia_pass}
+password=${pia_pass_kf}
 
 [ipv4]
 method=auto
-dns-search=~;
+ignore-auto-dns=false
+dns-search=~.;
 dns-priority=-50
 
 [ipv6]
@@ -170,7 +197,7 @@ pick_wg_server() {
     if [[ -n $fixture_dir ]]; then
       t="0"
     else
-      t="$(curl -s -o /dev/null --connect-timeout 1 -w '%{time_connect}' "http://${ip}:443" 2>/dev/null || true)"
+      t="$(curl -s -o /dev/null --connect-timeout 1 --max-time 1 -w '%{time_connect}' "https://${ip}:443" 2>/dev/null || true)"
       [[ ${t:-0} == "0.000000" || -z $t ]] && t="999"
     fi
     if awk -v a="$t" -v b="$best_t" 'BEGIN{exit !(a<b)}' || [[ -z $best_ip ]]; then
@@ -221,13 +248,25 @@ render_wireguard() {
     log "addKey rejected for ${name}: status=${status:-<none>}"
     return 1
   fi
-  peer_ip="$(jq -r '.peer_ip' <<<"$reply")"
-  server_key="$(jq -r '.server_key' <<<"$reply")"
-  server_port="$(jq -r '.server_port' <<<"$reply")"
-  dns="$(jq -r '.dns_servers[0] // empty' <<<"$reply")"
-  if [[ -z $peer_ip || -z $server_key || -z $server_port || $peer_ip == null || $server_key == null ]]; then
-    log "incomplete addKey reply for ${name}"
+  peer_ip="$(jq -r '.peer_ip // empty' <<<"$reply")"
+  server_key="$(jq -r '.server_key // empty' <<<"$reply")"
+  server_port="$(jq -r '.server_port // empty' <<<"$reply")"
+  dns="$(jq -r '[(.dns_servers // [])[:2][] | select(type == "string")] | join(";")' <<<"$reply")"
+  local ipv4_re='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+  local wgkey_re='^[A-Za-z0-9+/]{43}=$'
+  if [[ ! $ip =~ $ipv4_re || ! $peer_ip =~ $ipv4_re || ! $server_key =~ $wgkey_re || ! $server_port =~ ^[0-9]+$ ]] || ((server_port < 1 || server_port > 65535)); then
+    log "invalid addKey reply fields for ${name}"
     return 1
+  fi
+  if [[ -n $dns ]]; then
+    local d
+    IFS=';' read -ra dns_arr <<<"$dns"
+    for d in "${dns_arr[@]}"; do
+      if [[ ! $d =~ $ipv4_re ]]; then
+        log "invalid DNS IP in addKey reply for ${name}"
+        return 1
+      fi
+    done
   fi
   write_profile "pia-wg-${key}.nmconnection" "[connection]
 id=${id}
@@ -250,7 +289,7 @@ persistent-keepalive=25
 method=manual
 address1=${peer_ip}/32
 ${dns:+dns=${dns};}
-dns-search=~;
+dns-search=~.;
 dns-priority=-50
 
 [ipv6]
@@ -260,6 +299,49 @@ address1=fd00:7069:61::2/128"
   log "rendered ${id} via ${cn} (${ip})"
 }
 
+# Collect strictly validated IPv4 endpoint addresses for all configured regions (`wg` + `ovpnudp`)
+# plus any currently active WireGuard peer IP so refreshing never cuts an active tunnel.
+collect_endpoint_ips() {
+  local ipv4_strict_re='^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$'
+  {
+    jq -r --slurpfile cfg "$PIA_CONFIG" --arg re "$ipv4_strict_re" '
+      ($cfg[0].regions | [.[].wgId]) as $ids
+      | .regions[]
+      | select(.id as $id | $ids | index($id))
+      | ((.servers.wg // [])[], (.servers.ovpnudp // [])[])
+      | .ip
+      | select(type == "string" and test($re))
+    ' "$work/servers.json"
+    if [[ $render_only -eq 0 ]] && command -v wg >/dev/null 2>&1; then
+      local ep
+      while read -r ep; do
+        [[ $ep =~ $ipv4_strict_re ]] && printf '%s\n' "$ep"
+      done < <(wg show "$wg_iface" endpoints 2>/dev/null | awk '{sub(/:[0-9]+$/, "", $2); print $2}')
+    fi
+  } | sort -u
+}
+
+# Atomically replace @pia_endpoints_v4 when the opt-in nftables killswitch table is loaded.
+sync_killswitch_endpoints() {
+  [[ $render_only -eq 0 ]] || return 0
+  [[ -r $work/servers.json ]] || return 0
+  command -v nft >/dev/null 2>&1 || return 0
+  nft list set inet nixdots-vpn-killswitch pia_endpoints_v4 >/dev/null 2>&1 || return 0
+  local -a ips=()
+  mapfile -t ips < <(collect_endpoint_ips)
+  if [[ ${#ips[@]} -eq 0 ]]; then
+    log "killswitch set not updated: no valid PIA endpoint IPs found"
+    return 0
+  fi
+  local joined
+  joined="$(IFS=','; printf '%s' "${ips[*]}")"
+  nft -f - <<EOF
+flush set inet nixdots-vpn-killswitch pia_endpoints_v4
+add element inet nixdots-vpn-killswitch pia_endpoints_v4 { ${joined} }
+EOF
+  log "updated killswitch pia_endpoints_v4 (${#ips[@]} IPs)"
+}
+
 token="$(fetch_token || true)"
 
 rc=0
@@ -267,11 +349,19 @@ for key in "${want_regions[@]}"; do
   render_openvpn "$key" || rc=1
 done
 
+# Always try fetching the public server list so OpenVPN fallback still populates @pia_endpoints_v4
+# even when PIA token login fails.
+if fetch_serverlist; then
+  sync_killswitch_endpoints || log "warning: failed to update killswitch pia_endpoints_v4"
+else
+  log "failed to fetch PIA server list"
+  rc=1
+fi
+
 if [[ -z $token ]]; then
   log "no PIA token (login failed): WireGuard profiles not refreshed"
   rc=1
-else
-  fetch_serverlist
+elif [[ -r $work/servers.json ]]; then
   for key in "${want_regions[@]}"; do
     render_wireguard "$key" || rc=1
   done
