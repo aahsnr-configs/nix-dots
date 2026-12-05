@@ -1,0 +1,279 @@
+name: Zero-VM Verification & Closure CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      build_full_closures:
+        description: "Build full aevora & zephyrus toplevel closures"
+        type: boolean
+        default: true
+      fail_on_kernel_miss:
+        description: "Fail fast if CachyOS kernel is not cached on cache.lantian.pub"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+# Job-level NIX_CONFIG uses extra-substituters / extra-trusted-public-keys so no action
+# can silently erase /etc/nix/nix.conf (fixes the cachix-action NIX_USER_CONF_FILES wipe bug).
+env:
+  NIX_CONFIG: |
+    extra-substituters = https://cache.nixos.org https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://yazi.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian
+    extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
+    sandbox = true
+    sandbox-fallback = false
+    accept-flake-config = false
+
+jobs:
+  # Stage 1: Fast Zero-VM Verification Gate (Contracts + Artifact Compilers + Behavioral Labs)
+  gate-fast:
+    name: Zero-VM Gate (Contracts, Compilers & Labs)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Enable unprivileged userns for Bubblewrap / unshare labs on Ubuntu 24.04
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@v3
+
+      - name: Configure Hestia CI cache (free 10 GB chunked GHA cache)
+        uses: Mic92/hestia@v3
+
+      - name: Check flake.lock hygiene
+        uses: DeterminateSystems/flake-checker-action@v14
+        with:
+          fail-mode: false
+
+      - name: Verify pure flake evaluation
+        run: nix flake check --no-build
+
+      - name: Closure Intelligence & CachyOS Kernel Cache-Hit Guard
+        env:
+          FAIL_ON_KERNEL_MISS: ${{ github.event_name != 'workflow_dispatch' || inputs.fail_on_kernel_miss == true }}
+        run: |
+          mkdir -p telemetry
+          KERNEL_FLAG=""
+          if [ "$FAIL_ON_KERNEL_MISS" = "true" ]; then
+            KERNEL_FLAG="--fail-on-kernel-miss"
+          fi
+          nix run .#closure-audit -- aevora $KERNEL_FLAG --partition-out telemetry/aevora.json
+          nix run .#closure-audit -- zephyrus $KERNEL_FLAG --partition-out telemetry/zephyrus.json
+
+      - name: Upload closure telemetry artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: closure-telemetry
+          path: telemetry/*.json
+
+      - name: Run Pillar 1 & fast Pillar 2 checks
+        run: |
+          nix build --no-link --print-build-logs \
+            .#checks.x86_64-linux.contract-preservation \
+            .#checks.x86_64-linux.contract-phase2-agenix \
+            .#checks.x86_64-linux.contract-system-invariants \
+            .#checks.x86_64-linux.eval-agent-home \
+            .#checks.x86_64-linux.eval-apparmor \
+            .#checks.x86_64-linux.eval-security-hardening \
+            .#checks.x86_64-linux.eval-gaming \
+            .#checks.x86_64-linux.apparmor-fast-parser \
+            .#checks.x86_64-linux.hyprland-lua-runtime \
+            .#checks.x86_64-linux.systemd-hardening-scores \
+            .#checks.x86_64-linux.openssh-config \
+            .#checks.x86_64-linux.chrony-config \
+            .#checks.x86_64-linux.nftables-aevora \
+            .#checks.x86_64-linux.nftables-zephyrus \
+            .#checks.x86_64-linux.udev-verify \
+            .#checks.x86_64-linux.disko-script-audit \
+            .#checks.x86_64-linux.desktop-and-json-integrity \
+            .#checks.x86_64-linux.shell-scripts \
+            .#checks.x86_64-linux.nix-lint
+
+      - name: Run Lab 1 (Scratch-HOME HM Activation & Antigravity JSON Merge)
+        run: nix run .#lab-hm-activation -- --mode fast
+
+      - name: Run Lab 2 (Bubblewrap Canary Containment & Pasta Isolation)
+        run: nix run .#lab-sandboxes
+
+      - name: Run Lab 3 (Isolated Netns OpenSSH :47 + ssh-audit)
+        run: nix run .#lab-netns-sshd
+
+      - name: Verify Dual-Layer Air-Gapped Offline Proof (Checks Seed)
+        run: |
+          nix run .#offline-seed -- --skip-cross-arch-archive --dest /tmp/nixdots-ci-offline --mode install --target checks
+          nix run .#lab-offline-proof -- /tmp/nixdots-ci-offline
+
+  # Stage 2: Real Zero-VM Loopback Disko + Dual-LUKS2 + LVM vg0 + 7 Btrfs Subvolumes Lab
+  lab-storage:
+    name: Zero-VM Loopback Disko + Btrfs Storage Lab
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@v3
+
+      - name: Run Lab 4 (Real Dual-LUKS2 + LVM vg0 + Btrfs + disko#1263 Remount + tmpfiles +C)
+        run: sudo env "PATH=$PATH" "NIX_CONFIG=$NIX_CONFIG" "$(command -v nix)" run .#lab-disko-loopback
+
+  # Stage 3: PR Telemetry Diff Comment
+  pr-telemetry:
+    name: PR Closure Telemetry Comment
+    needs: [gate-fast]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@v3
+
+      - name: Download closure telemetry
+        uses: actions/download-artifact@v8
+        with:
+          name: closure-telemetry
+          path: telemetry
+
+      - name: Render PR Telemetry Report
+        run: |
+          nix run .#pr-telemetry -- \
+            --audit-aevora telemetry/aevora.json \
+            --audit-zephyrus telemetry/zephyrus.json \
+            --out telemetry/comment.md
+
+      - name: Post or update PR comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          EXISTING_ID="$(gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
+            --jq '.[] | select(.body | contains("<!-- nix-dots-pr-telemetry -->")) | .id' | head -n 1 || true)"
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${GH_REPO}/issues/comments/${EXISTING_ID}" \
+              -F body=@telemetry/comment.md >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file telemetry/comment.md
+          fi
+
+  # Stage 4: Full Closure Build & Private Binary Cache Push (master / manual / labeled PR)
+  closure-build-and-cache:
+    name: Full Closure Build & Private Cache Push
+    needs: [gate-fast, lab-storage]
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.build_full_closures == true) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build-full'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Expand /nix to 75-129 GiB compressed Btrfs pool (nothing-but-nix)
+        uses: wimpysworld/nothing-but-nix@v12
+        with:
+          hatchet-protocol: cleave
+          witness-carnage: true
+
+      - name: Install Determinate Nix with /nix/build
+        uses: DeterminateSystems/determinate-nix-action@v3
+        with:
+          extra-conf: |
+            build-dir = /nix/build
+
+      - name: Enable niks3 OIDC streaming push (optional self-hosted cache)
+        if: >-
+          github.ref == 'refs/heads/master' &&
+          vars.NIKS3_SERVER_URL != '' &&
+          vars.NIKS3_AUTH_MODE == 'oidc'
+        uses: Mic92/niks3-action@v1
+        with:
+          server-url: ${{ vars.NIKS3_SERVER_URL }}
+
+      - name: Enable FlakeHub Cache push (optional paid alternative)
+        if: github.ref == 'refs/heads/master' && vars.FLAKEHUB_CACHE_ENABLED == 'true'
+        uses: DeterminateSystems/flakehub-cache-action@v3
+
+      - name: CachyOS Kernel Cache-Hit Guard
+        env:
+          FAIL_ON_KERNEL_MISS: ${{ github.event_name != 'workflow_dispatch' || inputs.fail_on_kernel_miss == true }}
+        run: |
+          KERNEL_FLAG=""
+          if [ "$FAIL_ON_KERNEL_MISS" = "true" ]; then
+            KERNEL_FLAG="--fail-on-kernel-miss"
+          fi
+          nix run .#closure-audit -- aevora $KERNEL_FLAG --partition-out /tmp/aevora-partition.json
+          nix run .#closure-audit -- zephyrus $KERNEL_FLAG --partition-out /tmp/zephyrus-partition.json
+
+      - name: Build heavy headless toolchain checks (Emacs, Nixvim, TeX Live) & Lab 5 (Hyprland/Noctalia)
+        run: |
+          nix build --no-link --print-build-logs \
+            .#checks.x86_64-linux.emacs-batch-load \
+            .#checks.x86_64-linux.nixvim-headless \
+            .#checks.x86_64-linux.texlive-compile
+          nix run .#lab-desktop-smoke -- --headless
+
+      - name: Build full aevora & zephyrus toplevel closures
+        run: |
+          nix build --print-build-logs --out-link result-aevora \
+            .#nixosConfigurations.aevora.config.system.build.toplevel
+          nix build --print-build-logs --out-link result-zephyrus \
+            .#nixosConfigurations.zephyrus.config.system.build.toplevel
+          nix build --no-link --print-build-logs \
+            .#nixosConfigurations.aevora.config.system.build.diskoScript
+
+      - name: Push full private closures to niks3 / Cloudflare R2 via static token (when configured)
+        if: >-
+          github.ref == 'refs/heads/master' &&
+          vars.NIKS3_SERVER_URL != '' &&
+          vars.NIKS3_AUTH_MODE != 'oidc'
+        env:
+          NIKS3_AUTH_TOKEN: ${{ secrets.NIKS3_AUTH_TOKEN }}
+          NIKS3_SERVER_URL: ${{ vars.NIKS3_SERVER_URL }}
+        run: |
+          if [ -z "${NIKS3_AUTH_TOKEN:-}" ]; then
+            echo "NIKS3_AUTH_TOKEN secret not set; skipping static-token niks3 push."
+            exit 0
+          fi
+          TOKEN_FILE="$(mktemp)"
+          trap 'rm -f "$TOKEN_FILE"' EXIT
+          chmod 600 "$TOKEN_FILE"
+          printf '%s' "$NIKS3_AUTH_TOKEN" > "$TOKEN_FILE"
+          nix run github:Mic92/niks3 -- push \
+            --server-url "$NIKS3_SERVER_URL" \
+            --auth-token-path "$TOKEN_FILE" \
+            ./result-aevora ./result-zephyrus

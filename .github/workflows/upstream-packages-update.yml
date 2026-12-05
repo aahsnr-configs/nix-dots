@@ -11,22 +11,19 @@ permissions:
 
 jobs:
   update-upstream-packages:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
-      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      NIX_CONFIG: |
+        extra-substituters = https://cache.nixos.org https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://yazi.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian
+        extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
-
-      - name: Configure Cachix binary cache
-        if: ${{ env.CACHIX_AUTH_TOKEN != '' && vars.CACHIX_CACHE_NAME != '' }}
-        uses: cachix/cachix-action@v16
+        uses: actions/checkout@v7
         with:
-          name: ${{ vars.CACHIX_CACHE_NAME }}
-          authToken: ${{ env.CACHIX_AUTH_TOKEN }}
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@v3
 
       - name: Update upstream packages
         env:
@@ -53,7 +50,7 @@ jobs:
 
       - name: Create Pull Request
         id: cpr
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
           commit-message: "chore(pkgs): update upstream packages"
@@ -65,7 +62,7 @@ jobs:
             dependencies
             automated
 
-      - name: Auto-merge Pull Request
+      - name: Enable Auto-Merge (gated on Zero-VM Verification CI)
         if: >-
           steps.cpr.outputs.pull-request-url != '' &&
           (steps.cpr.outputs.pull-request-operation == 'created' ||
@@ -75,4 +72,4 @@ jobs:
           PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
         run: |
           gh pr merge "$PR_URL" --auto --squash --delete-branch \
-            || gh pr merge "$PR_URL" --squash --delete-branch
+            || echo "Auto-merge not enabled on repo; PR awaits CI and manual merge."
