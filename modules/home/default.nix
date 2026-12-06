@@ -27,7 +27,6 @@
       "$HOME/.config/emacs/bin"
       "$HOME/.npm-global/bin"
       "$HOME/.local/share/pnpm/bin"
-      "$HOME/.opencode/bin"
       "$HOME/.bin"
       "$HOME/.local/share/flatpak/exports/bin"
     ];
@@ -65,6 +64,7 @@
     ./nixpak
     ./noctalia
     ./nvim
+    ./opencode
     ./pay-respects
     ./pixi
     ./pkgs
@@ -75,6 +75,7 @@
     ./starship
     ./scripts
     ./schizofox
+    ./skills
     ./swappy
     ./texlive
     ./tldr
