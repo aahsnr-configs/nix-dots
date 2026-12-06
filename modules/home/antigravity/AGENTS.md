@@ -26,8 +26,29 @@ Always prefer **Keenable** and **Keenable SELECT** MCP tools over generic built-
 - Do not run destructive git commands (`reset --hard`, `push --force`, `clean -fd`) or delete user data unless explicitly requested.
 - Keep edits scoped to the task; preserve existing formatting and project conventions.
 
-## Context & Efficiency
+## Output Style (Plain-English Concise)
 
-- Prefer focused, ranged file reads and scoped searches over dumping large files or noisy logs into context.
-- Keep responses and tool outputs compact; Antigravity CLI auto-compaction is configured at `500K` tokens (`AGY_CLI_AUTO_COMPACT_OVERRIDE=500K`).
-- Output style: bullet points over paragraphs, skip filler/hedging, 1-sentence explanations max before code/action, and avoid repeating the prompt.
+- **Answer first:** State the verdict, fix, or result in line 1; stop once the question is answered.
+- **Natural grammar, zero filler:** Write normal, readable technical English (no caveman/fragmented grammar). Skip opening narration, prompt restatement, hedging, trailing recap summaries, and unsolicited follow-up offers.
+- **Tight structure:** Use bullet points or compact tables over prose paragraphs. Reference existing code by `path:line` and show only localized diffs—never reprint unchanged files.
+- **Keep exact technical facts:** Quote commands, flags, file paths, versions, numbers, and error messages verbatim.
+- **Auto-clarity exception:** Switch to full, explicit sentences for destructive/irreversible actions, security warnings, and order-sensitive multi-step procedures, then return to concise replies.
+
+## Tool Routing & Context Efficiency
+
+- **Single shell command:** Use `run_command` (transparently condensed by `rtk`; use `rtk bypass <cmd>` only if compressed output is missing needed signal).
+- **Batched ops:** Use `agy-fast` (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`). When truncated output states `Full output saved: <path>`, read that file before guessing.
+- **Direct file reads:** Prefer focused ranged reads (`StartLine`/`EndLine`) over dumping large files into context.
+- **Semantic / symbol / caller intelligence:** Use `lean-ctx_lean-ctx` exclusively for `ctx_compose`, `ctx_callgraph`, and `ctx_search(action="symbol"|"semantic")`.
+- **Folded history (`billion-context`):** If a summarized turn lacks exact detail you need, call `decompress` or `search_context` rather than guessing. Antigravity CLI auto-compaction stays at `500K` (`AGY_CLI_AUTO_COMPACT_OVERRIDE=500K`).
+
+## Skill Routing
+
+- Pure Nix syntax, builtins, `lib`, or derivations -> `nix-language`.
+- Nix CLI commands, dev shells, store paths, or build debugging -> `nix-workflow`.
+- Home Manager options and user modules -> `home-manager`.
+- NixOS rebuilds, rollbacks, boot, or systemd operations -> `nixos-operations`.
+- Nixpkgs packaging, overlays, or overrides -> `nixpkgs-development`.
+- Minimal YAGNI coding, refactoring, or cutting over-engineered boilerplate -> `ponytail`.
+- General 5-axis pre-merge quality review -> `code-review-and-quality`; security-focused diff and blast-radius audit -> `differential-review`.
+- Verifying APIs or approaches against official documentation -> `source-driven-development`.

@@ -34,9 +34,6 @@
       lean-ctx = cfg.plugins.leanCtx;
       pdfvision = cfg.plugins.pdfvision;
       rtk = cfg.plugins.rtk;
-      ponytail = cfg.plugins.ponytail;
-      caveman = cfg.plugins.caveman;
-      superpowers = cfg.plugins.superpowers;
     }
   );
 

@@ -14,6 +14,51 @@
   cfg = config.nixDots.antigravity;
   jsonFormat = pkgs.formats.json {};
 
+  # Antigravity Cloud Code model IDs missing from billion-context's built-in table (#6963).
+  biliModelIds = [
+    "gemini-pro-orchestrator"
+    "gemini-pro-orchestrator-argon"
+    "gemini-pro-agent"
+    "gemini-flash-worker-agy"
+    "gemini-4-carbon-low"
+    "gemini-4-carbon-medium"
+    "gemini-4-carbon-high"
+    "gemini-4-argon"
+    "gemini-4-argon-low"
+    "gemini-4-argon-medium"
+    "gemini-4-argon-high"
+    "gemini-4-hydrogen-low"
+    "gemini-4-hydrogen-medium"
+    "gemini-4-hydrogen-high"
+    "gemini-4-hydrogen-xhigh"
+    "gemini-4-neon-low"
+    "gemini-4-neon-medium"
+    "gemini-4-neon-high"
+    "gemini-4-neon-xhigh"
+    "gemini-pro-latest"
+    "gemini-flash-latest"
+    "gemini-flash-lite-latest"
+  ];
+
+  biliConfig = {
+    autoUpdate = false;
+    providers."https://daily-cloudcode-pa.googleapis.com" = {
+      protocol = "google";
+      models =
+        builtins.listToAttrs (
+          map (id: {
+            name = id;
+            value = {context = 1048576;};
+          })
+          biliModelIds
+        )
+        // cfg.bili.extraModels;
+    };
+    compress = {
+      inherit (cfg.bili) maxContextLimit;
+    };
+  };
+
   # Shared NixOS-safe environment guards exported to both login shells and Wayland/systemd GUI sessions.
   commonSessionVars =
     {
@@ -21,8 +66,14 @@
       AGY_CLI_DISABLE_AUTO_UPDATE = "true";
       # Stop agy-fast from attempting in-place self-updates on /nix/store symlinks.
       AGY_FAST_AUTO_UPDATE = "off";
+      # Persist full truncated agy-fast outputs to disk for lossless follow-up reads.
+      AGY_FAST_SPILL = "1";
       # Disable anonymous RTK telemetry.
       RTK_TELEMETRY_DISABLED = "1";
+    }
+    // lib.optionalAttrs cfg.bili.enable {
+      # Keep billion-context updates manual until PR #6969 merges (avoid surprise mutators).
+      ACP_AUTO_UPDATE = "false";
     }
     // lib.optionalAttrs (cfg.cli.autoCompactOverride != null && cfg.cli.autoCompactOverride != "") {
       AGY_CLI_AUTO_COMPACT_OVERRIDE = cfg.cli.autoCompactOverride;
@@ -253,8 +304,12 @@ in {
 
       contextMode = lib.mkOption {
         type = lib.types.bool;
-        default = true;
-        description = "Enable the `context-mode` SQLite FTS5 indexing plugin with the `#1410` cwd wrapper.";
+        default = false;
+        description = ''
+          Enable the opt-in `context-mode` SQLite FTS5 indexing plugin with the `#1410` cwd wrapper.
+          Disabled by default because `billion-context` (`bili`) + `agy-fast` + `rtk` + scoped `lean-ctx`
+          avoid `PreToolUse` hook contention, per-read Node latency, and the `ctx_search` naming clash.
+        '';
       };
 
       keenable = lib.mkOption {
@@ -286,23 +341,29 @@ in {
         default = true;
         description = "Enable the `rtk` PreToolUse command-rewriting hook plugin.";
       };
+    };
 
-      ponytail = lib.mkOption {
+    bili = {
+      enable = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Enable curated on-demand `ponytail` coding/review skills.";
+        description = ''
+          Declaratively manage `~/.config/billion-context/billion-context.json` (`autoUpdate = false`,
+          1M Gemini 4 / Antigravity context windows for upstream `#6963`, and `maxContextLimit`).
+          Install/update the `bili` CLI via `npm install -g billion-context --prefix=~/.local` until PR `#6969` merges.
+        '';
       };
 
-      caveman = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Enable curated on-demand `caveman` voice/commit/review skills.";
+      maxContextLimit = lib.mkOption {
+        type = lib.types.int;
+        default = 100000;
+        description = "Token threshold where `billion-context` begins folding completed turns.";
       };
 
-      superpowers = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Enable curated on-demand `superpowers` debugging/TDD/planning/review skills.";
+      extraModels = lib.mkOption {
+        type = lib.types.attrsOf jsonFormat.type;
+        default = {};
+        description = "Additional `providers.<cloudcode>.models` overrides merged into `billion-context.json`.";
       };
     };
   };
@@ -310,10 +371,14 @@ in {
   config = lib.mkIf cfg.enable {
     home = {
       packages = lib.mkIf cfg.plugins.enable [
-        # Node 24 runtime required by agy-fast, agy-memory, and context-mode (node:sqlite).
+        # Node 24 runtime required by agy-fast, agy-memory, and optional context-mode (node:sqlite).
         pkgs.nodejs
       ];
       sessionVariables = commonSessionVars;
+    };
+
+    xdg.configFile = lib.mkIf cfg.bili.enable {
+      "billion-context/billion-context.json".text = builtins.toJSON biliConfig;
     };
 
     systemd.user.sessionVariables = commonSessionVars;

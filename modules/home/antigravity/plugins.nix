@@ -1,7 +1,9 @@
-# Declarative Antigravity plugins and curated on-demand skills under `~/.gemini/config/plugins/`.
+# Declarative Antigravity tool/MCP/hook plugins under `~/.gemini/config/plugins/`.
 # Plain-English summary:
 # - Every plugin is deployed as an atomic symlink or `pkgs.linkFarm` directory so unlisted or
-#   removed skills/files can never linger on disk.
+#   removed files can never linger on disk.
+# - Shared cross-agent skills live in `modules/home/skills/approved.nix` and are
+#   discovered via `~/.gemini/config/skills.json` (`include_only`).
 # - Cleans stale `*.hm-bak` entries inside `~/.gemini/config/plugins/` after link generation so
 #   Home Manager's `backupFileExtension = "hm-bak"` never causes Antigravity to load duplicates.
 {
@@ -21,91 +23,6 @@
   pluginsDir = ".gemini/config/plugins";
 
   mkJsonFile = name: data: pkgs.writeText name (builtins.toJSON data);
-
-  # Curated allowlists for skill packs; `includeRules` stays opt-in to avoid
-  # always-on prompt bloat and conflicting style rules across packs.
-  selectedSkillPacks =
-    lib.optionalAttrs pcfg.ponytail {
-      ponytail = {
-        src = inputs.ponytail;
-        description = "Selected ponytail coding and code-review skills";
-        skills = [
-          "ponytail"
-          "ponytail-review"
-        ];
-        includeRules = false;
-        rulesSource = "${inputs.ponytail}/AGENTS.md";
-      };
-    }
-    // lib.optionalAttrs pcfg.caveman {
-      caveman = {
-        src = inputs.caveman;
-        description = "Selected caveman voice, commit, and code-review skills";
-        skills = [
-          "caveman"
-          "ultracave"
-          "caveman-commit"
-          "caveman-review"
-        ];
-        includeRules = false;
-        rulesSource = "${inputs.caveman}/src/rules/caveman-activate.md";
-      };
-    }
-    // lib.optionalAttrs pcfg.superpowers {
-      superpowers = {
-        src = inputs.superpowers;
-        description = "Selected superpowers debugging, TDD, planning, and review skills";
-        skills = [
-          "systematic-debugging"
-          "test-driven-development"
-          "verification-before-completion"
-          "brainstorming"
-          "writing-plans"
-          "requesting-code-review"
-          "receiving-code-review"
-        ];
-        includeRules = false;
-        rulesSource = null;
-      };
-    };
-
-  mkSkillPlugin = name: {
-    src,
-    description,
-    skills,
-    includeRules ? false,
-    rulesSource ? null,
-  }:
-    pkgs.linkFarm "antigravity-plugin-${name}" (
-      [
-        {
-          name = "plugin.json";
-          path = mkJsonFile "${name}-plugin.json" {
-            inherit name description;
-          };
-        }
-      ]
-      ++ map (skill: {
-        name = "skills/${skill}";
-        path = "${src}/skills/${skill}";
-      })
-      skills
-      ++ (
-        if includeRules && rulesSource != null
-        then [
-          {
-            name = "rules/AGENTS.md";
-            path = rulesSource;
-          }
-        ]
-        else []
-      )
-    );
-
-  skillPluginFiles = builtins.listToAttrs (map (name: {
-    name = "${pluginsDir}/${name}";
-    value.source = mkSkillPlugin name selectedSkillPacks.${name};
-  }) (builtins.attrNames selectedSkillPacks));
 
   # Native RTK Antigravity plugin: PreToolUse command rewriter + awareness rule.
   rtkPlugin = pkgs.linkFarm "antigravity-plugin-rtk" [
@@ -186,8 +103,7 @@
 
     # Context Mode Routing Rules (Antigravity CLI)
 
-    - **Large files, logs, or reference docs (for analysis, not editing):** Index server-side with `ctx_index(path: "...")` using a descriptive `source` label, then query with `ctx_search(queries: [...], source: "...")`. Never pass large inline file dumps via `content`.
-    - **Web documentation or external URLs:** Use `ctx_fetch_and_index(url: "...")`, then retrieve relevant sections with `ctx_search`.
+    - **Large files, logs, or reference docs (for analysis, not editing):** Use `ctx_search(queries: [...], path: "...")` to auto-index and retrieve focused snippets without dumping whole files into context.
     - **Batching queries:** Combine related questions into a single `ctx_search(queries: [...])` call instead of making separate calls.
     - **Diagnostics & maintenance:** Use `ctx_stats` to inspect token savings, `ctx_doctor` to verify runtime health, and `ctx_purge` to clear stale indexes.
     - **Files you intend to edit:** Use native file reads or `agy-fast` rather than `ctx_search`.
@@ -209,7 +125,7 @@
         mcpServers."context-mode" = {
           command = "${contextModeLauncher}";
           args = [];
-          excludeTools = [
+          disabledTools = [
             "ctx_execute"
             "ctx_execute_file"
             "ctx_batch_execute"
@@ -223,13 +139,14 @@
     }
   ];
 
-  # lean-ctx MCP server + concise routing rules packaged as an Antigravity plugin.
-  # Shell command rewriting stays owned by `rtk` so two PreToolUse hooks never collide.
+  # lean-ctx MCP server scoped strictly to unique code-intelligence tools (no shell hooks, no proxy).
+  # Shell command rewriting stays owned by `rtk`; wire-level folding stays owned by `bili`.
   leanCtxRules = pkgs.writeText "lean-ctx-AGENTS.md" ''
-    # lean-ctx Rules
+    # lean-ctx Rules (Scoped MCP-Only)
 
-    - File editing stays on the host's native edit tool (`lean-ctx` handles read/search/symbol/callgraph acceleration).
-    - Exclusive `lean-ctx` tools with no native trigger: `ctx_compose` (search + read + symbols), `ctx_search(action=symbol)`, `ctx_search(action=semantic)`, `ctx_callgraph` (callers), and `ctx_session` (memory).
+    - Use `lean-ctx_lean-ctx` exclusively for `ctx_compose` (search + read + symbols), `ctx_callgraph` (callers/impact), and `ctx_search(action="symbol"|"semantic")`.
+    - File reads, literal/regex search, edits, and checks stay on native `read_file` / `edit_file`, `agy-fast`, and `rtk`.
+    - Never enable `lean-ctx proxy` alongside `billion-context` (`bili`) or `lean-ctx` shell hooks alongside `rtk`.
   '';
 
   leanCtxPlugin = pkgs.linkFarm "antigravity-plugin-lean-ctx" [
@@ -237,7 +154,7 @@
       name = "plugin.json";
       path = mkJsonFile "lean-ctx-plugin.json" {
         name = "lean-ctx";
-        description = "Token-compression, symbol search, callgraph, and semantic code search MCP server";
+        description = "Scoped symbol search, callgraph, and ranked code-bundle MCP server";
       };
     }
     {
@@ -245,6 +162,17 @@
       path = mkJsonFile "lean-ctx-mcp-config.json" {
         mcpServers."lean-ctx" = {
           command = "${leanCtx}/bin/lean-ctx";
+          env = {
+            LEAN_CTX_HOOK_MODE = "mcp";
+            LEAN_CTX_SHADOW_MODE = "false";
+            LEAN_CTX_RULES_INJECTION = "off";
+            LEAN_CTX_COMPRESSION = "off";
+          };
+          enabledTools = [
+            "ctx_compose"
+            "ctx_callgraph"
+            "ctx_search"
+          ];
         };
       };
     }
@@ -253,6 +181,53 @@
       path = leanCtxRules;
     }
   ];
+
+  # Declarative RTK defaults: lowest awareness verbosity (hook rewrites transparently), telemetry off.
+  rtkConfigToml = ''
+    [awareness]
+    level = "default"
+
+    [telemetry]
+    enabled = false
+
+    [retriever]
+    mode = "sqlite"
+
+    [hooks]
+    exclude_commands = []
+  '';
+
+  # Declarative lean-ctx defaults: MCP-only, disable overlapping tools and automatic rule/hook mutation.
+  leanCtxConfigToml = ''
+    hook_mode = "mcp"
+    shadow_mode = false
+    rules_injection = "off"
+    compression_level = "off"
+    prefer_native_editor = true
+    disabled_tools = [
+      "ctx_call",
+      "ctx_shell",
+      "shell",
+      "ctx_read",
+      "ctx_expand",
+      "ctx_glob",
+      "ctx_tree",
+      "ctx_session",
+      "ctx_execute",
+      "ctx_edit",
+      "ctx_patch",
+    ]
+
+    [setup]
+    auto_inject_rules = false
+    auto_inject_skills = false
+    auto_update_mcp = false
+    manage_hooks = false
+
+    [telemetry]
+    enabled = false
+    preference = "explicitly_disabled"
+  '';
 
   toolPluginFiles =
     lib.optionalAttrs pcfg.agyFast {
@@ -283,7 +258,7 @@ in {
   config = lib.mkIf (cfg.enable && pcfg.enable) {
     home = {
       packages = lib.optional pcfg.leanCtx leanCtx;
-      file = toolPluginFiles // skillPluginFiles;
+      file = toolPluginFiles;
 
       activation.antigravityCleanPluginBackups = lib.mkIf pcfg.cleanHmBackups (
         lib.hm.dag.entryAfter ["linkGeneration"] ''
@@ -297,5 +272,13 @@ in {
         ''
       );
     };
+
+    xdg.configFile =
+      lib.optionalAttrs pcfg.rtk {
+        "rtk/config.toml".text = rtkConfigToml;
+      }
+      // lib.optionalAttrs pcfg.leanCtx {
+        "lean-ctx/config.toml".text = leanCtxConfigToml;
+      };
   };
 }
