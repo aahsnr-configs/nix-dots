@@ -14,6 +14,7 @@
 
   # Pure imports of existing focused test suites (zero duplication).
   agentHomeTests = import ./contracts/agent-home-eval.nix {flake = self;};
+  skillsHomeTests = import ./contracts/skills-home-eval.nix {flake = self;};
   vscodeHomeTests = import ./contracts/vscode-home-eval.nix {flake = self;};
   apparmorTests = import ../../tests/apparmor-profiles.nix {flake = self;};
   securityTests = import ../../tests/security-hardening.nix {flake = self;};
@@ -40,6 +41,7 @@ in {
 
   # Pure wrappers around the focused invariant suites
   eval-agent-home = mkEvalDrv "eval-agent-home" (agentHomeTests == true);
+  eval-skills-home = mkEvalDrv "eval-skills-home" (skillsHomeTests == true);
   eval-vscode-home = mkEvalDrv "eval-vscode-home" (vscodeHomeTests == true);
   eval-apparmor = mkEvalDrv "eval-apparmor" apparmorTests.evalChecks;
   eval-security-hardening = mkEvalDrv "eval-security-hardening" securityTests.evalChecks;

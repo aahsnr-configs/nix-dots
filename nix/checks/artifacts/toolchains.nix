@@ -138,7 +138,9 @@ in {
         "${self}/hosts/default.nix" \
         "${self}/modules/system/nix/default.nix" \
         "${self}/modules/system/nix/cache-server.nix" \
-        "${self}/modules/home/scripts/default.nix"
+        "${self}/modules/home/scripts/default.nix" \
+        "${self}/modules/home/skills" \
+        "${self}/modules/home/opencode"
       deadnix --fail \
         "${self}/flake.nix" \
         "${self}/nix" \
@@ -146,7 +148,9 @@ in {
         "${self}/hosts/default.nix" \
         "${self}/modules/system/nix/default.nix" \
         "${self}/modules/system/nix/cache-server.nix" \
-        "${self}/modules/home/scripts/default.nix"
+        "${self}/modules/home/scripts/default.nix" \
+        "${self}/modules/home/skills" \
+        "${self}/modules/home/opencode"
       echo "NIX_LINT_OK" > "$out"
     '';
 }

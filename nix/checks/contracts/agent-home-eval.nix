@@ -54,6 +54,8 @@
       nixDots.antigravity = {
         mutableSettings = false;
         ide.enable = true;
+        plugins.contextMode = true;
+        bili.enable = false;
         cli.keybindings = {
           "ctrl+k" = "clear";
         };
@@ -61,6 +63,11 @@
     }
   ];
   immutableCfg = immutableEval.config;
+
+  pluginsSrc = builtins.readFile ../../../modules/home/antigravity/plugins.nix;
+  biliCfgJson = builtins.fromJSON defaultCfg.xdg.configFile."billion-context/billion-context.json".text;
+  rtkToml = defaultCfg.xdg.configFile."rtk/config.toml".text;
+  leanCtxToml = defaultCfg.xdg.configFile."lean-ctx/config.toml".text;
 
   pkgNames = cfg: map (p: p.pname or p.name) cfg.home.packages;
   hasPkg = cfg: name: builtins.elem name (pkgNames cfg);
@@ -91,11 +98,17 @@ in
   assert defaultCfg.home.sessionVariables.AGY_CLI_DISABLE_AUTO_UPDATE == "true";
   assert defaultCfg.home.sessionVariables.AGY_CLI_AUTO_COMPACT_OVERRIDE == "500K";
   assert defaultCfg.home.sessionVariables.AGY_FAST_AUTO_UPDATE == "off";
+  assert defaultCfg.home.sessionVariables.AGY_FAST_SPILL == "1";
   assert defaultCfg.home.sessionVariables.RTK_TELEMETRY_DISABLED == "1";
+  assert defaultCfg.home.sessionVariables.ACP_AUTO_UPDATE == "false";
   assert defaultCfg.systemd.user.sessionVariables.AGY_CLI_DISABLE_AUTO_UPDATE == "true";
   assert defaultCfg.systemd.user.sessionVariables.AGY_CLI_AUTO_COMPACT_OVERRIDE == "500K";
   assert defaultCfg.systemd.user.sessionVariables.AGY_FAST_AUTO_UPDATE == "off";
+  assert defaultCfg.systemd.user.sessionVariables.AGY_FAST_SPILL == "1";
   assert defaultCfg.systemd.user.sessionVariables.RTK_TELEMETRY_DISABLED == "1";
+  assert defaultCfg.systemd.user.sessionVariables.ACP_AUTO_UPDATE == "false";
+  assert !(immutableCfg.home.sessionVariables ? ACP_AUTO_UPDATE);
+  assert !(immutableCfg.xdg.configFile ? "billion-context/billion-context.json");
   # Built-in Home Manager programs.antigravity-cli wiring & defaults.
   assert defaultCfg.programs.antigravity-cli.enable;
   assert defaultCfg.programs.antigravity-cli.mutableSettings;
@@ -120,21 +133,38 @@ in
   assert immutableCfg.home.file ? ".gemini/antigravity-cli/keybindings.json";
   assert immutableCfg.home.file ? ".gemini/config/config.json";
   assert immutableCfg.home.file ? ".gemini/config/mcp_config.json";
-  # All 11 atomic plugin directories exposed cleanly under ~/.gemini/config/plugins/.
+  # Default 7 atomic Antigravity plugins (`context-mode` is opt-in and off by default to avoid
+  # hook contention, per-read Node latency, and the `ctx_search` naming clash with `lean-ctx`).
   assert pluginFileNames defaultCfg
   == [
     ".gemini/config/plugins/agy-fast"
     ".gemini/config/plugins/agy-memory"
-    ".gemini/config/plugins/caveman"
-    ".gemini/config/plugins/context-mode"
     ".gemini/config/plugins/keenable"
     ".gemini/config/plugins/keenable-select"
     ".gemini/config/plugins/lean-ctx"
     ".gemini/config/plugins/pdfvision"
-    ".gemini/config/plugins/ponytail"
     ".gemini/config/plugins/rtk"
-    ".gemini/config/plugins/superpowers"
   ];
+  assert builtins.elem ".gemini/config/plugins/context-mode" (pluginFileNames immutableCfg);
+  # Antigravity `mcp_config.json` uses `disabledTools` / `enabledTools` (never Gemini CLI's `excludeTools`).
+  assert !(lib.hasInfix "excludeTools" pluginsSrc);
+  assert lib.hasInfix "disabledTools" pluginsSrc;
+  assert lib.hasInfix "enabledTools" pluginsSrc;
+  # Declarative RTK, scoped MCP-only lean-ctx, and billion-context (`#6963` workaround) configs.
+  assert lib.hasInfix "level = \"default\"" rtkToml;
+  assert lib.hasInfix "enabled = false" rtkToml;
+  assert lib.hasInfix "hook_mode = \"mcp\"" leanCtxToml;
+  assert lib.hasInfix "shadow_mode = false" leanCtxToml;
+  assert lib.hasInfix "rules_injection = \"off\"" leanCtxToml;
+  assert lib.hasInfix "compression_level = \"off\"" leanCtxToml;
+  assert lib.hasInfix "manage_hooks = false" leanCtxToml;
+  assert lib.hasInfix "auto_inject_rules = false" leanCtxToml;
+  assert biliCfgJson.autoUpdate == false;
+  assert biliCfgJson.compress.maxContextLimit == 100000;
+  assert biliCfgJson.providers."https://daily-cloudcode-pa.googleapis.com".protocol == "google";
+  assert biliCfgJson.providers."https://daily-cloudcode-pa.googleapis.com".models."gemini-4-neon-xhigh".context == 1048576;
+  assert biliCfgJson.providers."https://daily-cloudcode-pa.googleapis.com".models."gemini-pro-orchestrator".context == 1048576;
+  assert biliCfgJson.providers."https://daily-cloudcode-pa.googleapis.com".models."gemini-flash-worker-agy".context == 1048576;
   # Auth Mode 1 (`oauth` default): keyring seed service present, no API-key/ADC leaks.
   assert defaultCfg.systemd.user.services ? antigravity-keyring-seed;
   assert !(defaultCfg.systemd.user.services ? antigravity-gemini-api-key-env);
