@@ -5,8 +5,7 @@
 # Usage:
 #   git-commit-groups.sh [--dry-run] [--no-push]
 #
-# Intentionally excluded untracked root files:
-#   - 7z-backup.sh (personal local backup script, pre-dates prior commits)
+# Intentionally excluded files:
 #   - git-commit-groups.sh (this helper script)
 set -euo pipefail
 
@@ -51,52 +50,29 @@ commit_group() {
   git commit -m "$msg"
 }
 
-# 1. Kernel network sysctls (default source-route + IPv6 privacy) and protocol blacklists
-commit_group "feat(kernel): enforce IPv6 privacy addresses, default source-route blocks, and extra protocol blacklists" \
-  modules/system/kernel/hardening.nix
+# 1. Declarative VS Code Home Manager module, extensions, and settings (replacing usersettings.nix)
+commit_group "feat(vscode): add declarative VS Code module, extensions, and settings" \
+  modules/home/default.nix \
+  modules/home/vscode/default.nix \
+  modules/home/vscode/extensions.nix \
+  modules/home/vscode/settings.nix \
+  modules/home/vscode/usersettings.nix
 
-# 2. OpenSSH 9.8+/10.x hardening and remoteBuilder AllowGroups fix
-commit_group "fix(openssh): harden sshd defaults and add AllowGroups for nix-builder" \
-  modules/system/openssh/default.nix \
-  modules/system/nix/cache-server.nix
+# 2. Clean-slate VS Code & extension unbinds plus Spacemacs/Doom + Vim keymap
+commit_group "feat(vscode): add clean-slate default/extension unbinds and Spacemacs + Vim keymap" \
+  modules/home/vscode/defaults-linux.json \
+  modules/home/vscode/default-unbinds.nix \
+  modules/home/vscode/extension-unbinds.nix \
+  modules/home/vscode/keybindings.nix
 
-# 3. NetworkManager privacy defaults (incl. zephyrus Wi-Fi), upstream DNSSEC delegation, and VPN DNS fan-out dispatcher
-commit_group "feat(network): suppress VPN/DoT DNS fan-out, disable local DNSSEC, and harden NM privacy defaults" \
-  modules/system/network/default.nix \
-  modules/system/network/vpn-dns-fanout-dispatcher.sh \
-  nix/lib/mkHost.nix
+# 3. Pure Home Manager evaluation contract suite for the VS Code module
+commit_group "test(vscode): add Home Manager evaluation contract suite for VS Code module" \
+  nix/checks/contracts/vscode-home-eval.nix \
+  nix/checks/default.nix
 
-# 4. Firewall egress DoT/DoQ pinning (output + forward), bounded sets/rpfilter logs, VPN/LAN denies, scoped Avahi mDNS, and inter-bridge isolation
-commit_group "feat(firewall): pin egress DoT/DoQ, bound sets and rpfilter logs, scope Avahi mDNS, and isolate bridges" \
-  modules/system/network/firewall.nix \
-  modules/system/printing/default.nix \
-  modules/system/virtualization/podman.nix \
-  modules/system/virtualization/qemu.nix
-
-# 5. PIA VPN hardening (CA commit pin, skgid 612, conditional net_admin, polkit allowlist), dynamic killswitch set, KeyFile escaping, and desktop notifications
-commit_group "feat(vpn): harden PIA service and killswitch with dynamic endpoint allowlist and notifications" \
-  modules/system/network/vpn-pia.nix \
-  modules/system/network/pia-refresh.sh \
-  modules/system/network/pia-connect.sh \
-  modules/system/network/pia-disconnect.sh
-
-# 6. Zero-VM behavioural labs, invariant contracts, and security hardening unit tests
-commit_group "test(security): cover kernel, OpenSSH, Avahi, firewall DoT/DoQ, DNS fan-out, and PIA hardening" \
-  nix/checks/contracts/system-invariants.nix \
-  nix/labs/render-rulesets.nix \
-  nix/labs/firewall-netns.sh \
-  nix/labs/dot-resolved.sh \
-  nix/labs/pia-wg-render.sh \
-  tests/security-hardening.nix
-
-# 7. Sync handbooks and extended verification documentation
-commit_group "docs: sync Instructions and EXTENDED_VERIFICATION for kernel, network, OpenSSH, Avahi, and PIA hardening" \
+# 4. Sync Instructions handbook for VS Code and update TODO items
+commit_group "docs: document VS Code Home Manager module and update TODO items" \
   docs/Instructions.md \
-  docs/EXTENDED_VERIFICATION.md
-
-# 8. Agent response-style guidance and TODO updates
-commit_group "chore(docs): add response style guidance to AGENTS.md and update TODO items" \
-  AGENTS.md \
   TODO.md
 
 [[ $DRY_RUN -eq 1 ]] && exit 0
