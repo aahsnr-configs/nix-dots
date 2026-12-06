@@ -1,3 +1,5 @@
+> **Historical Archive:** Superseded by the declarative allowlist in [`modules/home/skills/approved.nix`](../modules/home/skills/approved.nix) and [`modules/home/skills/default.nix`](../modules/home/skills/default.nix). Do not use the impure `builtins.fetchGit` snippet below.
+
 # Agent skills for Antigravity (app and agy CLI)
 
 Compiled 5 December 2026. This is a curated selection, not an official or benchmarked ranking.

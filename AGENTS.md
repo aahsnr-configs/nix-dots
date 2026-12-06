@@ -15,10 +15,12 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 
 ## Skills (Load On Demand)
 
-Workspace skills under `.agents/skills/` are auto-discovered; load the relevant `SKILL.md` before non-trivial edits:
-- `nixos-repo` — Any NixOS or Home Manager configuration work in this repo.
-- `nix-language` — Any Nix expression, module, overlay, or evaluation work.
-- `nix-flakes` / `nix-language-packaging` / `nix-flake-recursive-bump-input-versions` — Flake structure, `*2nix` packaging, or input bumps.
+Global approved skills are managed declaratively in `modules/home/skills/approved.nix` (deployed to `~/.agents/skills`, wired to Antigravity and OpenCode):
+- `nix-language` — Pure Nix expressions, builtins, `lib`, and derivations.
+- `nix-workflow` — Nix CLI commands, dev shells, store paths, and build debugging.
+- `home-manager` — Home Manager options, user dotfiles, and HM modules.
+- `nixos-operations` — NixOS rebuilds, generations, rollbacks, boot, and services.
+- `nixpkgs-development` — Nixpkgs packaging, overlays, and overrides.
 
 ## Editing Conventions
 
