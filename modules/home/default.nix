@@ -82,6 +82,7 @@
     ./topgrade
     ./udiskie
     ./uv
+    ./vscode
     ./xdg
     ./yazi
     ./zathura
