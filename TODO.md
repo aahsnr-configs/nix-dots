@@ -12,6 +12,48 @@
 
 - [x] Audit/test the nftables firewall + DoT (labs 6–7) and add PIA VPN via NetworkManager (WireGuard default, OpenVPN fallback, tray GUI; lab 8)
 
+- [ ] `Important` t3-code home-manager code from https://github.com/nix-community/home-manager/blob/master/modules/programs/t3code.nix to develop my own paseo based default.nix file
+
+- [ ] `Important` Complete polymode and poly-org projects
+
+- [ ] `Important` Turn org-mode into jupyter notebook
+
+- [ ] `Important`: A different kind of jupyter notebook workflow in emacs using org-edit special and interactive widgets as floating terminal or below:
+
+┃ /btw what is the difference in scope between polymode, poly-
+┃ org and lsp-org from https://emacs-lsp.github.io/lsp-
+┃ mode/manual-language-docs/lsp-org/ Should I be working on that
+┃ instead?
+┃
+┃ Called 9 tools (5 call_mcp_tool, 4 read_file)
+┃
+┃ • You care about non-Org formats (Markdown, Quarto/Rmd,
+┃ LaTeX, Noweb) or eglot.
+┃ • Note: if you also want real multi-file project LSP
+┃ inside poly-org, polymode's LSP layer will still
+┃ eventually need :tangle-aware virtual URI routing (not
+┃ just whitespace masking).
+┃ • Third option (if you only care about Org + eglot):
+┃ • Skip both polymode and lsp-mode and build a focused
+┃ Org virtual-document / pseudo-tangling bridge for
+┃ built-in eglot (similar to the org-src-context-mode
+┃ patch
+┃ https://list.orgmode.org/orgmode/87bkqmdhqz.fsf@gmail.
+┃ com idea, either inside C-c ' or inline via coordinate
+┃ translation).
+┃
+┃
+┃ Bottom line: If your actual daily need is "IDE/LSP inside
+┃ Org Babel dotfiles/literate code", fixing all of polymode
+┃ is massive overkill—lsp-org (or an Eglot equivalent) is
+┃ the much cleaner target. If you genuinely want true inline
+┃ multi-major-mode editing across Emacs, polymode is the
+┃ right layer (lsp-org won't replace it).
+┃
+┃ (Note: I haven't run the approved parent plan from this
+┃ side thread; switch back to the main thread if you want to
+┃ pause or change direction.)
+
 - [ ] Leave antigravity as is. Only add rtk plugin, keenable and keenable select and then selectively add the skills from. Add caveman as cli
 
 - [ ] https://github.com/NixOS/nixpkgs/blob/master/lib/systems/architectures.nix

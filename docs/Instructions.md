@@ -323,7 +323,7 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 
 ---
 
-## 7. Emacs, Neovim & TeX Live
+## 7. Emacs, Neovim, VS Code & TeX Live
 
 ### Emacs (`modules/home/emacs/`)
 
@@ -396,6 +396,36 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 ### Neovim (`modules/home/nvim/`)
 
 - Managed declaratively via `nixvim` (Kickstart base, Wayland clipboard, `fd`/`ripgrep`/`git`), aliased to `vi`, `vim`, and `vimdiff` while Emacs (`emacsclient`) is the unified default `EDITOR` via `services.emacs.defaultEditor = true`.
+
+### Visual Studio Code (`modules/home/vscode/`)
+
+- **Declarative module ([`default.nix`](../modules/home/vscode/default.nix)):** Gated behind `nixDots.vscode.enable` (default `true`; supports `package`, `extraExtensions`, `extraSettings`, `extraKeybindings`). Wraps official `pkgs.vscode` with native Wayland (`--ozone-platform-hint=auto`, `--enable-wayland-ime`, `NIXOS_OZONE_WL=1`), `gnome-keyring` (`--password-store=gnome-libsecret` + `~/.vscode/argv.json`), and `--disable-telemetry`, while Stylix (`Flamingo Haze` + `JetBrainsMono Nerd Font`) themes the default profile automatically.
+- **Zero telemetry & Antigravity-only AI ([`settings.nix`](../modules/home/vscode/settings.nix)):** Disables all VS Code/extension telemetry, crash reporting (`enable-crash-reporter = false`), A/B experiments, auto-updates, and Microsoft's built-in Copilot / AI features (`chat.disableAIFeatures = true`, `chat.agent.enabled = false`, `github.copilot.enable."*" = false`). Uses `"files.autoSave": "onFocusChange"` to avoid the upstream `Google.google-antigravity` inline-diff revert conflict with `"afterDelay"`.
+- **Extensions ([`extensions.nix`](../modules/home/vscode/extensions.nix)):** Strictly declarative (`mutableExtensionsDir = false`), preferring `pkgs.vscode-extensions` where cached/patched and falling back to `inputs.nix-vscode-extensions` filtered via `forVSCodeVersion pkgs.vscode.version`:
+  - **AI:** `Google.google-antigravity` (sign in once from the Activity Bar or `SPC a a` / `SPC o a a`; credentials persist via `gnome-keyring` and share the local `agy` backend).
+  - **Python & Jupyter:** `ms-python.python`, `ms-python.vscode-pylance`, `ms-python.debugpy`, `charliermarsh.ruff` (pointed at Nix-managed `${pkgs.ruff}/bin/ruff`), `ms-toolsai.jupyter` (+ `vscode-jupyter-cell-tags`, `vscode-jupyter-slideshow`, `jupyter-renderers`), `ms-toolsai.datawrangler`, `mechatroner.rainbow-csv`. **`ms-toolsai.jupyter-keymap` is intentionally omitted** so extension defaults never collide with the pure Vim + Spacemacs keymap.
+  - **Vim & Spacemacs Leader:** `vscodevim.vim` (`jk` → `<Esc>`, `vim.sneak = true`, `vim.easymotion = false` for zero-lag `SPC`) + `vspacecode.whichkey`.
+  - **Nix, Git, Docs & Containers:** `jnoortheen.nix-ide` (`nil` + `alejandra`), `mkhl.direnv`, `usernamehw.errorlens`, `eamodio.gitlens`, `mhutchie.git-graph`, `tamasfe.even-better-toml`, `yzhang.markdown-all-in-one`, `ms-vscode-remote.remote-ssh`, and `ms-vscode-remote.remote-containers` (wired to rootless `podman` + `docker-compose`; ensure `systemctl --user enable --now podman.socket` when using Dev Containers).
+- **Complete default keybinding removal + Pure Spacemacs / `nix-dots` Emacs + Vim keymap ([`defaults-linux.json`](../modules/home/vscode/defaults-linux.json), [`default-unbinds.nix`](../modules/home/vscode/default-unbinds.nix), [`extension-unbinds.nix`](../modules/home/vscode/extension-unbinds.nix), [`keybindings.nix`](../modules/home/vscode/keybindings.nix)):**
+  - **100% of VS Code shortcut defaults stripped:** [`default-unbinds.nix`](../modules/home/vscode/default-unbinds.nix) partitions all 1,309 official Linux defaults in [`defaults-linux.json`](../modules/home/vscode/defaults-linux.json), preserving **only** bare hardware typing/widget keys (`Backspace`, `Delete`, `Enter`/`Tab`/`Escape` in popups/inputs, bare arrows/Home/End/PgUp/PgDn, and checkbox `Space`) and deterministically emitting `-command` unbinds for every single modifier (`Ctrl+*`, `Alt+*`, `Meta+*`), function key (`F1`–`F12`), chord, notebook, AI/chat, and list/explorer shortcut. [`extension-unbinds.nix`](../modules/home/vscode/extension-unbinds.nix) strips `ms-toolsai.jupyter`, `ms-python.python`, and `yzhang.markdown-all-in-one` shortcuts, `"gitlens.keymap" = "none"` disables GitLens shortcuts natively, and `ms-toolsai.jupyter-keymap` is omitted.
+  - **Emacs universal/popup controls (no legacy CUA shortcuts, no `C-x` chords):** `Alt+X` (`M-x` Command Palette), `Ctrl+G` (`keyboard-quit` across QuickOpen/Suggest/Find/Rename/Hover/Peek/Modals/Notifications/Selection), `Ctrl+N`/`Ctrl+P` & `Ctrl+J`/`Ctrl+K` (down/up in QuickOpen, Suggest, Hints, Rename, Find, and Lists), `Ctrl+=`/`Ctrl+-`/`Ctrl+0` (zoom, matching Emacs), `Ctrl+Shift+C`/`Ctrl+Shift+V` (terminal copy/paste), `Ctrl+Shift+T` (terminal toggle fallback), and `Ctrl+L`/`Ctrl+Shift+L` (Antigravity).
+  - **Unified mnemonic `nix-dots` Emacs + Spacemacs `SPC` leader:** Active in editors, Jupyter Command Mode, Explorer, Panel views, and empty windows:
+    - Top-level: `SPC SPC` (`M-x`), `SPC TAB` (last buffer), `SPC '` (terminal), `SPC ;` (comment line), `SPC /` (search project), `SPC 0` (Explorer), `SPC 1..4` (editor groups 1–4).
+    - Mnemonic prefixes: `SPC a` (+applications: Antigravity/Jupyter/Git Graph/Extensions), `SPC b` (+buffer), `SPC c` (+code: LSP, `c g` goto, `c v` multi-cursor, `c d` debug, `c t` test), `SPC d` (+debug), `SPC e` (+errors), `SPC f` (+file: `f t`/`f T` tree, `f f`/`f s`/`f S`/`f r`), `SPC g` (+git: SCM, Git Graph, blame, hunks), `SPC h` (+help: `h k`/`h K` shortcuts UI/JSON, `h s`/`h S` settings, `h c` context keys, `h t` dev tools), `SPC j` (+jump), `SPC m` (+major-mode: Jupyter/Python + `m M` Markdown), `SPC o` (+open: Doom/`nix-dots` `o p`/`o t`/`o a`/`o j`), `SPC p` (+project: `p f`/`p p`/`p s`/`p t`/`p d` Dev Containers/`p c` SSH), `SPC q` (+quit/session), `SPC s` (+search), `SPC t` (+toggle), `SPC T` (+test), `SPC w` (+window: `w v`/`w /`, `w s`/`w -`, `w h/j/k/l`, `w H/J/K/L`, `w m`/`w =`/`w p`/`w z`), `SPC z` (+zoom).
+  - **Pure Vim inside Jupyter Notebooks & Explorer/Lists (proven zero chord conflicts):**
+    - Notebook modes: `i`/`a`/`Enter` enter cell Edit Mode (`VSCodeVim`); `jk` or `Esc` drops `Insert → Normal`; a second `Esc` exits `Normal → Notebook Command Mode`.
+    - Notebook commands: `j`/`k`/`gg`/`G`/`Ctrl+D`/`Ctrl+U`/`zz`/`/`/`n`/`N`; `o`/`O` code cell (+edit) & `go`/`gO` markdown cell (+edit); **`m`** Code → Markdown & **`c`** Markdown → Code; `dd`/`x`/`yy`/`p`/`P`/`J`/`[e`/`]e`/`Alt+k`/`Alt+j`/`u`/`Ctrl+R`; Vim folding `zc`/`zo`/`za`/`zm`/`zr` (inputs) & `zt` (outputs); execute via `rr`/`rn`/`ra` or `Ctrl+Enter`/`Shift+Enter`; tabs `gt`/`gT`, splits `Ctrl+W ...`.
+    - Explorer & trees: `j`/`k`/`h`/`l`/`gg`/`G`/`/` (+ `a`/`A`/`r`/`d`/`y`/`x`/`p`/`q` in Explorer).
+  - **Refreshing `defaults-linux.json` on future VS Code major bumps:** Run `code --export-default-keybindings /tmp/vscode-kb` (or fetch `microsoft/vscode-docs/main/build/keybindings/doc.keybindings.linux.json`) and update [`modules/home/vscode/defaults-linux.json`](../modules/home/vscode/defaults-linux.json).
+- **Updating & validating:**
+  ```bash
+  # Update marketplace extension pins
+  nix flake update nix-vscode-extensions
+
+  # Run the pure Home Manager VS Code contract check
+  nix eval --no-write-lock-file .#checks.x86_64-linux.eval-vscode-home.name
+  ```
+  Contract assertions live in [`nix/checks/contracts/vscode-home-eval.nix`](../nix/checks/contracts/vscode-home-eval.nix).
 
 ### TeX Live (`modules/home/texlive/`)
 
