@@ -13,6 +13,8 @@
   ...
 }: let
   cfg = config.nixDots.vscode;
+  system = pkgs.stdenv.hostPlatform.system;
+  antigravityCli = inputs.antigravity-nix.packages.${system}.google-antigravity-cli;
 
   vscodePackage = cfg.package.override {
     commandLineArgs = lib.concatStringsSep " " (
@@ -62,6 +64,12 @@ in {
       description = "Pass Wayland text-input-v3 IME flags (`--enable-wayland-ime`, `--wayland-text-input-version=3`). Disable if using fcitx5 and encountering Electron candidate-window bugs.";
     };
 
+    linkAntigravityCli = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Symlink `~/.gemini/bin/agy` to the Nix-packaged `google-antigravity-cli` binary so the `Google.google-antigravity` VS Code extension reuses it instead of downloading an unpatched ELF binary.";
+    };
+
     extraExtensions = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       default = [];
@@ -105,10 +113,23 @@ in {
       };
     };
 
-    home.sessionVariables.NIXOS_OZONE_WL = lib.mkDefault "1";
+    home = {
+      file = lib.optionalAttrs cfg.linkAntigravityCli {
+        ".gemini/bin/agy" = {
+          source = "${antigravityCli}/bin/agy";
+          force = true;
+        };
+      };
+
+      sessionVariables = {
+        NIXOS_OZONE_WL = lib.mkDefault "1";
+        AGY_CLI_DISABLE_AUTO_UPDATE = lib.mkDefault "true";
+      };
+    };
 
     systemd.user.sessionVariables = {
       NIXOS_OZONE_WL = lib.mkDefault "1";
+      AGY_CLI_DISABLE_AUTO_UPDATE = lib.mkDefault "true";
       # Ensure GUI-launched VS Code inherits rootless Podman's Docker-compatible socket
       # for `docker-compose` / Dev Containers.
       DOCKER_HOST = lib.mkDefault "unix://$XDG_RUNTIME_DIR/podman/podman.sock";

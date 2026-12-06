@@ -292,7 +292,11 @@ in
     "w"
     "z"
   ];
-  # Native Wayland & rootless Podman environment guards.
+  # Native Wayland, rootless Podman, and Nix-managed Antigravity CLI (`~/.gemini/bin/agy`) guards.
+  assert defaultCfg.home.file ? ".gemini/bin/agy";
+  assert !(disabledCfg.home.file ? ".gemini/bin/agy");
   assert defaultCfg.home.sessionVariables.NIXOS_OZONE_WL == "1";
+  assert defaultCfg.home.sessionVariables.AGY_CLI_DISABLE_AUTO_UPDATE == "true";
   assert defaultCfg.systemd.user.sessionVariables.NIXOS_OZONE_WL == "1";
+  assert defaultCfg.systemd.user.sessionVariables.AGY_CLI_DISABLE_AUTO_UPDATE == "true";
   assert defaultCfg.systemd.user.sessionVariables.DOCKER_HOST == "unix://$XDG_RUNTIME_DIR/podman/podman.sock"; true
