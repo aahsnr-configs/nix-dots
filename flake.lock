@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "addyosmani-agent-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796276778,
+        "narHash": "sha256-AjTH0d/+BcRkmM1Ltzxl8XqJ98ZxBSl5RF6TbUrpgPA=",
+        "owner": "addyosmani",
+        "repo": "agent-skills",
+        "rev": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+        "type": "github"
+      },
+      "original": {
+        "owner": "addyosmani",
+        "repo": "agent-skills",
+        "rev": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+        "type": "github"
+      }
+    },
     "agenix": {
       "inputs": {
         "nixpkgs": [
@@ -17,6 +34,26 @@
       "original": {
         "owner": "ryantm",
         "repo": "agenix",
+        "type": "github"
+      }
+    },
+    "agent-skills": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795905462,
+        "narHash": "sha256-oclABsy5ng/iVA4OHtdxQVVN2ooVNBniWINnybJDJd4=",
+        "owner": "Kyure-A",
+        "repo": "agent-skills-nix",
+        "rev": "6286dc27cb0dc3eb8eb3eea50d750efd54bdfc07",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Kyure-A",
+        "repo": "agent-skills-nix",
         "type": "github"
       }
     },
@@ -237,22 +274,6 @@
       "original": {
         "owner": "catppuccin",
         "repo": "nix",
-        "type": "github"
-      }
-    },
-    "caveman": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796446340,
-        "narHash": "sha256-LffB4H4910KgWNVwhe27evrUYz33GqGYpUazxfBDttQ=",
-        "owner": "JuliusBrussee",
-        "repo": "caveman",
-        "rev": "c1b12c1771c2314a7f2ea0ec7d503f50e323f6c4",
-        "type": "github"
-      },
-      "original": {
-        "owner": "JuliusBrussee",
-        "repo": "caveman",
         "type": "github"
       }
     },
@@ -1663,6 +1684,23 @@
         "type": "github"
       }
     },
+    "nix-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790233682,
+        "narHash": "sha256-kpfzu06HYAMP/pmu3CRPQb+skIjZGByxvaUy7F08axw=",
+        "owner": "olafkfreund",
+        "repo": "nix-skills",
+        "rev": "f5c8e8b3b3255e323e5b84192d0b6ed2e79ef4f4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "olafkfreund",
+        "repo": "nix-skills",
+        "rev": "f5c8e8b3b3255e323e5b84192d0b6ed2e79ef4f4",
+        "type": "github"
+      }
+    },
     "nix-vscode-extensions": {
       "inputs": {
         "nixpkgs": [
@@ -2122,7 +2160,7 @@
         "type": "github"
       }
     },
-    "ponytail": {
+    "ponytail-skills": {
       "flake": false,
       "locked": {
         "lastModified": 1795314718,
@@ -2135,6 +2173,7 @@
       "original": {
         "owner": "DietrichGebert",
         "repo": "ponytail",
+        "rev": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
         "type": "github"
       }
     },
@@ -2221,12 +2260,13 @@
     },
     "root": {
       "inputs": {
+        "addyosmani-agent-skills": "addyosmani-agent-skills",
         "agenix": "agenix",
+        "agent-skills": "agent-skills",
         "agy-fast": "agy-fast",
         "agy-memory": "agy-memory",
         "antigravity-nix": "antigravity-nix",
         "catppuccin": "catppuccin",
-        "caveman": "caveman",
         "chaotic": "chaotic",
         "context-mode": "context-mode",
         "determinate": "determinate",
@@ -2253,6 +2293,7 @@
         "luciole": "luciole",
         "nix-cachyos-kernel": "nix-cachyos-kernel",
         "nix-gaming": "nix-gaming",
+        "nix-skills": "nix-skills",
         "nix-vscode-extensions": "nix-vscode-extensions",
         "nixos-hardware": "nixos-hardware",
         "nixpak": "nixpak",
@@ -2263,12 +2304,12 @@
         "noctalia-greeter": "noctalia-greeter",
         "noctalia-plugins": "noctalia-plugins",
         "nur": "nur",
-        "ponytail": "ponytail",
+        "ponytail-skills": "ponytail-skills",
         "preservation": "preservation",
         "pyprland": "pyprland",
         "schizofox": "schizofox",
         "stylix": "stylix",
-        "superpowers": "superpowers",
+        "trailofbits-skills": "trailofbits-skills",
         "zen-browser": "zen-browser"
       }
     },
@@ -2325,22 +2366,6 @@
       "original": {
         "owner": "nix-community",
         "repo": "stylix",
-        "type": "github"
-      }
-    },
-    "superpowers": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1793744227,
-        "narHash": "sha256-rP5YsyGuPd9YSW/Fj3aukrq1bLuV+nwwQMK4JaZQgkI=",
-        "owner": "obra",
-        "repo": "superpowers",
-        "rev": "22f0b463e7a5e579904dd6211a520321035526f7",
-        "type": "github"
-      },
-      "original": {
-        "owner": "obra",
-        "repo": "superpowers",
         "type": "github"
       }
     },
@@ -2528,6 +2553,23 @@
       "original": {
         "owner": "tinted-theming",
         "repo": "base16-zed",
+        "type": "github"
+      }
+    },
+    "trailofbits-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794505727,
+        "narHash": "sha256-8NBnk9sFW1IMkd+qmTvLKweh3CkeJaALEZBLs3GaxlM=",
+        "owner": "trailofbits",
+        "repo": "skills",
+        "rev": "149d7b21f4067765b82e67029730b42d228ef4b4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "trailofbits",
+        "repo": "skills",
+        "rev": "149d7b21f4067765b82e67029730b42d228ef4b4",
         "type": "github"
       }
     },

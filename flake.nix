@@ -13,6 +13,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    addyosmani-agent-skills = {
+      url = "github:addyosmani/agent-skills/57d90c8b288b6d87787e6451f24af6e095ef4488";
+      flake = false;
+    };
+
+    agent-skills = {
+      url = "github:Kyure-A/agent-skills-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     antigravity-nix = {
       url = "github:jacopone/antigravity-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -24,11 +34,6 @@
     };
 
     chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
-
-    caveman = {
-      url = "github:JuliusBrussee/caveman";
-      flake = false;
-    };
 
     # Do not override nixpkgs on determinate to preserve FlakeHub Cache hits.
     determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
@@ -158,16 +163,26 @@
       flake = false;
     };
 
-    ponytail = {
-      url = "github:DietrichGebert/ponytail";
-      flake = false;
-    };
-
     preservation.url = "github:nix-community/preservation";
 
     nix-gaming = {
       url = "github:fufexan/nix-gaming";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    nix-skills = {
+      url = "github:olafkfreund/nix-skills/f5c8e8b3b3255e323e5b84192d0b6ed2e79ef4f4";
+      flake = false;
+    };
+
+    ponytail-skills = {
+      url = "github:DietrichGebert/ponytail/ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10";
+      flake = false;
+    };
+
+    trailofbits-skills = {
+      url = "github:trailofbits/skills/149d7b21f4067765b82e67029730b42d228ef4b4";
+      flake = false;
     };
 
     nixpak = {
@@ -197,11 +212,6 @@
     nur = {
       url = "github:nix-community/NUR";
       inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    superpowers = {
-      url = "github:obra/superpowers";
-      flake = false;
     };
 
     nixvim = {
