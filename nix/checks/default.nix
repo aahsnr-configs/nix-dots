@@ -12,8 +12,9 @@
 
   variants = import ../lib/variants.nix {inherit inputs self pkgs;};
 
-  # Pure imports of existing 4 focused test suites (zero duplication).
+  # Pure imports of existing focused test suites (zero duplication).
   agentHomeTests = import ./contracts/agent-home-eval.nix {flake = self;};
+  vscodeHomeTests = import ./contracts/vscode-home-eval.nix {flake = self;};
   apparmorTests = import ../../tests/apparmor-profiles.nix {flake = self;};
   securityTests = import ../../tests/security-hardening.nix {flake = self;};
   gamingTests = import ../../tests/gaming.nix {flake = self;};
@@ -37,8 +38,9 @@ in {
   contract-phase2-agenix = import ./contracts/phase2-agenix.nix {inherit pkgs variants;};
   contract-system-invariants = import ./contracts/system-invariants.nix {inherit self pkgs variants;};
 
-  # Pure wrappers around the 4 existing focused invariant suites
+  # Pure wrappers around the focused invariant suites
   eval-agent-home = mkEvalDrv "eval-agent-home" (agentHomeTests == true);
+  eval-vscode-home = mkEvalDrv "eval-vscode-home" (vscodeHomeTests == true);
   eval-apparmor = mkEvalDrv "eval-apparmor" apparmorTests.evalChecks;
   eval-security-hardening = mkEvalDrv "eval-security-hardening" securityTests.evalChecks;
   eval-gaming = mkEvalDrv "eval-gaming" gamingTests.evalChecks;
