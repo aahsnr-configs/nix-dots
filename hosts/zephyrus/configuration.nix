@@ -1,0 +1,63 @@
+# Host-specific NixOS configuration for `zephyrus` (ASUS ROG Zephyrus G14 GA401, RTX 3050).
+{...}: {
+  boot = {
+    initrd.luks.devices."luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8".device = "/dev/disk/by-uuid/f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
+    resumeDevice = "/dev/mapper/luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
+    extraModprobeConfig = ''
+      options kvm_amd nested=1
+    '';
+  };
+
+  hardware.nvidia.powerManagement.finegrained = true;
+  # Optional s2idle knob if live testing shows high sleep drain or resume issues on RTX 3050:
+  # hardware.nvidia.moduleParams.nvidia.NVreg_EnableS0ixPowerManagement = 1;
+
+  networking.networkmanager = {
+    # Per-SSID stable randomized Wi-Fi MAC prevents cross-network tracking
+    # while keeping per-network DHCP leases and captive portals working.
+    wifi.macAddress = "stable";
+    settings.connection = {
+      "ipv4.dhcp-send-hostname" = 0;
+      "ipv6.dhcp-send-hostname" = 0;
+    };
+  };
+
+  # Clear global `~.` routing domain on roaming laptop so hotel/airport captive
+  # portals resolve DHCP link DNS cleanly (PIA VPN `dns-search=~.;` still takes
+  # precedence while connected; off-VPN queries run in parallel to DHCP + DoT).
+  services.resolved.settings.Resolve.Domains = [];
+
+  # Tailscale is not enabled in this flake; close inbound SSH (:47) across all
+  # network interfaces on the roaming laptop (also avoiding RFC 6598 CGNAT
+  # 100.64.0.0/10 exposure on public Wi-Fi/hotspots) while keeping sshd bound to
+  # loopback for `/etc/ssh/ssh_host_ed25519_key` generation and unit audits.
+  nixDots.firewall.ssh.enable = false;
+  services.openssh.listenAddresses = [
+    {
+      addr = "127.0.0.1";
+      port = 47;
+    }
+  ];
+
+  # Use `power-profiles-daemon` on ASUS ROG hardware instead of `tuned-ppd` (`aevora`).
+  # Note: OpenGamingCollective `asusctl` 6.5.0 also writes platform_profile/EPP directly;
+  # after first boot capture `/etc/asusd/asusd.ron` and set `change_platform_profile_on_ac`,
+  # `change_platform_profile_on_battery`, and `platform_profile_linked_epp` to `false`.
+  services.power-profiles-daemon.enable = true;
+
+  # Export AQ_DRM_DEVICES in the session environment so Aquamarine reads it before
+  # DRM backend initialization (matches `hl.env` in `modules/home/hypr/env.nix`).
+  environment.sessionVariables.AQ_DRM_DEVICES = "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu";
+
+  # Stable colon-free DRM card symlinks (excluding connector nodes like card0-eDP-1)
+  # so Hyprland pins the AMD iGPU first (preserves NVIDIA D3cold RTD3 and avoids
+  # aquamarine#474 lid re-enable crashes).
+  services.udev.extraRules = ''
+    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", ENV{DEVTYPE}=="drm_minor", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x1002", SYMLINK+="dri/amd-igpu"
+    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", ENV{DEVTYPE}=="drm_minor", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x10de", SYMLINK+="dri/nvidia-dgpu"
+  '';
+
+  # Never trigger heavy nightly nixos-rebuild catch-up builds on battery power.
+  # Note: with Persistent=true, a run skipped on battery does not retry later that day on AC.
+  systemd.services.nixos-upgrade.unitConfig.ConditionACPower = true;
+}

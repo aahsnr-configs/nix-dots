@@ -38,38 +38,7 @@
     inputs.disko.nixosModules.disko
     ../../hosts/aevora/storage.nix
     ../../hosts/aevora/preservation.nix
-    {
-      # Intel 13th gen (Raptor Lake) + RTX 2080 Ti (Turing) desktop optimizations.
-      services = {
-        thermald.enable = true;
-        tuned.ppdSettings.main.battery_detection = false;
-        # Enforce strict authenticated DNS-over-TLS on the stationary desktop host.
-        resolved.settings.Resolve.DNSOverTLS = "true";
-      };
-      nixDots.firewall.egressDnsGuard.enable = true;
-      boot = {
-        extraModprobeConfig = ''
-          options kvm_intel nested=1
-        '';
-        initrd.kernelModules = [
-          "nvidia"
-          "nvidia_modeset"
-          "nvidia_uvm"
-          "nvidia_drm"
-        ];
-        loader.systemd-boot.configurationLimit = 30;
-      };
-      # Bazzite-inspired desktop gaming stack (aevora only).
-      nixDots.gaming = {
-        enable = true;
-        scx.enable = true;
-        lact.enable = true;
-        inputRemapper.enable = true;
-        peripherals.openRgb = true;
-      };
-      # Btrfs bees handles block-level deduplication across /nix on aevora.
-      nix.settings.auto-optimise-store = false;
-    }
+    ../../hosts/aevora/configuration.nix
   ];
 
   aevoraModules = aevoraCommonModules ++ [../../hosts/aevora/disko.nix];
@@ -77,25 +46,7 @@
   zephyrusModules = [
     ../../hosts/zephyrus/hardware-configuration.nix
     nixos-hardware.nixosModules.asus-zephyrus-ga401
-    {
-      boot = {
-        initrd.luks.devices."luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8".device = "/dev/disk/by-uuid/f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
-        resumeDevice = "/dev/mapper/luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
-        extraModprobeConfig = ''
-          options kvm_amd nested=1
-        '';
-      };
-      hardware.nvidia.powerManagement.finegrained = true;
-      networking.networkmanager = {
-        # Per-SSID stable randomized Wi-Fi MAC prevents cross-network tracking
-        # while keeping per-network DHCP leases and captive portals working.
-        wifi.macAddress = "stable";
-        settings.connection = {
-          "ipv4.dhcp-send-hostname" = 0;
-          "ipv6.dhcp-send-hostname" = 0;
-        };
-      };
-    }
+    ../../hosts/zephyrus/configuration.nix
   ];
 
   mkHost = {
