@@ -14,10 +14,6 @@
 
 - [ ] `Important` t3-code home-manager code from https://github.com/nix-community/home-manager/blob/master/modules/programs/t3code.nix to develop my own paseo based default.nix file
 
-- [ ] `Important` Complete polymode and poly-org projects
-
-- [ ] `Important` Turn org-mode into jupyter notebook
-
 - [ ] `Important`: A different kind of jupyter notebook workflow in emacs using org-edit special and interactive widgets as floating terminal or below:
 
 ┃ /btw what is the difference in scope between polymode, poly-
@@ -71,7 +67,7 @@
 
 - [x] `Important` Finish the handoff tasks for antigravity module. Also determine if mcp configs, skills, etc., can be setup as well. (`modules/home/antigravity/plugins.nix` wires `agy-fast`, `rtk` hook+rule, `pdfvision` MCP, and curated on-demand skills from `ponytail`/`caveman`/`superpowers` under `~/.gemini/config/plugins/` without clobbering global `mcp_config.json`.)
 
-- [ ] Integrate paseo into nixos using a flake
+- [x] Integrate paseo into nixos using a flake
 
 - [ ] `Integrate repomix into antigravity`
 

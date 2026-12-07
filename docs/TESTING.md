@@ -224,6 +224,7 @@ nix build --no-link \
   .#checks.x86_64-linux.contract-preservation \
   .#checks.x86_64-linux.contract-phase2-agenix \
   .#checks.x86_64-linux.contract-system-invariants \
+  .#checks.x86_64-linux.contract-upstream-packages \
   .#checks.x86_64-linux.eval-agent-home \
   .#checks.x86_64-linux.eval-apparmor \
   .#checks.x86_64-linux.eval-security-hardening \

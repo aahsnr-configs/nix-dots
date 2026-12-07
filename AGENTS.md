@@ -5,7 +5,8 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 ## Repository Map
 
 - `flake.nix` / `flake.lock` — Flake inputs (tracked lockfile) and `nixosConfigurations` entry point.
-- `hosts/default.nix` — Authoritative host definitions (`aevora`, `zephyrus`) and per-host overrides.
+- `hosts/default.nix` — Authoritative host definitions (`aevora`, `zephyrus`) wired via `nix/lib/mkHost.nix`.
+- `hosts/<host>/configuration.nix` — Host-specific NixOS configuration (`tuned-ppd` on `aevora`; `power-profiles-daemon`, Optimus DRM rules, roaming network/SSH posture on `zephyrus`).
 - `hosts/<host>/hardware-configuration.nix` — Generated machine-specific disk UUIDs and boot config.
 - `modules/system/` — Shared NixOS modules (`modules/system/default.nix` is the active import list).
 - `modules/home/` — Shared Home Manager modules (`modules/home/default.nix` is the active import list).
