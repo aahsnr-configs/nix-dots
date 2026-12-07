@@ -9,6 +9,7 @@
   aevoraCfg = self.nixosConfigurations.aevora.config;
   zephyrusCfg = self.nixosConfigurations.zephyrus.config;
   aevoraHm = aevoraCfg.home-manager.users.ahsan;
+  zephyrusHm = zephyrusCfg.home-manager.users.ahsan;
 
   variants = import ../lib/variants.nix {inherit inputs self pkgs;};
 
@@ -38,6 +39,7 @@ in {
   contract-preservation = import ./contracts/preservation.nix {inherit pkgs aevoraCfg;};
   contract-phase2-agenix = import ./contracts/phase2-agenix.nix {inherit pkgs variants;};
   contract-system-invariants = import ./contracts/system-invariants.nix {inherit self pkgs variants;};
+  contract-upstream-packages = import ./contracts/upstream-packages.nix {inherit self pkgs;};
 
   # Pure wrappers around the focused invariant suites
   eval-agent-home = mkEvalDrv "eval-agent-home" (agentHomeTests == true);
@@ -49,7 +51,7 @@ in {
 
   # --- Pillar 2: Fast Sandboxed Artifact & Policy Compilers ---
   apparmor-fast-parser = apparmorTests.fastParserCheck;
-  hyprland-lua-runtime = import ./artifacts/hyprland-lua-runtime.nix {inherit pkgs aevoraHm;};
+  hyprland-lua-runtime = import ./artifacts/hyprland-lua-runtime.nix {inherit pkgs aevoraHm zephyrusHm;};
   systemd-hardening-scores = import ./artifacts/systemd-graph.nix {inherit pkgs aevoraCfg zephyrusCfg;};
   inherit
     (configsAndPolicies)

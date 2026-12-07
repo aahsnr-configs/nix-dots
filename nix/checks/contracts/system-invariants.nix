@@ -18,23 +18,6 @@
 
   failedOf = cfg: map (a: a.message) (builtins.filter (a: !a.assertion) cfg.assertions);
 
-  # Unit-test the `lib.versionOlder` no-downgrade guard in `overlays/default.nix`.
-  overlay = import ../../../overlays;
-  syntheticOlderPrev =
-    pkgs
-    // {
-      brave = pkgs.hello // {version = "0.0.1";};
-      brave-origin = pkgs.hello // {version = "0.0.1";};
-    };
-  syntheticNewerPrev =
-    pkgs
-    // {
-      brave = pkgs.hello // {version = "9999.0.0";};
-      brave-origin = pkgs.hello // {version = "9999.0.0";};
-    };
-  overlayAppliedOlder = overlay pkgs syntheticOlderPrev;
-  overlayAppliedNewer = overlay pkgs syntheticNewerPrev;
-
   # Substituter hygiene checks (no dead cuda-maintainers 401 cache).
   aevoraSubs = aevora.nix.settings.substituters;
   aevoraKeys = aevora.nix.settings.trusted-public-keys;
@@ -57,6 +40,36 @@
     usbBootMaskStrict = hasStrictBootMask usbValidCfg.fileSystems."/boot".options;
     aevoraStrictDot = aevora.services.resolved.settings.Resolve.DNSOverTLS == "true";
     zephyrusOpportunisticDot = zephyrus.services.resolved.settings.Resolve.DNSOverTLS == "opportunistic";
+    zephyrusCaptivePortalDomainsCleared = zephyrus.services.resolved.settings.Resolve.Domains == [];
+    zephyrusSshClosedOnRoaming =
+      zephyrus.nixDots.firewall.ssh.enable
+      == false
+      && zephyrus.services.openssh.listenAddresses
+      == [
+        {
+          addr = "127.0.0.1";
+          port = 47;
+        }
+      ];
+    zephyrusLidAcSuspendThenHibernate =
+      zephyrus.services.logind.settings.Login.HandleLidSwitchExternalPower == "suspend-then-hibernate";
+    zephyrusSameKernelAndNvidiaAsAevora =
+      zephyrus.boot.kernelPackages.kernel.version
+      == aevora.boot.kernelPackages.kernel.version
+      && zephyrus.hardware.nvidia.package.version == aevora.hardware.nvidia.package.version
+      && zephyrus.hardware.nvidia.open == aevora.hardware.nvidia.open;
+    aevoraUsesTunedPpd = aevora.services.tuned.enable == true && aevora.services.tuned.ppdSupport == true && aevora.services.power-profiles-daemon.enable == false;
+    zephyrusUsesPpdNotTuned = zephyrus.services.tuned.enable == false && zephyrus.services.power-profiles-daemon.enable == true;
+    zephyrusGreetdKeyringEnabled = zephyrus.security.pam.services.greetd.enableGnomeKeyring == true;
+    zephyrusAutoUpgradeAcOnly = zephyrus.systemd.services.nixos-upgrade.unitConfig.ConditionACPower == true;
+    zephyrusSessionEnvPinsAmdIgpu =
+      (zephyrus.environment.sessionVariables.AQ_DRM_DEVICES or "")
+      == "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu";
+    zephyrusHyprlandPinsAmdIgpu = lib.hasInfix "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu" (
+      builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hypr/hyprland.lua".text
+    );
+    zephyrusXdgUserDirsClean = !(lib.hasInfix "XDG_XDG_" zephyrusHm.xdg.configFile."user-dirs.dirs".text);
+    zephyrusNoOpencodeTuiWarning = !(lib.any (lib.hasInfix "programs.opencode.tui") zephyrusHm.warnings);
     dotNameserversHaveSni = aevora.networking.nameservers != [] && builtins.all (lib.hasInfix "#") aevora.networking.nameservers;
     dotRoutingDomainGlobal = aevora.services.resolved.settings.Resolve.Domains == ["~."];
     resolvedDnssecUpstreamValidated = aevora.services.resolved.settings.Resolve.DNSSEC == "false";
@@ -127,8 +140,6 @@
     noDeadCudaKey = !(lib.any (lib.hasPrefix "cuda-maintainers.cachix.org-1:") aevoraKeys);
     lantianCachePresent = builtins.elem "https://cache.lantian.pub/lantian" aevoraSubs;
     substituterKeyParity = builtins.length aevoraSubs == builtins.length aevoraKeys;
-    overlayUpgradesOlder = overlayAppliedOlder.brave.version != "0.0.1";
-    overlayNeverDowngradesNewer = overlayAppliedNewer.brave.version == "9999.0.0";
     cacheServerDisabledByDefault = aevora.nixDots.nixCacheServer.enable == false;
     cacheServerVariantClean = failedOf cacheServerCfg == [];
     cacheServerEnablesHarmonia = cacheServerCfg.services.harmonia.cache.enable == true;

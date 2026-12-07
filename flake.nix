@@ -28,17 +28,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    catppuccin = {
-      url = "github:catppuccin/nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
-
     # Do not override nixpkgs on determinate to preserve FlakeHub Cache hits.
     determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
-
-    devshell.url = "github:numtide/devshell";
 
     disko = {
       url = "github:nix-community/disko";
@@ -131,8 +122,6 @@
       inputs.hyprland.follows = "hyprland";
     };
 
-    flake-utils.url = "github:numtide/flake-utils";
-
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -165,18 +154,8 @@
 
     preservation.url = "github:nix-community/preservation";
 
-    nix-gaming = {
-      url = "github:fufexan/nix-gaming";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     nix-skills = {
       url = "github:olafkfreund/nix-skills/f5c8e8b3b3255e323e5b84192d0b6ed2e79ef4f4";
-      flake = false;
-    };
-
-    ponytail-skills = {
-      url = "github:DietrichGebert/ponytail/ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10";
       flake = false;
     };
 
@@ -194,11 +173,6 @@
 
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
-    nixpkgs-wayland = {
-      url = "github:nix-community/nixpkgs-wayland";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     pyprland = {
       url = "github:hyprland-community/pyprland";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -206,11 +180,6 @@
 
     nix-vscode-extensions = {
       url = "github:nix-community/nix-vscode-extensions";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    nur = {
-      url = "github:nix-community/NUR";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -229,11 +198,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # yazi = {
-    #   url = "github:sxyazi/yazi";
-    #   inputs.nixpkgs.follows = "nixpkgs";
-    # };
-    #
     zen-browser = {
       url = "github:0xc000022070/zen-browser-flake/beta";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -249,9 +213,14 @@
       config.allowUnfree = true;
     };
     hostLib = import ./nix/lib/mkHost.nix {inherit inputs self;};
-    upstreamPackages = import ./pkgs {
+    upstreamLib = import ./pkgs/lib.nix;
+    upstreamPackages = upstreamLib.mkPackages {
       pkgs = pkgsUnfree;
-      prev = pkgsUnfree;
+      dir = ./pkgs/by-name;
+    };
+    upstreamMeta = upstreamLib.inspectPackages {
+      pkgs = pkgsUnfree;
+      dir = ./pkgs/by-name;
     };
     labApps = import ./nix/labs {pkgs = pkgsUnfree;};
     cacheApps = import ./nix/cache {pkgs = pkgsUnfree;};
@@ -283,6 +252,8 @@
     inherit nixosConfigurations;
     lib = {
       inherit (hostLib) mkHost mkAevoraUsb;
+      upstream = upstreamLib;
+      upstreamMeta.${system} = upstreamMeta;
     };
     overlays.default = import ./overlays;
     packages.${system} = upstreamPackages;
@@ -322,7 +293,7 @@
         update-upstream-packages = {
           type = "app";
           program = "${updateUpstreamPackages}/bin/update-upstream-packages";
-          meta.description = "Update local upstream-tracked packages under pkgs/ (brave, brave-origin)";
+          meta.description = "Audit, update, and safely retire upstream-tracked packages under pkgs/by-name/";
         };
       };
   };

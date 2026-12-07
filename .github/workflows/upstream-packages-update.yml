@@ -4,10 +4,20 @@ on:
   schedule:
     - cron: "0 21 * * 6" # Weekly on Saturday 21:00 UTC (Sunday 03:00 Asia/Dhaka)
   workflow_dispatch:
+    inputs:
+      packages:
+        description: "Optional space-separated package names (empty = all under pkgs/by-name/)"
+        type: string
+        default: ""
+      prune_retired:
+        description: "Auto-remove policy='bridge' overrides superseded by nixpkgs"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
   pull-requests: write
+  actions: read
 
 concurrency:
   group: update-upstream-packages
@@ -33,14 +43,32 @@ jobs:
       - name: Install Determinate Nix
         uses: DeterminateSystems/determinate-nix-action@v3
 
-      - name: Update upstream packages
+      - name: Configure Hestia CI cache (free 10 GB chunked GHA cache)
+        uses: Mic92/hestia@v3
+
+      - name: Update and retire upstream packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_PACKAGES: ${{ inputs.packages || '' }}
+          PRUNE_RETIRED: ${{ github.event_name != 'workflow_dispatch' || inputs.prune_retired == true }}
         run: |
-          nix run .#update-upstream-packages -- --summary-file /tmp/upstream-update-summary.md
+          ARGS=(--summary-file /tmp/upstream-update-summary.md)
+          if [ "$PRUNE_RETIRED" = "true" ]; then
+            ARGS+=(--prune-retired)
+          fi
+          if [ -n "$TARGET_PACKAGES" ]; then
+            # shellcheck disable=SC2206
+            PKG_LIST=($TARGET_PACKAGES)
+            ARGS+=("${PKG_LIST[@]}")
+          fi
+          nix run .#update-upstream-packages -- "${ARGS[@]}"
+          if [ -s /tmp/upstream-update-summary.md ]; then
+            cat /tmp/upstream-update-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Evaluate NixOS configurations
+      - name: Evaluate NixOS configurations & upstream package contract
         run: |
+          nix build --no-link --no-write-lock-file .#checks.x86_64-linux.contract-upstream-packages
           nix eval --no-write-lock-file .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath &
           PID_AEVORA=$!
           nix eval --no-write-lock-file .#nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath &
@@ -51,9 +79,9 @@ jobs:
       - name: Build PR body
         run: |
           {
-            echo "Automated weekly update of upstream-tracked packages under \`pkgs/\`."
+            echo "Automated weekly update/retirement of upstream-tracked packages under \`pkgs/by-name/\`."
             echo ""
-            echo "All updated packages were built cleanly, and both \`aevora\` and \`zephyrus\` evaluated cleanly."
+            echo "Both \`aevora\` and \`zephyrus\` evaluated cleanly, and \`contract-upstream-packages\` passed. Any package that failed to update or build was automatically reverted and is listed below."
             echo ""
             if [ -s /tmp/upstream-update-summary.md ]; then
               cat /tmp/upstream-update-summary.md

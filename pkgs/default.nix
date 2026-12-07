@@ -1,22 +1,10 @@
-# Auto-discovers every subdirectory under `pkgs/` that contains a `default.nix` and exposes it as a package.
+# Exposes local packages under `pkgs/by-name/` directly (unguarded) for
+# `nix build .#<name>` and `nix-update --flake <name>`.
 {
   pkgs,
   prev ? pkgs,
-  ...
-}: let
-  inherit (prev) lib;
-  entries = builtins.readDir ./.;
-  pkgDirs =
-    lib.filterAttrs (
-      name: type:
-        type == "directory" && builtins.pathExists (./. + "/${name}/default.nix")
-    )
-    entries;
-in
-  lib.mapAttrs (
-    name: _:
-      pkgs.callPackage (./. + "/${name}") {
-        inherit prev;
-      }
-  )
-  pkgDirs
+}:
+(import ./lib.nix).mkPackages {
+  inherit pkgs prev;
+  dir = ./by-name;
+}

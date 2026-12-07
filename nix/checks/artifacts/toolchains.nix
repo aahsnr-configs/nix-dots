@@ -134,6 +134,8 @@ in {
       alejandra --check \
         "${self}/flake.nix" \
         "${self}/nix" \
+        "${self}/pkgs" \
+        "${self}/overlays" \
         "${self}/tests" \
         "${self}/hosts/default.nix" \
         "${self}/modules/system/nix/default.nix" \
@@ -144,6 +146,8 @@ in {
       deadnix --fail \
         "${self}/flake.nix" \
         "${self}/nix" \
+        "${self}/pkgs" \
+        "${self}/overlays" \
         "${self}/tests" \
         "${self}/hosts/default.nix" \
         "${self}/modules/system/nix/default.nix" \
