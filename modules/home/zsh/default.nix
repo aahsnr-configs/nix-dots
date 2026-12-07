@@ -120,15 +120,14 @@
       (lib.mkOrder 1000 ''
         autoload -Uz bashcompinit && bashcompinit
         zmodload zsh/complist
-        mkdir -p "''${XDG_CACHE_HOME}/zsh/zcompcache"
+        mkdir -p "''${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompcache"
 
-        zstyle ':completion:*' menu select
         zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
         zstyle ':completion:*' list-colors "''${(s.:.)LS_COLORS}"
         zstyle ':completion:*' rehash true
         zstyle ':completion:*' accept-exact '*(N)'
         zstyle ':completion:*' use-cache on
-        zstyle ':completion:*' cache-path "''${XDG_CACHE_HOME}/zsh/zcompcache"
+        zstyle ':completion:*' cache-path "''${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompcache"
         zstyle ':completion:*' squeeze-slashes true
         zstyle ':completion:*' file-sort modification
         zstyle ':completion:*' list-prompt '%SAt %p: Hit TAB for more, or the character to insert%s'
@@ -201,14 +200,15 @@
         autopair-init
         bindkey '^ ' autosuggest-accept
         bindkey '^[[C' forward-char
-        bindkey '^[[1;5C' forward-word
 
         sudo-command-line() {
           [[ -z $BUFFER ]] && LBUFFER="$(fc -ln -1)"
           if [[ $BUFFER == sudo\ * ]]; then
-            LBUFFER="''${LBUFFER#sudo }"
+            BUFFER="''${BUFFER#sudo }"
+            (( CURSOR = CURSOR > 5 ? CURSOR - 5 : 0 ))
           else
-            LBUFFER="sudo $LBUFFER"
+            BUFFER="sudo $BUFFER"
+            (( CURSOR += 5 ))
           fi
         }
         zle -N sudo-command-line
@@ -251,9 +251,9 @@
         command_not_found_handler() {
           local cmd=$1
           local -a suggestions
-          suggestions=("''${(@f)$(whence -wm "$cmd*" 2>/dev/null | head -n 5)}")
+          suggestions=(''${(@f)"$(whence -wm "$cmd*" 2>/dev/null | head -n 5)"})
           print -u2 -- "zsh: command not found: $cmd"
-          if (( ''${#suggestions} )); then
+          if (( ''${#suggestions} )) && [[ -n ''${suggestions[1]} ]]; then
             print -u2 'Did you mean one of these?'
             print -u2 -l -- "''${suggestions[@]}"
           fi
@@ -272,7 +272,7 @@
         fvim() {
           local file
           file=$(fzf --preview="$FZF_PREVIEW_COMMAND" --header='Select file to edit')
-          [[ -n $file ]] && ''${EDITOR:-nvim} "$file"
+          [[ -n $file ]] && ''${=EDITOR:-nvim} "$file"
         }
         fh() {
           local command

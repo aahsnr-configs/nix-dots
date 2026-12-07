@@ -1,16 +1,26 @@
 # Schizofox (hardened Firefox) Home Manager module.
 # Plain-English summary:
-# - Disables Schizofox's built-in bwrap wrapper (`security.sandbox.enable = false`) because
-#   its default wrapper does not pass NVIDIA device nodes on Wayland (Firefox's own internal
-#   multi-process content/GPU/socket sandboxes remain active).
-{inputs, ...}: {
+# - Enables Schizofox's outer bwrap sandbox on AMD-iGPU hosts (`zephyrus`) while
+#   disabling it only on NVIDIA-primary desktops (`aevora`) where the upstream wrapper
+#   omits NVIDIA device nodes on Wayland (Firefox's internal sandboxes stay active).
+{
+  inputs,
+  osConfig ? null,
+  ...
+}: let
+  isNvidiaPrimary =
+    osConfig
+    != null
+    && builtins.elem "nvidia" (osConfig.services.xserver.videoDrivers or [])
+    && !(osConfig.hardware.nvidia.powerManagement.finegrained or false);
+in {
   imports = [
     inputs.schizofox.homeManagerModules.default
   ];
 
   programs.schizofox = {
     enable = true;
-    security.sandbox.enable = false;
+    security.sandbox.enable = !isNvidiaPrimary;
   };
 
   # programs.schizofox = {

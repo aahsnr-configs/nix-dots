@@ -15,17 +15,21 @@ in {
   systemd.user.services.rclone-gdrive = {
     Unit = {
       Description = "Rclone FUSE mount for Google Drive (${remoteName}:)";
-      # Note: user systemd instances do not have system `network-online.target`; cap restart storms cleanly.
-      StartLimitIntervalSec = 120;
-      StartLimitBurst = 5;
+      # Note: user systemd instances do not have system `network-online.target`;
+      # disable start-limit lockouts so offline laptop boots recover once Wi-Fi connects.
+      StartLimitIntervalSec = 0;
       # Avoid crash-looping before the user runs `rclone config` for the first time.
       ConditionPathExists = "%h/.config/rclone/rclone.conf";
     };
 
     Service = {
       Type = "notify";
-      # Ensure NixOS's setuid /run/wrappers/bin/fusermount3 is found first.
-      Environment = ["PATH=/run/wrappers/bin:/run/current-system/sw/bin"];
+      # Ensure NixOS's setuid /run/wrappers/bin/fusermount3 is found first and cache stays
+      # under ~/.local/cache/rclone even when user linger starts before graphical login.
+      Environment = [
+        "PATH=/run/wrappers/bin:/run/current-system/sw/bin"
+        "XDG_CACHE_HOME=%h/.local/cache"
+      ];
       SuccessExitStatus = "143";
       ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p ${mountPoint}";
       ExecStart = lib.concatStringsSep " " [
@@ -39,13 +43,15 @@ in {
         "--poll-interval 15s"
         "--buffer-size 64M"
         "--drive-chunk-size 64M"
-        "--cache-dir %C/rclone"
+        "--cache-dir %h/.local/cache/rclone"
         "${remoteName}:"
         mountPoint
       ];
       ExecStop = "/run/wrappers/bin/fusermount3 -uz ${mountPoint}";
       Restart = "on-failure";
-      RestartSec = "10s";
+      RestartSec = "30s";
+      RestartSteps = 5;
+      RestartMaxDelaySec = "5m";
     };
 
     Install.WantedBy = ["default.target"];

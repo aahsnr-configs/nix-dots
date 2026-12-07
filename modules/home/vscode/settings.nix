@@ -606,6 +606,6 @@ in
       "workbench.action.zoomOut"
       "workbench.action.zoomReset"
     ];
-    "security.workspace.trust.untrustedFiles" = "open";
+    "security.workspace.trust.untrustedFiles" = "prompt";
   }
   // stylixColorCustomizations

@@ -29,7 +29,6 @@
           "asdf"
           "pixi"
           "uv"
-          "vscodium"
           "claude_code"
           "codex"
           "tldr"

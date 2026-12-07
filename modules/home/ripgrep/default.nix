@@ -1,6 +1,5 @@
 # ~/nix-dots/modules/home/ripgrep/default.nix
-{ ... }:
-{
+{...}: {
   programs.ripgrep = {
     enable = true;
     arguments = [

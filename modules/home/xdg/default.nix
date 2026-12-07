@@ -10,12 +10,11 @@
       enable = true;
       createDirectories = true;
       extraConfig = {
-        XDG_DEV_DIR = "${config.home.homeDirectory}/Dev";
-        XDG_TMP_DIR = "${config.home.homeDirectory}/Tmp";
-        XDG_GIT_DIR = "${config.home.homeDirectory}/Git";
-        XDG_PROJECTS_DIR = "${config.home.homeDirectory}/Projects";
-        XDG_SCREENSHOTS_DIR = "${config.xdg.userDirs.pictures}/Screenshots";
-        XDG_WALLPAPERS_DIR = "${config.xdg.userDirs.pictures}/Wallpapers";
+        DEV = "${config.home.homeDirectory}/Dev";
+        TMP = "${config.home.homeDirectory}/Tmp";
+        GIT = "${config.home.homeDirectory}/Git";
+        SCREENSHOTS = "${config.xdg.userDirs.pictures}/Screenshots";
+        WALLPAPERS = "${config.xdg.userDirs.pictures}/Wallpapers";
       };
     };
     mimeApps = let
@@ -81,7 +80,7 @@
       associations = builtins.mapAttrs (_: v: (map (e: "${e}.desktop") v)) (
         {
           "text/html" = webBrowser;
-          "text/plain" = ["codium"];
+          "text/plain" = ["code"];
           "inode/directory" = ["dev.noctalia.luciole"];
         }
         // image
