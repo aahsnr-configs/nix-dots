@@ -43,6 +43,7 @@
 
       Options:
         --rw              Mount $PWD read-write instead of read-only
+        --allow-home      Allow running from $HOME or / (otherwise refused to avoid mounting secrets)
         --net             Enable host networking (--share-net)
         --pasta           Enable outbound networking with isolated loopback (pasta)
         --aa-profile <P>  Stack an enforced AppArmor profile inside the sandbox (fail-closed)
@@ -54,6 +55,7 @@
       }
 
       rw_pwd=0
+      allow_home=0
       net_mode="none"
       aa_profile=""
       declare -a extra_ro=()
@@ -64,6 +66,10 @@
         case "$1" in
           --rw)
             rw_pwd=1
+            shift
+            ;;
+          --allow-home)
+            allow_home=1
             shift
             ;;
           --net)
@@ -131,6 +137,11 @@
       fi
 
       workdir="$(pwd -P)"
+      home_real="$(realpath -m "''${HOME:-/nonexistent}")"
+      if [ "$allow_home" -eq 0 ] && { [ "$workdir" = "/" ] || [ "$workdir" = "$home_real" ]; }; then
+        echo "bwrap-run: refusing to bind-mount '$workdir' (cd into a project directory, or pass --allow-home)." >&2
+        exit 2
+      fi
 
       declare -a bwrap_args=(
         --unshare-all

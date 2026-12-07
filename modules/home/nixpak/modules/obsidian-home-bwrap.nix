@@ -39,10 +39,14 @@ pkgs.writers.writePython3Bin "bwrap"
               if entry.name.startswith(".") or entry.name in EXCLUDE_DIRS:
                   continue
               try:
-                  # Skip symlinks pointing outside $HOME to prevent symlink escape.
+                  # Skip symlinks pointing outside $HOME, to $HOME itself, or into
+                  # dot-directories / EXCLUDE_DIRS to prevent symlink escape.
                   if entry.is_symlink():
                       target = os.path.realpath(entry.path)
-                      if not (target == real_home or target.startswith(real_home + os.sep)):
+                      if not target.startswith(real_home + os.sep):
+                          continue
+                      rel_parts = os.path.relpath(target, real_home).split(os.sep)
+                      if not rel_parts or rel_parts[0].startswith(".") or rel_parts[0] in EXCLUDE_DIRS:
                           continue
                   if entry.is_dir(follow_symlinks=True):
                       extra_binds += ["--bind", entry.path, entry.path]

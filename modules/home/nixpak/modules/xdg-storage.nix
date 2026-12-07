@@ -14,7 +14,7 @@
 
   config.bubblewrap.bind = lib.mkIf config.xdgStorage.enable (
     with sloth; {
-      rw = [
+      rw = lib.mkBefore [
         [
           (mkdir appCacheDir)
           xdgCacheHome

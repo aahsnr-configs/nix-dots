@@ -20,6 +20,7 @@
         };
 
         flatpak = {inherit appId;};
+        nixDots.alwaysBindNvidia = true;
         pasta.mode = "isolate";
 
         portalGroups = {

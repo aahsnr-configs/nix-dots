@@ -9,13 +9,33 @@
   inputs,
   lib,
   pkgs,
+  osConfig ? null,
   ...
 }: let
   cfg = config.nixDots.sandbox;
+  isHybridOptimus =
+    osConfig
+    != null
+    && (osConfig.hardware.nvidia.prime.offload.enable or false);
 
-  mkNixPak = inputs.nixpak.lib.nixpak {
+  rawMkNixPak = inputs.nixpak.lib.nixpak {
     inherit lib pkgs;
   };
+
+  mkNixPak = args:
+    rawMkNixPak (
+      args
+      // {
+        config = {
+          imports = [
+            args.config
+            {
+              nixDots.hybridOptimus = isHybridOptimus;
+            }
+          ];
+        };
+      }
+    );
 
   browsers = import ./apps/browsers.nix {
     inherit pkgs mkNixPak;
