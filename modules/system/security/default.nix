@@ -41,9 +41,11 @@
     polkit = {
       enable = true;
       extraConfig = ''
-          polkit.addRule(function(action, subject) {
+        polkit.addRule(function(action, subject) {
           if (
-            subject.isInGroup("users")
+            subject.local
+              && subject.active
+              && subject.isInGroup("users")
               && (
                 action.id == "org.freedesktop.login1.reboot" ||
                 action.id == "org.freedesktop.login1.reboot-multiple-sessions" ||
@@ -54,9 +56,11 @@
           {
             return polkit.Result.YES;
           }
-        })
+        });
       '';
     };
+    # Auto-unlock GNOME Keyring on graphical logins via noctalia-greeter (greetd).
+    pam.services.greetd.enableGnomeKeyring = true;
     rtkit.enable = true;
     sudo = {
       execWheelOnly = true;

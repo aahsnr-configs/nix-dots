@@ -246,6 +246,7 @@
         deny @{HOME}/{,**} rwklmx,
         deny /run/agenix{,.d}/{,**} rwklmx,
         deny /persist/etc/ssh/{,**} rwklmx,
+        deny /etc/ssh/ssh_host_*_key rwklmx,
         deny /nix/var/nix/daemon-socket/{,**} rwklmx,
         deny /nix/var/determinate/{,**} rwklmx,
 
@@ -368,6 +369,7 @@
 
         ${lib.optionalString (hasCap "gpu") ''
         include <abstractions/dri-common>
+        include <abstractions/mesa>
         include <abstractions/nvidia>
         include <abstractions/vulkan>
         /dev/dri/ r,
@@ -377,11 +379,16 @@
         /dev/nvidiactl rw,
         /dev/nvidia-modeset rw,
         /dev/nvidia-uvm{,-tools} rw,
+        /dev/nvidia-caps{,/**} rw,
+        /etc/{,static/}egl/{,**} r,
         /sys/class/drm/{,**} r,
+        /sys/dev/char/{,**} r,
         /sys/devices/pci[0-9a-fA-F]*/**/drm/{,**} r,
-        /sys/devices/pci[0-9a-fA-F]*/**/{vendor,device,subsystem_vendor,subsystem_device,uevent,config} r,
+        /sys/devices/pci[0-9a-fA-F]*/**/{vendor,device,subsystem_vendor,subsystem_device,revision,boot_vga,uevent,config} r,
         /run/opengl-driver{,-32}{,/**} r,
         owner @{HOME}/.local/cache/nvidia/GLCache/** rwk,
+        owner @{HOME}/.local/cache/mesa_shader_cache{,_db}/{,**} rwk,
+        owner @{HOME}/.local/cache/radv_builtin_shaders*/{,**} rwk,
       ''}
 
         ${lib.optionalString (hasCap "audio") ''

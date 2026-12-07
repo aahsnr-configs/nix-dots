@@ -5,7 +5,7 @@
 {...}: {
   services.logind.settings.Login = {
     HandleLidSwitch = "suspend-then-hibernate";
-    HandleLidSwitchExternalPower = "hibernate";
+    HandleLidSwitchExternalPower = "suspend-then-hibernate";
     HandleRebootKey = "reboot";
     HandlePowerKey = "lock";
     HandlePowerKeyLongPress = "poweroff";

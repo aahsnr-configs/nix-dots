@@ -147,13 +147,11 @@ password-flags=0
 remote=${remote}:1197:udp
 dev=tun
 ca=${ca_file}
-cipher=AES-256-CBC
 data-ciphers=AES-256-GCM:AES-256-CBC
 data-ciphers-fallback=AES-256-CBC
 auth=SHA256
 remote-cert-tls=server
 reneg-seconds=0
-compress=yes
 
 [vpn-secrets]
 password=${pia_pass_kf}
@@ -165,7 +163,9 @@ dns-search=~.;
 dns-priority=-50
 
 [ipv6]
-method=ignore"
+# Disables IPv6 on tun0 only; unlike WireGuard's dummy ULA ::/0 route, host
+# dual-stack IPv6 requires the PIA killswitch (or per-link disable) to block.
+method=disabled"
 }
 
 # ---------- WireGuard ----------

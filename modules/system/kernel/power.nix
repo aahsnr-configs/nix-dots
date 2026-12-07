@@ -1,10 +1,7 @@
+# Shared base power management.
+# Host-specific power daemons live in `hosts/<host>/configuration.nix`:
+# - `aevora`: `services.tuned` (`tuned-ppd`)
+# - `zephyrus`: `services.power-profiles-daemon` (avoids `asusd` + `tuned-ppd` conflict `asusctl#724`)
 {...}: {
   powerManagement.enable = true;
-
-  # Use TuneD with its power-profiles-daemon compatibility layer (tuned-ppd).
-  # This replaces power-profiles-daemon and automatically disables TLP on laptop hosts.
-  services.tuned = {
-    enable = true;
-    ppdSupport = true;
-  };
 }

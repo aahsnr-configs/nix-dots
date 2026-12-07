@@ -4,6 +4,8 @@
   stylix = {
     enable = true;
     autoEnable = true;
+    # Temporary while locked stylix lags the nixpkgs/home-manager 27.05 release bump (Dec 2026).
+    enableReleaseChecks = false;
     polarity = "dark";
 
     # Keep our custom Plymouth boot splash (square_hud in kernel/bootloader.nix)

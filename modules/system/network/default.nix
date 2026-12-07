@@ -82,7 +82,7 @@ in {
       settings.Resolve = {
         DNSOverTLS = lib.mkDefault "opportunistic";
         DNSSEC = "false";
-        Domains = ["~."];
+        Domains = lib.mkDefault ["~."];
         FallbackDNS = dotNameservers;
         LLMNR = "false";
         MulticastDNS = "false";
