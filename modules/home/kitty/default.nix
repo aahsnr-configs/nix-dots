@@ -9,6 +9,10 @@
     if config.programs ? luciole && config.programs.luciole.package != null
     then lib.getExe config.programs.luciole.package
     else "luciole";
+  vscodeBin =
+    if config.programs ? vscode && config.programs.vscode.package != null
+    then lib.getExe config.programs.vscode.package
+    else "code";
   kittyScrollbackInit = pkgs.writeText "kitty-scrollback-init.lua" ''
     vim.opt.runtimepath:append("${pkgs.vimPlugins.kitty-scrollback-nvim}")
     require("kitty-scrollback").setup()
@@ -97,11 +101,9 @@ in {
       "ctrl+shift+h" = "kitty_scrollback_nvim";
       "ctrl+shift+g" = "kitty_scrollback_nvim --config ksb_builtin_last_cmd_output";
       "ctrl+shift+f" = "launch --type=background --cwd=current ${lucioleBin} .";
-      "ctrl+shift+u" = "launch --type=background --cwd=current ${lib.getExe pkgs.vscodium} .";
+      "ctrl+shift+u" = "launch --type=background --cwd=current ${vscodeBin} .";
       "ctrl+shift+y" = "launch --type=overlay-main --cwd=current ${lib.getExe pkgs.yazi}";
       "ctrl+alt+r" = "load_config_file";
     };
   };
-
-  home.packages = [pkgs.vscodium];
 }

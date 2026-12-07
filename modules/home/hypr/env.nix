@@ -16,6 +16,10 @@
     != null
     && builtins.elem "nvidia" (osConfig.services.xserver.videoDrivers or [])
     && !(osConfig.hardware.nvidia.powerManagement.finegrained or false);
+  isHybridOptimus =
+    osConfig
+    != null
+    && (osConfig.hardware.nvidia.prime.offload.enable or false);
 in {
   wayland.windowManager.hyprland.settings = {
     env =
@@ -40,6 +44,9 @@ in {
         (env "__GLX_VENDOR_LIBRARY_NAME" "nvidia")
         (env "__GL_VRR_ALLOWED" "1")
         (env "LIBVA_DRIVER_NAME" "nvidia")
+      ]
+      ++ lib.optionals isHybridOptimus [
+        (env "AQ_DRM_DEVICES" "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu")
       ];
   };
 }

@@ -12,6 +12,14 @@
   ...
 }: let
   gamingEnabled = osConfig != null && (osConfig.nixDots.gaming.enable or false);
+  isLaptop =
+    osConfig
+    != null
+    && (
+      (osConfig.networking.hostName or "")
+      == "zephyrus"
+      || (osConfig.hardware.nvidia.prime.offload.enable or false)
+    );
 in {
   imports = [
     inputs.noctalia.homeModules.default
@@ -25,13 +33,15 @@ in {
     checkConfig = true;
     systemd.enable = true;
     extraPackages = [
-      pkgs.evtest
       pkgs.libnotify
     ];
 
     settings = {
       accessibility = {
-        ui_scale = 1.15;
+        ui_scale =
+          if isLaptop
+          then 1.0
+          else 1.15;
       };
 
       audio = {
@@ -58,15 +68,21 @@ in {
             "clock"
             "date"
           ];
-          end = [
-            "bongocat"
-            "audio_visualizer"
-            "media"
-            "weather"
-            "notifications"
-            "volume"
-            "session"
-          ];
+          end =
+            [
+              "bongocat"
+              "audio_visualizer"
+              "media"
+              "weather"
+              "notifications"
+              "volume"
+            ]
+            ++ lib.optionals isLaptop [
+              "battery"
+            ]
+            ++ [
+              "session"
+            ];
         };
       };
 
@@ -253,7 +269,7 @@ in {
           };
           screen-off = {
             action = "screen_off";
-            enabled = false;
+            enabled = isLaptop;
             timeout = 660.0;
           };
         };
@@ -391,8 +407,6 @@ in {
       };
 
       theme = {
-        builtin = "Gruvbox";
-        community_palette = "Tokyo Night Moon";
         # Restrict Noctalia's file templating to Luciole only; Stylix + Home Manager
         # already manage GTK, Qt, Kitty, Hyprland, btop, cava, yazi, bat, tmux, etc.
         # Allowing Noctalia to rewrite those files clobbers read-only HM symlinks.
@@ -408,7 +422,7 @@ in {
 
       wallpaper = {
         directory = "/home/ahsan/Pictures/Wallpapers";
-        fill_mode = "center";
+        fill_mode = "crop";
         default.path = "/home/ahsan/Pictures/Wallpapers/astronaut.png";
       };
     };

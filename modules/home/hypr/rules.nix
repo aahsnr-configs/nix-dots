@@ -43,7 +43,7 @@
       name = "noctalia_floating";
       match.class = "^(dev\\.noctalia\\.Noctalia)$";
       float = true;
-      size = "1080 920";
+      size = "70% 80%";
     }
     {
       name = "noctalia_settings_floating";

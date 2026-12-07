@@ -1,15 +1,19 @@
 # Pillar 2: Hyprland Lua syntax (`luac -p`) + Mock `hl.*` Lua VM Runtime Verifier.
-# Executes aevora's real generated `hyprland.lua` inside a sandboxed Lua runtime to catch
-# nil-derefs, bad helper calls, broken plugin config blocks (`hy3`, `scrolloverview`),
-# and duplicate keybinds in <1 second.
+# Executes both aevora's and zephyrus's real generated `hyprland.lua` inside a sandboxed
+# Lua runtime to catch nil-derefs, bad helper calls, broken plugin config blocks (`hy3`,
+# `scrolloverview`), and duplicate keybinds in <1 second.
 {
   pkgs,
   aevoraHm,
+  zephyrusHm,
 }: let
   # Strip store-path string context so checking `hyprland.lua` does NOT pull
   # Hyprland/Qt/Wayland GUI closures (drops closure from ~2,500 drvs to ~10).
-  hyprLua = pkgs.writeText "aevora-hyprland.lua" (
+  aevoraHyprLua = pkgs.writeText "aevora-hyprland.lua" (
     builtins.unsafeDiscardStringContext aevoraHm.xdg.configFile."hypr/hyprland.lua".text
+  );
+  zephyrusHyprLua = pkgs.writeText "zephyrus-hyprland.lua" (
+    builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hypr/hyprland.lua".text
   );
 
   harness = pkgs.writeText "mock-hyprland-hl.lua" ''
@@ -104,7 +108,11 @@ in
     nativeBuildInputs = [pkgs.lua pkgs.jq];
   } ''
     set -euo pipefail
-    luac -p "${hyprLua}"
-    lua "${harness}" "${hyprLua}" | tee "$out"
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .configs > 0 and .duplicate_binds == 0' "$out" >/dev/null
+    luac -p "${aevoraHyprLua}"
+    luac -p "${zephyrusHyprLua}"
+    lua "${harness}" "${aevoraHyprLua}" | tee "$out.aevora"
+    lua "${harness}" "${zephyrusHyprLua}" | tee "$out.zephyrus"
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .configs > 0 and .duplicate_binds == 0' "$out.aevora" >/dev/null
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .configs > 0 and .duplicate_binds == 0' "$out.zephyrus" >/dev/null
+    jq -s '{aevora: .[0], zephyrus: .[1]}' "$out.aevora" "$out.zephyrus" > "$out"
   ''
