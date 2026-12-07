@@ -37,6 +37,14 @@
             KEYRING_SERVICE="gemini"
             KEYRING_USER="antigravity"
             KEYRING_LABEL="Password for 'antigravity' on 'gemini'"
+            EXPORT_TMPDIR=""
+
+            cleanup_export_tmpdir() {
+              if [ -n "$EXPORT_TMPDIR" ] && [ -d "$EXPORT_TMPDIR" ]; then
+                rm -rf -- "$EXPORT_TMPDIR"
+              fi
+              EXPORT_TMPDIR=""
+            }
 
             has_keyring_token() {
               secret-tool lookup service "$KEYRING_SERVICE" username "$KEYRING_USER" >/dev/null 2>&1
@@ -154,12 +162,15 @@
               fi
 
               # Use RAM-backed tmpfs (/dev/shm) with 0600 permissions so the token never touches disk.
-              local tmpdir token_file writer_script
-              tmpdir="$(mktemp -d /dev/shm/agy-auth-export.XXXXXX)"
-              chmod 0700 "$tmpdir"
-              trap 'rm -rf "$tmpdir"' EXIT
-              token_file="$tmpdir/token"
-              writer_script="$tmpdir/editor.sh"
+              local token_file writer_script
+              EXPORT_TMPDIR="$(mktemp -d /dev/shm/agy-auth-export.XXXXXX)"
+              chmod 0700 "$EXPORT_TMPDIR"
+              trap 'cleanup_export_tmpdir; trap - INT TERM' RETURN
+              trap cleanup_export_tmpdir EXIT
+              trap 'cleanup_export_tmpdir; exit 130' INT
+              trap 'cleanup_export_tmpdir; exit 143' TERM
+              token_file="$EXPORT_TMPDIR/token"
+              writer_script="$EXPORT_TMPDIR/editor.sh"
               umask 077
               secret-tool lookup service "$KEYRING_SERVICE" username "$KEYRING_USER" > "$token_file"
               cat > "$writer_script" <<'EDITOR_EOF'

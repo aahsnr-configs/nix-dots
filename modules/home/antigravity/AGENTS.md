@@ -49,6 +49,5 @@ Always prefer **Keenable** and **Keenable SELECT** MCP tools over generic built-
 - Home Manager options and user modules -> `home-manager`.
 - NixOS rebuilds, rollbacks, boot, or systemd operations -> `nixos-operations`.
 - Nixpkgs packaging, overlays, or overrides -> `nixpkgs-development`.
-- Minimal YAGNI coding, refactoring, or cutting over-engineered boilerplate -> `ponytail`.
 - General 5-axis pre-merge quality review -> `code-review-and-quality`; security-focused diff and blast-radius audit -> `differential-review`.
 - Verifying APIs or approaches against official documentation -> `source-driven-development`.

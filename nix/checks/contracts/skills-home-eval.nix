@@ -134,11 +134,11 @@
     "nix-workflow"
     "nixos-operations"
     "nixpkgs-development"
-    "ponytail"
     "source-driven-development"
   ];
 
   removedSkillIds = [
+    "ponytail"
     "ponytail-review"
     "caveman"
     "ultracave"
@@ -170,7 +170,7 @@ in
   assert failedAssertions symlinkTreeCfg == [];
   assert failedAssertions emptyAntigravityCfg == [];
   assert failedAssertions disabledCfg == [];
-  # 2. Default enabled state: strict allowlist (`enableAll = false`, `enable = []`, exact 9 explicit skills).
+  # 2. Default enabled state: strict allowlist (`enableAll = false`, `enable = []`, exact 8 explicit skills).
   assert defaultCfg.programs.agent-skills.enable;
   assert defaultCfg.programs.agent-skills.skills.enableAll == false;
   assert defaultCfg.programs.agent-skills.skills.enable == [];

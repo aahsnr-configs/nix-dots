@@ -25,10 +25,6 @@
       path = inputs.nix-skills;
       subdir = "skills";
     };
-    ponytail-skills = {
-      path = inputs.ponytail-skills;
-      subdir = "skills";
-    };
     addyosmani-agent-skills = {
       path = inputs.addyosmani-agent-skills;
       subdir = "skills";
@@ -46,17 +42,12 @@
     {
       local = "local";
       nix-skills = inputs.nix-skills.rev or null;
-      ponytail-skills = inputs.ponytail-skills.rev or null;
       addyosmani-agent-skills = inputs.addyosmani-agent-skills.rev or null;
       trailofbits-skills = inputs.trailofbits-skills.rev or null;
     }
     // lib.mapAttrs (
       _: s:
-        if s ? rev
-        then s.rev
-        else if (s ? input) && (s.input ? rev)
-        then s.input.rev
-        else null
+        s.rev or (s.input.rev or null)
     )
     cfg.extraSources;
 
@@ -195,7 +186,7 @@
     options = {
       source = lib.mkOption {
         type = lib.types.nonEmptyStr;
-        description = "Declared source name (`local`, `nix-skills`, `ponytail-skills`, `addyosmani-agent-skills`, `trailofbits-skills`, or an `extraSources` key).";
+        description = "Declared source name (`local`, `nix-skills`, `addyosmani-agent-skills`, `trailofbits-skills`, or an `extraSources` key).";
       };
 
       path = lib.mkOption {

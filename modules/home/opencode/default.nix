@@ -121,12 +121,19 @@ in {
     };
   };
 
-  config = lib.mkIf cfg.enable {
-    programs.opencode = {
-      enable = true;
-      inherit (cfg) package mutableSettings;
-      context = lib.mkIf cfg.shareGlobalAgentsMd cfg.agentsMd;
-      settings = mergedSettings;
-    };
-  };
+  config = lib.mkIf cfg.enable (
+    {
+      programs.opencode = {
+        enable = true;
+        inherit (cfg) package mutableSettings;
+        context = lib.mkIf cfg.shareGlobalAgentsMd cfg.agentsMd;
+        settings = mergedSettings;
+      };
+    }
+    # Stylix currently injects `programs.opencode.tui.theme = "stylix"`, which OpenCode 2
+    # ignores (replaced tui.json with cli.json) and triggers an HM evaluation warning.
+    // lib.optionalAttrs (options ? stylix) {
+      stylix.targets.opencode.enable = false;
+    }
+  );
 }

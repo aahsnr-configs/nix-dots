@@ -50,14 +50,6 @@
   };
 
   # --- Core Engineering & Security Review ---
-  ponytail = {
-    source = "ponytail-skills";
-    agents = ["antigravity" "opencode"];
-    license = "MIT";
-    reviewedRev = "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10";
-    rationale = "On-demand YAGNI coding discipline (single SKILL.md, zero hooks/scripts) to cut generated code and output-token bloat without dropping validation, security, or tests.";
-  };
-
   source-driven-development = {
     source = "addyosmani-agent-skills";
     agents = ["antigravity" "opencode"];

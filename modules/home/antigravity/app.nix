@@ -24,23 +24,22 @@
   idePackage = antigravityPkgs.google-antigravity-ide.override packageOverrides;
 
   # Keep `~/.gemini/config/config.json`'s `plugins` map in sync with declarative plugin toggles.
-  enabledPlugins = lib.optionalAttrs cfg.plugins.enable (
-    lib.filterAttrs (_: enabled: enabled) {
-      agy-fast = cfg.plugins.agyFast;
-      agy-memory = cfg.plugins.agyMemory;
-      context-mode = cfg.plugins.contextMode;
-      keenable = cfg.plugins.keenable;
-      keenable-select = cfg.plugins.keenableSelect;
-      lean-ctx = cfg.plugins.leanCtx;
-      pdfvision = cfg.plugins.pdfvision;
-      rtk = cfg.plugins.rtk;
-    }
-  );
+  # Emit explicit false booleans too so disabling a previously enabled plugin reverts cleanly.
+  managedPlugins = {
+    agy-fast = cfg.plugins.enable && cfg.plugins.agyFast;
+    agy-memory = cfg.plugins.enable && cfg.plugins.agyMemory;
+    context-mode = cfg.plugins.enable && cfg.plugins.contextMode;
+    keenable = cfg.plugins.enable && cfg.plugins.keenable;
+    keenable-select = cfg.plugins.enable && cfg.plugins.keenableSelect;
+    lean-ctx = cfg.plugins.enable && cfg.plugins.leanCtx;
+    pdfvision = cfg.plugins.enable && cfg.plugins.pdfvision;
+    rtk = cfg.plugins.enable && cfg.plugins.rtk;
+  };
 
   sharedConfig =
-    lib.recursiveUpdate (lib.optionalAttrs (enabledPlugins != {}) {
-      plugins = enabledPlugins;
-    })
+    lib.recursiveUpdate {
+      plugins = managedPlugins;
+    }
     cfg.app.config;
 
   hasSharedConfig = sharedConfig != {};
