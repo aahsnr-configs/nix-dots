@@ -1,169 +1,72 @@
-# Upstream-Tracked Packages (`pkgs/by-name/`)
+# Upstream-Tracked Packages (`pkgs/manifest.nix` + `pkgs/lock.json`)
 
-Self-contained packages placed at `pkgs/by-name/<name>/package.nix` are automatically:
+Keep lagging `nixpkgs` packages on their latest **stable** upstream releases by adding their names to **one plain list** in [`pkgs/manifest.nix`](manifest.nix)—no per-package folders, no Nix derivations, and no manual hashes.
 
-1. **Exposed as flake packages** (`nix build .#<name>`) via [pkgs/lib.nix](lib.nix) and [pkgs/default.nix](default.nix) (direct/unguarded so `nix build` and `nix-update` always target the local recipe).
-2. **Applied to `nixpkgs`** via [overlays/default.nix](../overlays/default.nix):
-   - Auto-injects `prev.<name>` whenever `<name>` exists in `nixpkgs` and is listed in the function arguments (no custom `prev` argument, zero infinite recursion, and 100% compatible with plain `pkgs.callPackage`).
-   - Enforces a `lib.versionOlder` **no-downgrade guard**: once `nixpkgs` ships an equal or newer version, NixOS hosts automatically use `prev.<name>` and hit `cache.nixos.org` (opt-in `forceOverride = true` overrides equal versions only, never downgrading).
-3. **Validated in CI** by `checks.x86_64-linux.contract-upstream-packages` and `nix-lint` (`alejandra` + `deadnix`).
-4. **Updated and safely retired weekly** by [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) via `nix run .#update-upstream-packages -- --prune-retired`.
+## Quick Start: Adding a Package
 
----
+1. Add the `nixpkgs` attribute name (or dotted path like `"python3Packages.httpx"`) to `packages` in [`pkgs/manifest.nix`](manifest.nix):
+   ```nix
+   {
+     packages = [
+       "brave"
+       "brave-origin"
+       "ripgrep"
+       "python3Packages.httpx"
+     ];
+     hints = { ... };
+   }
+   ```
+2. Either:
+   - **Commit and push to `master`**: [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) triggers automatically on `pkgs/manifest.nix` changes, updates `pkgs/lock.json`, test-builds every bumped package, and auto-merges the PR; **or**
+   - **Run locally right away**:
+     ```bash
+     nix run .#update-upstream-packages -- ripgrep
+     ```
 
-## Lifecycle Policies (`passthru.upstream`)
+## Removing a Package
 
-Add an optional `passthru.upstream` block only when overriding defaults:
+Delete its name from `packages` in [`pkgs/manifest.nix`](manifest.nix). The overlay stops overriding it immediately, and the next updater run removes its entry from `pkgs/lock.json`.
 
-| Field | Default | Values & Behavior |
+## How It Works
+
+- **Auto-discovery from `nixpkgs`:** [`pkgs/update.py`](update.py) inspects each listed `nixpkgs` package (`src`, tag prefix, and secondary dependency FODs) and automatically queries GitHub, GitLab, Forgejo/Codeberg, PyPI, crates.io, npm, or RubyGems for the latest **stable** release (skipping alpha/beta/rc/dev/nightly tags and drafts).
+- **Nix-verified hashes & build testing:** Source and dependency hashes (Cargo `fetchCargoVendor`/`cargoDeps`, Go `goModules`/`vendorHash`, npm, pnpm, Yarn, Mix, Zig, Maven, Composer) are computed directly by Nix and written to [`pkgs/lock.json`](lock.json). All bumped packages are batch-built in parallel before saving.
+- **No-downgrade guard & auto-clearing:** Whenever `nixpkgs >= lock`, [`overlays/default.nix`](../overlays/default.nix) automatically serves the `nixpkgs` package (`cache.nixos.org`). On the next run, the updater clears that caught-up entry from `pkgs/lock.json` while keeping the package name in `pkgs/manifest.nix` so future upstream releases are picked up automatically.
+- **Failure isolation:** If a package fails to resolve or fails to build, it keeps its previous working pin in `pkgs/lock.json` (or stays on `nixpkgs` if newly added), all other packages still update, and the error is reported in the CLI/PR summary.
+- **Dotted attribute paths:** Supports top-level packages (`"brave"`), Python sets (`"python3Packages.foo"` via `python3.override { packageOverrides = ...; }`), `overrideScope` sets (`luaPackages`, `haskellPackages`), and arbitrary nested attrsets (`vimPlugins.foo`, `a.b.c`).
+
+## Optional 1-Line `hints` (Non-Standard Upstreams Only)
+
+Only add an entry under `hints` in [`pkgs/manifest.nix`](manifest.nix) if a package's upstream version cannot be guessed from `nixpkgs`'s `src` alone (for example, Brave mixes desktop, origin, beta, nightly, and Android tags in one GitHub repository):
+
+| Hint Key | Purpose | Example |
 | :--- | :--- | :--- |
-| `policy` | `"bridge"` if in `nixpkgs`, else `"standalone"` | `"bridge"` (temporary lag-bridge; flagged retirable and auto-removed by `--prune-retired` once `nixpkgs >= local`), `"track"` (continuous weekly upstream tracking, e.g. browsers; still uses `cache.nixos.org` whenever `nixpkgs >= local`), `"standalone"` (package absent from `nixpkgs`). |
-| `forceOverride` | `false` | Set `true` to keep a local patch-only override when `local.version == nixpkgs.version` (strict downgrades are still blocked). |
-| `updater.type` | `"nix-update"` | `"nix-update"` (GitHub/GitLab/Codeberg/PyPI/crates.io/npm + Rust/Go/Node dep hashes), `"url-text"` (plain-text/regex HTTP version endpoint -> `nix-update --version`), `"http-redirect"` (HTTP 3xx `Location` header + `regex` -> `nix-update --version`), `"update-script"` (local `passthru.updateScript`), or `"manual"` (skip automated bumps). |
-| `updater.extraArgs` | `[]` | Extra flags passed to `nix-update` (e.g., `["--version=branch"]` or `["--url=https://github.com/org/repo"]`). |
-
----
-
-## Adding or Removing a Package
-
-- **Add**: Create `pkgs/by-name/<name>/package.nix`, `git add` it, and run `nix run .#update-upstream-packages -- <name>` to populate hashes and build-verify. Zero edits to `flake.nix`, `overlays/`, `scripts/`, or CI are needed.
-- **Remove / Retire**: `git rm -r pkgs/by-name/<name>` (or let `--prune-retired` remove `"bridge"` overrides automatically once `nixpkgs` catches up).
-
-### 1. Prebuilt Binary / C / Python Override (`bridge` default)
-
-```nix
-{
-  foo,
-  fetchurl,
-}:
-foo.overrideAttrs (finalAttrs: _: {
-  version = "1.0.0";
-  src = fetchurl {
-    url = "https://github.com/org/foo/releases/download/v${finalAttrs.version}/foo_${finalAttrs.version}_amd64.deb";
-    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-  };
-})
-```
-
-### 2. Custom HTTP Version Feed (`track` example, e.g. Brave)
-
-```nix
-{
-  brave,
-  fetchurl,
-}:
-brave.overrideAttrs (finalAttrs: old: {
-  version = "1.100.62";
-  src = fetchurl {
-    url = "https://github.com/brave/brave-browser/releases/download/v${finalAttrs.version}/brave-browser_${finalAttrs.version}_amd64.deb";
-    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-  };
-  passthru =
-    (old.passthru or {})
-    // {
-      upstream = {
-        policy = "track";
-        updater = {
-          type = "url-text";
-          url = "https://versions.brave.com/latest/release-linux-x64.version";
-        };
-      };
-    };
-})
-```
-
-### 3. Rust (`buildRustPackage`) Override
-
-`buildRustPackage` constructs `cargoDeps` via `fetchCargoVendor` at call time, so override `cargoDeps` directly (`nix-update` updates `cargoDeps.vendorStaging` automatically):
-
-```nix
-{
-  foo,
-  fetchFromGitHub,
-  rustPlatform,
-}:
-foo.overrideAttrs (finalAttrs: _: {
-  version = "1.0.0";
-  src = fetchFromGitHub {
-    owner = "org";
-    repo = "foo";
-    tag = "v${finalAttrs.version}";
-    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-  };
-  cargoDeps = rustPlatform.fetchCargoVendor {
-    inherit (finalAttrs) pname version src;
-    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-  };
-})
-```
-
-### 4. Go (`buildGoModule`) Override
-
-Modern `buildGoModule` uses `finalAttrs`, so overriding `vendorHash` updates `goModules` cleanly (`nix-update` prefetches `goModules` automatically). If a specific upstream package diverges significantly or sets `vendorHash = null`, prefer a standalone `buildGoModule` derivation in `package.nix`.
-
-```nix
-{
-  foo,
-  fetchFromGitHub,
-}:
-foo.overrideAttrs (finalAttrs: _: {
-  version = "1.0.0";
-  src = fetchFromGitHub {
-    owner = "org";
-    repo = "foo";
-    tag = "v${finalAttrs.version}";
-    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-  };
-  vendorHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-})
-```
-
-### 5. Node (`buildNpmPackage`) Override
-
-```nix
-{
-  foo,
-  fetchFromGitHub,
-  fetchNpmDeps,
-}:
-foo.overrideAttrs (finalAttrs: _: {
-  version = "1.0.0";
-  src = fetchFromGitHub {
-    owner = "org";
-    repo = "foo";
-    tag = "v${finalAttrs.version}";
-    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-  };
-  npmDeps = fetchNpmDeps {
-    inherit (finalAttrs) pname version src;
-    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-  };
-})
-```
-
-### 6. Standalone Package (Absent from `nixpkgs`, or Full Recipe)
-
-Use a normal `nixpkgs` `pkgs/by-name` recipe (`stdenv.mkDerivation`, `rustPlatform.buildRustPackage`, `buildGoModule`, etc.). Packages not in `nixpkgs` default to `policy = "standalone"` automatically.
-
----
+| `versionUrl` | Plain-text or HTML URL returning the latest version | `brave.versionUrl = "https://versions.brave.com/latest/release-linux-x64.version";` |
+| `redirectUrl` | HTTP 3xx URL whose `Location` header contains the version (requires `regex`) | `foo.redirectUrl = "https://example.com/latest";` |
+| `regex` | Capture group 1 regex for `versionUrl` or `redirectUrl` | `foo.regex = "/v([0-9.]+)/";` |
+| `stripPrefix` | Prefix to strip from extracted version | `foo.stripPrefix = "v";` |
+| `url` | Alternate forge repo URL when `src` uses a CDN/mirror | `foo.url = "https://github.com/org/foo";` |
+| `tagPrefix` | Explicit tag prefix override (auto-detected by default) | `foo.tagPrefix = "rust-v";` |
+| `srcUrl` | Custom download URL template containing `${version}` | `foo.srcUrl = "https://cdn.example.com/foo-${version}.tar.xz";` |
+| `versionRegex` | Filter regex for GitHub/GitLab/Codeberg release/tag names | `foo.versionRegex = "^cli-v([0-9.]+)$";` |
 
 ## CLI Commands
 
 ```bash
-# Offline status table (Local vs Nixpkgs, Effective source, Retirable bridges)
+# Offline status table (nixpkgs vs lock.json vs effective source)
 nix run .#update-upstream-packages -- --status
 
-# Dry-run check of declarative HTTP feeds & retirable bridges (no file writes)
+# Dry-run: check latest stable upstream versions without editing pkgs/lock.json
 nix run .#update-upstream-packages -- --check
 
-# Update all packages and batch-build verify
+# Update all packages in pkgs/manifest.nix (prefetch + parallel build test)
 nix run .#update-upstream-packages
-
-# Update and auto-remove retired `bridge` overrides (`nixpkgs >= local`)
-nix run .#update-upstream-packages -- --prune-retired
 
 # Update specific package(s) only
 nix run .#update-upstream-packages -- brave brave-origin
+
+# Fast hash-only update without local test-build
+nix run .#update-upstream-packages -- --no-build ripgrep
 ```
 
-For CI caching and optional private binary cache setup (`Mic92/hestia@v3`, `niks3` + R2, or FlakeHub Cache), see [`docs/Instructions.md`](../docs/Instructions.md#11-github-actions-automation--upstream-packages-pkgs).
+For daily CI schedule, auto-merge setup, and optional private binary caches (`Mic92/hestia@v3`, `niks3` + R2, FlakeHub Cache), see [`docs/Instructions.md`](../docs/Instructions.md#11-github-actions-automation--upstream-packages-pkgs).

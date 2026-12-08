@@ -19,12 +19,12 @@ Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake
 
 ### Key Directories
 
-- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.aevora`, `lib.{mkHost,mkAevoraUsb,upstream,upstreamMeta}`, `checks`, `devShells`, and `apps` (`lab-*`, `closure-audit`, `pr-telemetry`, `offline-seed`, `hetzner-burst`, `update-*`).
+- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.aevora`, `lib.{mkHost,mkAevoraUsb,upstream,upstreamMeta,upstreamIntrospect}`, `checks`, `devShells`, and `apps` (`lab-*`, `closure-audit`, `pr-telemetry`, `offline-seed`, `hetzner-burst`, `update-*`).
 - [`hosts/default.nix`](../hosts/default.nix) — Authoritative host definitions built via [`nix/lib/mkHost.nix`](../nix/lib/mkHost.nix) with integrated Home Manager wiring.
 - [`nix/`](../nix/checks/default.nix) — Zero-VM 6-Pillar verification, simulation & distribution engine (`lib/`, `checks/contracts/`, `checks/artifacts/`, `labs/`, `cache/`, `infra/hetzner-burst/`).
 - [`modules/system/default.nix`](../modules/system/default.nix) — Active NixOS system module import list.
 - [`modules/home/default.nix`](../modules/home/default.nix) — Active Home Manager module import list.
-- [`pkgs/by-name/`](../pkgs/README.md), [`pkgs/lib.nix`](../pkgs/lib.nix) & [`overlays/default.nix`](../overlays/default.nix) — Auto-discovered self-contained upstream package overrides (`pkgs/by-name/<name>/package.nix`) with recursion-safe `prev` injection, `lib.versionOlder` no-downgrade guard, declarative `passthru.upstream` policies (`track` / `bridge` / `standalone`), and automated updates/retirement.
+- [`pkgs/manifest.nix`](../pkgs/manifest.nix), [`pkgs/lock.json`](../pkgs/lock.json), [`pkgs/lib.nix`](../pkgs/lib.nix) & [`overlays/default.nix`](../overlays/default.nix) — Single-list upstream package override manifest + auto-generated lockfile (supports top-level & dotted paths, auto-detects latest stable upstream releases from `nixpkgs` metadata, clears caught-up entries automatically, and enforces a `lib.versionOlder` no-downgrade guard; see [`pkgs/README.md`](../pkgs/README.md)).
 - [`secrets.nix`](../secrets.nix) & [`modules/system/secrets/default.nix`](../modules/system/secrets/default.nix) — `agenix` recipient keys and runtime secret declarations.
 - [`tests/agent-home-modules.nix`](../tests/agent-home-modules.nix), [`tests/apparmor-profiles.nix`](../tests/apparmor-profiles.nix), [`tests/security-hardening.nix`](../tests/security-hardening.nix) & [`tests/gaming.nix`](../tests/gaming.nix) — Focused Home Manager, AppArmor (`apparmor_parser`), security hardening, and gaming evaluation tests.
 
@@ -401,28 +401,18 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 
 ### Visual Studio Code (`modules/home/vscode/`)
 
-- **Declarative module ([`default.nix`](../modules/home/vscode/default.nix)):** Gated behind `nixDots.vscode.enable` (default `true`; supports `package`, `extraExtensions`, `extraSettings`, `extraKeybindings`). Wraps official `pkgs.vscode` with native Wayland (`--ozone-platform-hint=auto`, `--enable-wayland-ime`, `NIXOS_OZONE_WL=1`), `gnome-keyring` (`--password-store=gnome-libsecret` + `~/.vscode/argv.json`), and `--disable-telemetry`, while Stylix (`Flamingo Haze` + `JetBrainsMono Nerd Font`) themes the default profile automatically.
-- **Zero telemetry & Antigravity-only AI ([`settings.nix`](../modules/home/vscode/settings.nix)):** Disables all VS Code/extension telemetry, crash reporting (`enable-crash-reporter = false`), A/B experiments, auto-updates, and Microsoft's built-in Copilot / AI features (`chat.disableAIFeatures = true`, `chat.agent.enabled = false`, `github.copilot.enable."*" = false`). Uses `"files.autoSave": "onFocusChange"` to avoid the upstream `Google.google-antigravity` inline-diff revert conflict with `"afterDelay"`.
-- **Extensions ([`extensions.nix`](../modules/home/vscode/extensions.nix)):** Strictly declarative (`mutableExtensionsDir = false`), preferring `pkgs.vscode-extensions` where cached/patched and falling back to `inputs.nix-vscode-extensions` filtered via `forVSCodeVersion pkgs.vscode.version`:
-  - **AI:** `Google.google-antigravity` (sign in once from the Activity Bar or `SPC a a` / `SPC o a a`; credentials persist via `gnome-keyring`, and `nixDots.vscode.linkAntigravityCli` symlinks `~/.gemini/bin/agy` to the Nix-packaged `google-antigravity-cli` so the extension reuses it instead of downloading an unpatched binary).
-  - **Python & Jupyter:** `ms-python.python`, `ms-python.vscode-pylance`, `ms-python.debugpy`, `charliermarsh.ruff` (pointed at Nix-managed `${pkgs.ruff}/bin/ruff`), `ms-toolsai.jupyter` (+ `vscode-jupyter-cell-tags`, `vscode-jupyter-slideshow`, `jupyter-renderers`), `ms-toolsai.datawrangler`, `mechatroner.rainbow-csv`. **`ms-toolsai.jupyter-keymap` is intentionally omitted** so extension defaults never collide with the pure Vim + Spacemacs keymap.
-  - **Vim & Spacemacs Leader:** `vscodevim.vim` (`jk` → `<Esc>`, `vim.sneak = true`, `vim.easymotion = false` for zero-lag `SPC`) + `vspacecode.whichkey`.
-  - **Nix, Git, Docs & Containers:** `jnoortheen.nix-ide` (`nil` + `alejandra`), `mkhl.direnv`, `usernamehw.errorlens`, `eamodio.gitlens`, `mhutchie.git-graph`, `tamasfe.even-better-toml`, `yzhang.markdown-all-in-one`, `ms-vscode-remote.remote-ssh`, and `ms-vscode-remote.remote-containers` (wired to rootless `podman` + `docker-compose`; ensure `systemctl --user enable --now podman.socket` when using Dev Containers).
-- **Complete default keybinding removal + Pure Spacemacs / `nix-dots` Emacs + Vim keymap ([`defaults-linux.json`](../modules/home/vscode/defaults-linux.json), [`default-unbinds.nix`](../modules/home/vscode/default-unbinds.nix), [`extension-unbinds.nix`](../modules/home/vscode/extension-unbinds.nix), [`keybindings.nix`](../modules/home/vscode/keybindings.nix)):**
-  - **100% of VS Code shortcut defaults stripped:** [`default-unbinds.nix`](../modules/home/vscode/default-unbinds.nix) partitions all 1,309 official Linux defaults in [`defaults-linux.json`](../modules/home/vscode/defaults-linux.json), preserving **only** bare hardware typing/widget keys (`Backspace`, `Delete`, `Enter`/`Tab`/`Escape` in popups/inputs, bare arrows/Home/End/PgUp/PgDn, and checkbox `Space`) and deterministically emitting `-command` unbinds for every single modifier (`Ctrl+*`, `Alt+*`, `Meta+*`), function key (`F1`–`F12`), chord, notebook, AI/chat, and list/explorer shortcut. [`extension-unbinds.nix`](../modules/home/vscode/extension-unbinds.nix) strips `ms-toolsai.jupyter`, `ms-python.python`, and `yzhang.markdown-all-in-one` shortcuts, `"gitlens.keymap" = "none"` disables GitLens shortcuts natively, and `ms-toolsai.jupyter-keymap` is omitted.
-  - **Emacs universal/popup controls (no legacy CUA shortcuts, no `C-x` chords):** `Alt+X` (`M-x` Command Palette), `Ctrl+G` (`keyboard-quit` across QuickOpen/Suggest/Find/Rename/Hover/Peek/Modals/Notifications/Selection), `Ctrl+N`/`Ctrl+P` & `Ctrl+J`/`Ctrl+K` (down/up in QuickOpen, Suggest, Hints, Rename, Find, and Lists), `Ctrl+=`/`Ctrl+-`/`Ctrl+0` (zoom, matching Emacs), `Ctrl+Shift+C`/`Ctrl+Shift+V` (terminal copy/paste), `Ctrl+Shift+T` (terminal toggle fallback), and `Ctrl+L`/`Ctrl+Shift+L` (Antigravity).
-  - **Unified mnemonic `nix-dots` Emacs + Spacemacs `SPC` leader:** Active in editors, Jupyter Command Mode, Explorer, Panel views, and empty windows:
-    - Top-level: `SPC SPC` (`M-x`), `SPC TAB` (last buffer), `SPC '` (terminal), `SPC ;` (comment line), `SPC /` (search project), `SPC 0` (Explorer), `SPC 1..4` (editor groups 1–4).
-    - Mnemonic prefixes: `SPC a` (+applications: Antigravity/Jupyter/Git Graph/Extensions), `SPC b` (+buffer), `SPC c` (+code: LSP, `c g` goto, `c v` multi-cursor, `c d` debug, `c t` test), `SPC d` (+debug), `SPC e` (+errors), `SPC f` (+file: `f t`/`f T` tree, `f f`/`f s`/`f S`/`f r`), `SPC g` (+git: SCM, Git Graph, blame, hunks), `SPC h` (+help: `h k`/`h K` shortcuts UI/JSON, `h s`/`h S` settings, `h c` context keys, `h t` dev tools), `SPC j` (+jump), `SPC m` (+major-mode: Jupyter/Python + `m M` Markdown), `SPC o` (+open: Doom/`nix-dots` `o p`/`o t`/`o a`/`o j`), `SPC p` (+project: `p f`/`p p`/`p s`/`p t`/`p d` Dev Containers/`p c` SSH), `SPC q` (+quit/session), `SPC s` (+search), `SPC t` (+toggle), `SPC T` (+test), `SPC w` (+window: `w v`/`w /`, `w s`/`w -`, `w h/j/k/l`, `w H/J/K/L`, `w m`/`w =`/`w p`/`w z`), `SPC z` (+zoom).
-  - **Pure Vim inside Jupyter Notebooks & Explorer/Lists (proven zero chord conflicts):**
-    - Notebook modes: `i`/`a`/`Enter` enter cell Edit Mode (`VSCodeVim`); `jk` or `Esc` drops `Insert → Normal`; a second `Esc` exits `Normal → Notebook Command Mode`.
-    - Notebook commands: `j`/`k`/`gg`/`G`/`Ctrl+D`/`Ctrl+U`/`zz`/`/`/`n`/`N`; `o`/`O` code cell (+edit) & `go`/`gO` markdown cell (+edit); **`m`** Code → Markdown & **`c`** Markdown → Code; `dd`/`x`/`yy`/`p`/`P`/`J`/`[e`/`]e`/`Alt+k`/`Alt+j`/`u`/`Ctrl+R`; Vim folding `zc`/`zo`/`za`/`zm`/`zr` (inputs) & `zt` (outputs); execute via `rr`/`rn`/`ra` or `Ctrl+Enter`/`Shift+Enter`; tabs `gt`/`gT`, splits `Ctrl+W ...`.
-    - Explorer & trees: `j`/`k`/`h`/`l`/`gg`/`G`/`/` (+ `a`/`A`/`r`/`d`/`y`/`x`/`p`/`q` in Explorer).
-  - **Refreshing `defaults-linux.json` on future VS Code major bumps:** Run `code --export-default-keybindings /tmp/vscode-kb` (or fetch `microsoft/vscode-docs/main/build/keybindings/doc.keybindings.linux.json`) and update [`modules/home/vscode/defaults-linux.json`](../modules/home/vscode/defaults-linux.json).
+- **Declarative module ([`default.nix`](../modules/home/vscode/default.nix)):** Configures Home Manager's native `programs.vscode` directly (opt out per-host with `programs.vscode.enable = lib.mkForce false`). Wraps `pkgs.vscode` with native Wayland (`--ozone-platform-hint=auto`, `--enable-wayland-ime`, `--wayland-text-input-version=3`, `NIXOS_OZONE_WL=1`), `gnome-keyring` (`~/.vscode/argv.json`), and `--disable-telemetry`, while Stylix (`Flamingo Haze` + `JetBrainsMono Nerd Font`) themes the default profile automatically.
+- **Zero telemetry & Antigravity-only AI ([`settings.nix`](../modules/home/vscode/settings.nix)):** Disables VS Code/extension telemetry, crash reporting (`enable-crash-reporter = false`), A/B experiments, auto-updates, and built-in Copilot/AI (`chat.disableAIFeatures = true`, `chat.agent.enabled = false`). Uses `"files.autoSave": "onFocusChange"` to avoid the upstream `Google.google-antigravity` inline-diff revert conflict with `"afterDelay"`.
+- **Flake-first extensions & CLI ([`extensions.nix`](../modules/home/vscode/extensions.nix)):** Strictly declarative (`mutableExtensionsDir = false`), pulling extensions from `inputs.nix-vscode-extensions` filtered via `forVSCodeVersion` (using NixOS-patched `pkgs.vscode-extensions` only for native-binary `ms-python.debugpy` and `ms-toolsai.jupyter`), and symlinking `~/.gemini/bin/agy` directly to `inputs.antigravity-nix`'s `google-antigravity-cli`:
+  - **AI:** `Google.google-antigravity` (credentials persist via `gnome-keyring`).
+  - **Python & Jupyter:** `ms-python.python`, `ms-python.vscode-pylance`, `ms-python.debugpy`, `charliermarsh.ruff` (`${pkgs.ruff}/bin/ruff`), `ms-toolsai.jupyter` (+ `vscode-jupyter-cell-tags`, `vscode-jupyter-slideshow`, `jupyter-renderers`), `ms-toolsai.datawrangler`, `mechatroner.rainbow-csv`. (`ms-toolsai.jupyter-keymap` is omitted.)
+  - **Vim & Leader:** `vscodevim.vim` (`jk` → `<Esc>`, `vim.sneak = true`, `vim.easymotion = false`) + `vspacecode.whichkey`.
+  - **Nix, Git, Docs & Containers:** `jnoortheen.nix-ide` (`nil` + `alejandra`), `mkhl.direnv`, `usernamehw.errorlens`, `eamodio.gitlens`, `erancihan.vscode-git-graph`, `tamasfe.even-better-toml`, `yzhang.markdown-all-in-one`, `ms-vscode-remote.remote-ssh`, and `ms-vscode-remote.remote-containers` (pinned to `${pkgs.podman}/bin/podman` and `${pkgs.docker-compose}/bin/docker-compose`).
+- **Targeted keybindings ([`keybindings.nix`](../modules/home/vscode/keybindings.nix)):** Preserves VS Code's standard defaults (so clipboard/undo/widget keys work everywhere) and layers only targeted Emacs popup helpers (`Alt+X`, `Ctrl+G`, `Ctrl+N`/`Ctrl+P`), Antigravity (`Ctrl+L`/`Ctrl+Shift+L`), Jupyter Notebook Vim ergonomics, Explorer/List Vim navigation, and `!whichkeyActive`-guarded `SPC` triggers.
 - **Updating & validating:**
   ```bash
-  # Update marketplace extension pins
-  nix flake update nix-vscode-extensions
+  # Update marketplace extensions & Antigravity CLI flake pins
+  nix flake update nix-vscode-extensions antigravity-nix
 
   # Run the pure Home Manager VS Code contract check
   nix eval --no-write-lock-file .#checks.x86_64-linux.eval-vscode-home.name
@@ -432,8 +422,9 @@ Configured in [`modules/home/git/default.nix`](../modules/home/git/default.nix),
 ### TeX Live (`modules/home/texlive/`)
 
 - Combines Nixpkgs's base scheme with upstream CTAN `tlnet` packages plus `texlab`, `tectonic`, `ghostscript`, and `imagemagick`.
-- Update locked upstream TeX Live packages manually:
+- Dry-run or update locked upstream TeX Live packages manually:
   ```bash
+  nix run .#update-texlive-packages -- --check
   nix run .#update-texlive-packages
   ```
 
@@ -525,7 +516,7 @@ Run `topgrade` to update non-Nix tools (Flatpaks, Podman images, language-local 
 | :---------------------------------------------------------------------------------------------------- | :------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)                                             | PRs, pushes to `master`, manual       | 4-stage Zero-VM DAG: `gate-fast` (Pillars 1 & 2 + `Mic92/hestia@v3`), `lab-storage` (`lab-disko-loopback`), `pr-telemetry`, and `closure-build-and-cache` (`nothing-but-nix@v12` + pluggable private cache push) |
 | [`.github/workflows/hestia-gc.yml`](../.github/workflows/hestia-gc.yml)                               | Daily 01:30 UTC / 07:30, manual       | Prunes unused Hestia cache entries (`Mic92/hestia@v3` + `hestia gc`) within GitHub's 10 GB repository GHA cache quota                                                                          |
-| [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Sat 21:00 UTC / Sun 03:00             | Runs `nix run .#update-upstream-packages -- --prune-retired` (with `Mic92/hestia@v3` cache), batch-builds updated `pkgs/by-name/*`, runs `contract-upstream-packages`, evaluates both hosts, and opens a PR for CI verification |
+| [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Daily 21:00 UTC / 03:00, push to `pkgs/manifest.nix`, manual | Updates `pkgs/lock.json` from `pkgs/manifest.nix` (with `Mic92/hestia@v3` cache), batch-builds bumped packages, runs `contract-upstream-packages`, evaluates both hosts, opens a PR, and automatically squash-merges it |
 | [`.github/workflows/flake-update.yml`](../.github/workflows/flake-update.yml)                         | Sun 22:00 UTC / Mon 04:00             | Runs `nix flake update` (including `emacs-overlay` and custom Emacs GitHub pins), evaluates `aevora` & `zephyrus` with job-level `NIX_CONFIG`, and opens a PR for CI verification |
 
 ### One-Time GitHub Repository Settings (for CI, Auto-Merge & Private Binary Caches)
@@ -539,14 +530,33 @@ See [`docs/github_workflow.md`](github_workflow.md) for the complete step-by-ste
    - **Self-hosted `niks3` + Cloudflare R2 / S3 (recommended for unfree packages):** Either set GitHub Variables `NIKS3_SERVER_URL` + `NIKS3_AUTH_MODE=oidc` (zero-secret GitHub OIDC via `Mic92/niks3-action@v1`) or set Variable `NIKS3_SERVER_URL` + Secret `NIKS3_AUTH_TOKEN` (static token file fallback).
    - **FlakeHub Cache:** Set GitHub Variable `FLAKEHUB_CACHE_ENABLED=true` and configure FlakeHub OIDC.
 
-### Manual Upstream Package Updates (`pkgs/by-name/`)
+### How Automatic PR Merging Works (`upstream-packages-update.yml`)
 
-See [`pkgs/README.md`](../pkgs/README.md) for lifecycle policies (`track` / `bridge` / `standalone`) and copy-paste templates to add new packages under `pkgs/by-name/<name>/package.nix`. To inspect, update, or retire packages manually:
+Every automated `pkgs/lock.json` PR already passes three inline gates **before** the PR is opened: parallel `nix build` of every bumped package, `checks.x86_64-linux.contract-upstream-packages`, and full evaluation of both `aevora` and `zephyrus` `toplevel.drvPath`. The merge step then handles both protected and unprotected repositories safely:
+
+| Repository State | What the Workflow Does | Required GitHub Setting(s) |
+| :--- | :--- | :--- |
+| **`master` has branch protection / required checks (Recommended)** | Runs `gh pr merge --auto --squash --delete-branch`. GitHub triggers `ci.yml`, waits until required checks pass, and squash-merges + deletes the branch automatically. | 1. **Settings → General → Pull Requests:** enable **Allow auto-merge** and **Allow squash merging**.<br>2. **Settings → Actions → General → Workflow permissions:** set **Read and write permissions** and enable **Allow GitHub Actions to create and approve pull requests**.<br>3. **Settings → Secrets and variables → Actions:** add repository secret `AUTO_MERGE_TOKEN` — a fine-grained PAT scoped to this repo with **Contents: Read and write** and **Pull requests: Read and write** (GitHub blocks default `GITHUB_TOKEN` PRs from triggering `on: pull_request` workflows like `ci.yml`). |
+| **`master` has NO branch protection / required checks** | GitHub rejects `--auto` when no required checks exist (`clean status` / `protected branch rules not configured`). The workflow automatically falls back to immediate `gh pr merge --squash --delete-branch` (safe because all bumped packages were already test-built and evaluated inline). | Enable **Allow squash merging** and **Allow GitHub Actions to create and approve pull requests** (no `AUTO_MERGE_TOKEN` required unless you later add branch protection). |
+| **`master` IS protected, but `Allow auto-merge` is OFF (or checks can't run)** | `--auto` fails, direct `--squash` is blocked server-side by GitHub branch protection (it **cannot** bypass required checks), and the workflow step exits non-zero loudly so the misconfiguration is visible instead of silently stalling. | Enable **Allow auto-merge** and add `AUTO_MERGE_TOKEN` as shown in row 1. |
+
+> **No loop guarantee:** Pushing an edit to `pkgs/manifest.nix` triggers `upstream-packages-update.yml` automatically, whereas the auto-merged bot PR modifies only `pkgs/lock.json` (which does not match `paths: ["pkgs/manifest.nix"]`).
+
+### Tracking & Updating Upstream Packages (`pkgs/manifest.nix`)
+
+Add any lagging `nixpkgs` package name (or dotted path like `"python3Packages.httpx"`) to `packages` in [`pkgs/manifest.nix`](../pkgs/manifest.nix) and push to `master`—or run the updater locally right away. Caught-up entries are automatically cleared from `pkgs/lock.json` while staying in `pkgs/manifest.nix`. See [`pkgs/README.md`](../pkgs/README.md) for optional 1-line `hints`.
 
 ```bash
+# Offline status table (nixpkgs vs lock.json vs effective source)
 nix run .#update-upstream-packages -- --status
+
+# Dry-run check against upstream without editing pkgs/lock.json
 nix run .#update-upstream-packages -- --check
-nix run .#update-upstream-packages -- --prune-retired
+
+# Update all listed packages (prefetch verified hashes + parallel test-build)
+nix run .#update-upstream-packages
+
+# Update specific package(s) only (add --no-build to skip local build test)
 nix run .#update-upstream-packages -- brave brave-origin
 ```
 
