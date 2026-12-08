@@ -97,9 +97,6 @@ in
     "python.experiments.enabled" = false;
     "python.experiments.optOutFrom" = ["All"];
     "jupyter.experiments.enabled" = false;
-    # Deprecated upstream in favor of Antigravity Settings > Account > Enable Telemetry
-    # (`Antigravity: Manage Data Sharing & Telemetry`); kept here for older builds.
-    "antigravity.enableTelemetry" = false;
     "gitlens.telemetry.enabled" = false;
 
     # =========================================================================
@@ -548,8 +545,8 @@ in
     "direnv.restart.automatic" = true;
 
     # Matches `modules/system/virtualization/podman.nix` (`podman` + `docker-compose` + `DOCKER_HOST`).
-    "dev.containers.dockerPath" = "podman";
-    "dev.containers.dockerComposePath" = "docker-compose";
+    "dev.containers.dockerPath" = "${pkgs.podman}/bin/podman";
+    "dev.containers.dockerComposePath" = "${pkgs.docker-compose}/bin/docker-compose";
 
     "git.autofetch" = "all";
     "git.confirmSync" = false;
