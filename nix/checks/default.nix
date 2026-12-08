@@ -44,7 +44,7 @@ in {
   # Pure wrappers around the focused invariant suites
   eval-agent-home = mkEvalDrv "eval-agent-home" (agentHomeTests == true);
   eval-skills-home = mkEvalDrv "eval-skills-home" (skillsHomeTests == true);
-  eval-vscode-home = mkEvalDrv "eval-vscode-home" (vscodeHomeTests == true);
+  eval-vscode-home = vscodeHomeTests;
   eval-apparmor = mkEvalDrv "eval-apparmor" apparmorTests.evalChecks;
   eval-security-hardening = mkEvalDrv "eval-security-hardening" securityTests.evalChecks;
   eval-gaming = mkEvalDrv "eval-gaming" gamingTests.evalChecks;
