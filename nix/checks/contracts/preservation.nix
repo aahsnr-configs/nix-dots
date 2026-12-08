@@ -1,30 +1,16 @@
 # Pillar 1: Formal Ephemeral-Root (preservation) Completeness & Anti-Collision Prover.
-# Introspects `aevora`'s real evaluated NixOS module graph to catch:
+# Introspects `aevora` and `zephyrus`'s real evaluated NixOS module graphs to catch:
 # - Missing `neededForBoot` mounts on `/persist` or `/var/log`
 # - Bind-mount shadowing of NixOS-managed `/etc` paths
 # - Enabled systemd services declaring `StateDirectory` under `/var/lib` not covered
-#   by `hosts/aevora/preservation.nix` (or explicitly allowlisted as ephemeral)
+#   by `preservation.nix` (or explicitly allowlisted as ephemeral)
 # - Misplaced SSH host keys or agenix identity paths on ephemeral `/`
 {
   pkgs,
   aevoraCfg,
+  zephyrusCfg,
 }: let
   inherit (pkgs) lib;
-  persist = aevoraCfg.preservation.preserveAt."/persist";
-
-  preservedDirs = map (d:
-    if builtins.isString d
-    then d
-    else d.directory)
-  persist.directories;
-
-  preservedFiles = map (f:
-    if builtins.isString f
-    then f
-    else f.file)
-  persist.files;
-
-  etcPaths = map (n: "/etc/${n}") (builtins.attrNames aevoraCfg.environment.etc);
 
   # Services whose /var/lib StateDirectory is intentionally ephemeral on tmpfs `/`
   # or managed under a parent directory already persisted (e.g., /var/lib/systemd, /var/lib/private).
@@ -70,32 +56,6 @@
     then stripped
     else "/var/lib/${stripped}";
 
-  enabledServiceStateDirs = lib.concatLists (
-    lib.mapAttrsToList (
-      svcName: svc:
-        if !(svc.enable or false)
-        then []
-        else
-          map (dir: {
-            service = svcName;
-            path = normalizeStateDir dir;
-          }) (toList (svc.serviceConfig.StateDirectory or null))
-    )
-    aevoraCfg.systemd.services
-  );
-
-  isCoveredByPreservation = path:
-    builtins.any (p: path == p || lib.hasPrefix "${p}/" path) preservedDirs;
-
-  uncoveredStateDirs =
-    builtins.filter (
-      entry:
-        !(isCoveredByPreservation entry.path)
-        && !(builtins.elem entry.service ephemeralAllowlist)
-        && !(builtins.elem (baseNameOf entry.path) ephemeralAllowlist)
-    )
-    enabledServiceStateDirs;
-
   # Preservation bind-mounts under /etc that are intentionally writable state subdirs
   # (never shadow /etc/ssh or /etc/cups which carry NixOS-generated configs).
   allowedEtcBindDirs = [
@@ -103,63 +63,112 @@
     "/etc/lact"
   ];
 
-  shadowedEtcDirs =
-    builtins.filter (
-      d:
-        lib.hasPrefix "/etc/" d
-        && !(builtins.elem d allowedEtcBindDirs)
-        && builtins.any (e: e == d || lib.hasPrefix "${d}/" e) etcPaths
-    )
-    preservedDirs;
+  auditHost = hostName: cfg: let
+    persist = cfg.preservation.preserveAt."/persist";
 
-  tmpfilesRules = aevoraCfg.systemd.tmpfiles.rules;
-  hasTmpfileRule = needle: lib.any (r: lib.hasInfix needle r) tmpfilesRules;
+    preservedDirs = map (d:
+      if builtins.isString d
+      then d
+      else d.directory)
+    persist.directories;
 
-  checks = {
-    rootIsTmpfs = aevoraCfg.fileSystems."/".fsType == "tmpfs";
-    persistNeededForBoot = aevoraCfg.fileSystems."/persist".neededForBoot == true;
-    varLogNeededForBoot = aevoraCfg.fileSystems."/var/log".neededForBoot == true;
-    sshKeysLiveOnPersist =
-      aevoraCfg.services.openssh.hostKeys
-      != []
-      && builtins.all (k: lib.hasPrefix "/persist/etc/ssh/" k.path) aevoraCfg.services.openssh.hostKeys;
-    agenixUsesPersistHostKey = aevoraCfg.age.identityPaths == ["/persist/etc/ssh/ssh_host_ed25519_key"];
-    machineIdPreservedInInitrd =
-      builtins.any (
-        f: (
-          if builtins.isString f
-          then f == "/etc/machine-id"
-          else (f.file == "/etc/machine-id" && (f.inInitrd or false))
-        )
+    preservedFiles = map (f:
+      if builtins.isString f
+      then f
+      else f.file)
+    persist.files;
+
+    etcPaths = map (n: "/etc/${n}") (builtins.attrNames cfg.environment.etc);
+
+    enabledServiceStateDirs = lib.concatLists (
+      lib.mapAttrsToList (
+        svcName: svc:
+          if !(svc.enable or false)
+          then []
+          else
+            map (dir: {
+              service = svcName;
+              path = normalizeStateDir dir;
+            }) (toList (svc.serviceConfig.StateDirectory or null))
       )
-      persist.files;
-    machineIdCommitSuppressed = builtins.elem "systemd-machine-id-commit.service" aevoraCfg.systemd.suppressedSystemUnits;
-    persistSshTmpfileExists = hasTmpfileRule "d /persist/etc/ssh 0755 root root";
-    homeLocalParentTmpfileExists =
-      hasTmpfileRule "d /home/ahsan/.local 0755 ahsan users"
-      && hasTmpfileRule "d /home/ahsan/.local/share 0755 ahsan users";
-    noShadowedEtcDirs = shadowedEtcDirs == [];
-    noUncoveredStateDirs = uncoveredStateDirs == [];
-  };
+      cfg.systemd.services
+    );
 
-  report =
-    checks
-    // {
-      preservedDirCount = builtins.length preservedDirs;
-      preservedFileCount = builtins.length preservedFiles;
-      auditedStateDirCount = builtins.length enabledServiceStateDirs;
-      auditedStateDirs = enabledServiceStateDirs;
-      inherit shadowedEtcDirs uncoveredStateDirs;
+    isCoveredByPreservation = path:
+      builtins.any (p: path == p || lib.hasPrefix "${p}/" path) preservedDirs;
+
+    uncoveredStateDirs =
+      builtins.filter (
+        entry:
+          !(isCoveredByPreservation entry.path)
+          && !(builtins.elem entry.service ephemeralAllowlist)
+          && !(builtins.elem (baseNameOf entry.path) ephemeralAllowlist)
+      )
+      enabledServiceStateDirs;
+
+    shadowedEtcDirs =
+      builtins.filter (
+        d:
+          lib.hasPrefix "/etc/" d
+          && !(builtins.elem d allowedEtcBindDirs)
+          && builtins.any (e: e == d || lib.hasPrefix "${d}/" e) etcPaths
+      )
+      preservedDirs;
+
+    tmpfilesRules = cfg.systemd.tmpfiles.rules;
+    hasTmpfileRule = needle: lib.any (r: lib.hasInfix needle r) tmpfilesRules;
+
+    checks = {
+      rootIsTmpfs = cfg.fileSystems."/".fsType == "tmpfs";
+      persistNeededForBoot = cfg.fileSystems."/persist".neededForBoot == true;
+      varLogNeededForBoot = cfg.fileSystems."/var/log".neededForBoot == true;
+      sshKeysLiveOnPersist =
+        cfg.services.openssh.hostKeys
+        != []
+        && builtins.all (k: lib.hasPrefix "/persist/etc/ssh/" k.path) cfg.services.openssh.hostKeys;
+      agenixUsesPersistHostKey = cfg.age.identityPaths == ["/persist/etc/ssh/ssh_host_ed25519_key"];
+      machineIdPreservedInInitrd =
+        builtins.any (
+          f: (
+            if builtins.isString f
+            then f == "/etc/machine-id"
+            else (f.file == "/etc/machine-id" && (f.inInitrd or false))
+          )
+        )
+        persist.files;
+      machineIdCommitSuppressed = builtins.elem "systemd-machine-id-commit.service" cfg.systemd.suppressedSystemUnits;
+      persistSshTmpfileExists = hasTmpfileRule "d /persist/etc/ssh 0755 root root";
+      homeLocalParentTmpfileExists =
+        hasTmpfileRule "d /home/ahsan/.local 0755 ahsan users"
+        && hasTmpfileRule "d /home/ahsan/.local/share 0755 ahsan users";
+      noShadowedEtcDirs = shadowedEtcDirs == [];
+      noUncoveredStateDirs = uncoveredStateDirs == [];
     };
+
+    report =
+      checks
+      // {
+        inherit hostName shadowedEtcDirs uncoveredStateDirs;
+        preservedDirCount = builtins.length preservedDirs;
+        preservedFileCount = builtins.length preservedFiles;
+        auditedStateDirCount = builtins.length enabledServiceStateDirs;
+        auditedStateDirs = enabledServiceStateDirs;
+      };
+  in
+    assert lib.assertMsg checks.noShadowedEtcDirs
+    "[${hostName}] Preservation bind-mount shadows NixOS environment.etc: ${builtins.toJSON shadowedEtcDirs}";
+    assert lib.assertMsg checks.noUncoveredStateDirs
+    "[${hostName}] Enabled systemd service StateDirectory missing from preservation.nix (or ephemeralAllowlist): ${builtins.toJSON uncoveredStateDirs}";
+    assert lib.assertMsg (builtins.all lib.id (builtins.attrValues checks))
+    "[${hostName}] Preservation contract failed: ${builtins.toJSON report}"; report;
+
+  reports = {
+    aevora = auditHost "aevora" aevoraCfg;
+    zephyrus = auditHost "zephyrus" zephyrusCfg;
+  };
 in
-  assert lib.assertMsg checks.noShadowedEtcDirs
-  "Preservation bind-mount shadows NixOS environment.etc: ${builtins.toJSON shadowedEtcDirs}";
-  assert lib.assertMsg checks.noUncoveredStateDirs
-  "Enabled systemd service StateDirectory missing from hosts/aevora/preservation.nix (or ephemeralAllowlist): ${builtins.toJSON uncoveredStateDirs}";
-  assert lib.assertMsg (builtins.all lib.id (builtins.attrValues checks))
-  "Preservation contract failed: ${builtins.toJSON report}";
-    pkgs.runCommandLocal "check-contract-preservation" {} ''
-      cat > "$out" <<'EOF'
-      ${builtins.toJSON report}
-      EOF
-    ''
+  pkgs.runCommandLocal "check-contract-preservation" {} ''
+    cat > "$out" <<'EOF'
+    ${builtins.toJSON reports}
+    EOF
+  ''

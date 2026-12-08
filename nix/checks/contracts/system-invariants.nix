@@ -34,7 +34,15 @@
     aevoraNoAaAssertionsClean = failedOf aevoraNoAa == [];
     zephyrusNoAaAssertionsClean = failedOf zephyrusNoAa == [];
     aevoraGamingEnabled = aevora.nixDots.gaming.enable == true;
-    zephyrusGamingDisabled = zephyrus.nixDots.gaming.enable == false;
+    zephyrusGamingEnabled =
+      zephyrus.nixDots.gaming.enable
+      == true
+      && zephyrus.nixDots.gaming.scx.enable == true
+      && zephyrus.nixDots.gaming.inputRemapper.enable == true
+      && zephyrus.nixDots.gaming.lact.enable == false
+      && zephyrus.nixDots.gaming.peripherals.openRgb == false;
+    zephyrusBootLimitParity = zephyrus.boot.loader.systemd-boot.configurationLimit == 30;
+    zephyrusBeesdAcOnly = zephyrus.systemd.services."beesd@root".unitConfig.ConditionACPower == true;
     aevoraBootMaskStrict = hasStrictBootMask aevora.fileSystems."/boot".options;
     zephyrusBootMaskStrict = hasStrictBootMask zephyrus.fileSystems."/boot".options;
     usbBootMaskStrict = hasStrictBootMask usbValidCfg.fileSystems."/boot".options;
@@ -136,6 +144,7 @@
     piaPolkitScoped = lib.hasInfix "pia-refresh@" aevora.security.polkit.extraConfig;
     piaAppletOnAevora = aevoraHm.services.network-manager-applet.enable == true;
     piaEnvPersistedOnAevora = lib.any (d: (d.directory or d) == "/etc/nixdots") aevora.preservation.preserveAt."/persist".directories;
+    piaEnvPersistedOnZephyrus = lib.any (d: (d.directory or d) == "/etc/nixdots") zephyrus.preservation.preserveAt."/persist".directories;
     noDeadCudaCache = !(builtins.elem "https://cuda-maintainers.cachix.org" aevoraSubs);
     noDeadCudaKey = !(lib.any (lib.hasPrefix "cuda-maintainers.cachix.org-1:") aevoraKeys);
     lantianCachePresent = builtins.elem "https://cache.lantian.pub/lantian" aevoraSubs;

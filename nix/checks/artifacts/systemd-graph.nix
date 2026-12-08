@@ -52,6 +52,9 @@
     "audit-rules-nixos.service"
     "sshd.service"
     "chronyd.service"
+    "beesd@root.service"
+    "scx_loader.service"
+    "input-remapper.service"
   ];
 in
   pkgs.runCommandLocal "check-systemd-hardening-scores" {

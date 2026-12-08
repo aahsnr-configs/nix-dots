@@ -36,7 +36,7 @@
   };
 in {
   # --- Pillar 1: Formal Nix Graph & Contract Provers ---
-  contract-preservation = import ./contracts/preservation.nix {inherit pkgs aevoraCfg;};
+  contract-preservation = import ./contracts/preservation.nix {inherit pkgs aevoraCfg zephyrusCfg;};
   contract-phase2-agenix = import ./contracts/phase2-agenix.nix {inherit pkgs variants;};
   contract-system-invariants = import ./contracts/system-invariants.nix {inherit self pkgs variants;};
   contract-upstream-packages = import ./contracts/upstream-packages.nix {inherit self pkgs;};

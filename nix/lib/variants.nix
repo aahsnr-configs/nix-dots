@@ -58,6 +58,33 @@ in {
       ];
   };
 
+  # Phase-2 agenix full-stack variant of `zephyrus` using pure store-path stub `.age` files.
+  zephyrusPhase2Agenix = hostLib.mkHost {
+    hostName = "zephyrus";
+    extraModules =
+      hostLib.zephyrusModules
+      ++ [
+        {
+          nixDots.secrets = {
+            enable = true;
+            usePersistHostKey = true;
+            geminiApiKey.enable = true;
+            nixAccessTokens.enable = true;
+            atuinKey.enable = true;
+            antigravityOauth.enable = true;
+            antigravityAdc.enable = true;
+            antigravityPluginSecrets.enable = true;
+            piaCredentials.enable = true;
+          };
+          age.secrets = builtins.listToAttrs (map (name: {
+              inherit name;
+              value.file = lib.mkForce (stubAgeSecret name);
+            })
+            allSecretNames);
+        }
+      ];
+  };
+
   # Opt-in post-install Harmonia + remote-builder variant of `aevora`.
   aevoraCacheServer = hostLib.mkHost {
     hostName = "aevora";

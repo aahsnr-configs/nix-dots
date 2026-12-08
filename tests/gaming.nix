@@ -73,7 +73,7 @@
   compatNames = map (p: p.pname or p.name or "") cfg.programs.steam.extraCompatPackages;
 
   evalChecks =
-    # 1. Disabled by default (e.g., zephyrus stays untouched).
+    # 1. Disabled by default (opt-in per host via nixDots.gaming.enable).
     assert failedAssertionsOf disabledEval == [];
     assert disabledCfg.programs.steam.enable == false;
     assert disabledCfg.programs.gamescope.enable == false;

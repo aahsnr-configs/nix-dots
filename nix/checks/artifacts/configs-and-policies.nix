@@ -133,6 +133,10 @@ in {
       grep -qF 'ATTR{queue/scheduler}="kyber"' "$TMPDIR/aevora/99-local.rules"
       grep -qF 'ATTR{queue/scheduler}="bfq"' "$TMPDIR/aevora/99-local.rules"
 
+      grep -qF 'KERNEL=="ntsync"' "$TMPDIR/zephyrus/99-local.rules"
+      grep -qF 'ATTR{queue/scheduler}="kyber"' "$TMPDIR/zephyrus/99-local.rules"
+      grep -qF 'ATTR{queue/scheduler}="bfq"' "$TMPDIR/zephyrus/99-local.rules"
+
       echo "UDEV_VERIFY_OK (aevora + zephyrus)" > "$out"
     '';
 
@@ -142,16 +146,31 @@ in {
       nativeBuildInputs = [pkgs.gnugrep];
     } ''
       set -euo pipefail
-      script="${aevoraCfg.system.build.diskoScriptNoDeps}"
-      bash -n "$script"
-      # Verify both LUKS2 containers, LVM vg0, /boot 0077 masks, and all 7 Btrfs subvolumes appear in the script
+      aevora_script="${aevoraCfg.system.build.diskoScriptNoDeps}"
+      bash -n "$aevora_script"
+      # Verify both LUKS2 containers, LVM vg0, /boot 0077 masks, and all 7 Btrfs subvolumes appear in aevora's script
       for needle in cryptlvm cryptlvm2 vg0 fmask=0077 dmask=0077 @home @nix @persist @log @tmp @persist-snapshots @home-snapshots argon2id aes-xts-plain64; do
-        grep -qF "$needle" "$script" || {
+        grep -qF "$needle" "$aevora_script" || {
           echo "ERROR: expected '$needle' in generated aevora diskoScriptNoDeps script" >&2
           exit 1
         }
       done
-      echo "DISKO_SCRIPT_AUDIT_OK" > "$out"
+
+      zephyrus_script="${zephyrusCfg.system.build.diskoScriptNoDeps}"
+      bash -n "$zephyrus_script"
+      # Verify single LUKS2 container, LVM vg0, /boot 0077 masks, and all 7 Btrfs subvolumes appear in zephyrus's script
+      for needle in cryptlvm vg0 fmask=0077 dmask=0077 @home @nix @persist @log @tmp @persist-snapshots @home-snapshots argon2id aes-xts-plain64; do
+        grep -qF "$needle" "$zephyrus_script" || {
+          echo "ERROR: expected '$needle' in generated zephyrus diskoScriptNoDeps script" >&2
+          exit 1
+        }
+      done
+      if grep -qF "cryptlvm2" "$zephyrus_script"; then
+        echo "ERROR: unexpected 'cryptlvm2' in single-NVMe zephyrus diskoScriptNoDeps script" >&2
+        exit 1
+      fi
+
+      echo "DISKO_SCRIPT_AUDIT_OK (aevora + zephyrus)" > "$out"
     '';
 
   # JSON schema check + NixPak unwrapped-binary leak auditor.
