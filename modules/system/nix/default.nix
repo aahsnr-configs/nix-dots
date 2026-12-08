@@ -100,6 +100,12 @@
       self.overlays.default
       emacs-overlay.overlays.package
       nix-cachyos-kernel.overlays.pinned
+      # Work around upstream nixpkgs gtksourceview4 checkPhase failing in sandbox without XDG_RUNTIME_DIR.
+      (_final: prev: {
+        gtksourceview4 = prev.gtksourceview4.overrideAttrs (_: {
+          doCheck = false;
+        });
+      })
     ];
 
     # hostPlatform = {
