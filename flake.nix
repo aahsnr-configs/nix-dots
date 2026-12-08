@@ -238,6 +238,7 @@
       name = "update-texlive-packages";
       runtimeInputs = with pkgs; [
         git
+        gnupg
         nix
         python3
       ];
