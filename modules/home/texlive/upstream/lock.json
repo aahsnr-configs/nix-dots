@@ -1,40 +1,43 @@
 {
-  "schemaVersion": 1,
-  "generatedAt": "2026-12-02",
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08",
   "mirrors": {
     "ctan": "https://mirror.ctan.org/systems/texlive/tlnet",
-    "archive": "https://texlive.info/tlnet-archive/2026/12/02/tlnet"
+    "archive": "https://texlive.info/tlnet-archive/2026/12/08/tlnet"
   },
   "packages": {
     "aidisclose": {
       "revision": 79452,
       "version": "1.12.0",
-      "sha512": "8efb53fe22ba97465d92352674ba8123c412cbd98a5465dd7538b4b81c3803d90c6ea4409ceec05ab2b398c72baaa1554beae883f541d0699cf8907e1fa7d28d",
+      "hash": "sha512-jvtT/iK6l0ZdkjUmdLqBI8QSy9mKVGXddTi0uBw4A9kMbqRAnO7AWrKzmMcrqqFVS+rog/VB0Gmc+JB+H6fSjQ==",
       "shortdesc": "Generate disclosure statements and checklists for the use of generative AI",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-IKNZkF12DmjKzm6r+stEiu5X+TyhaVEJuyBBHtCtgJRhQ7YAV1DsHjui84Xpzj0m+OJHpXN7NMcjGnq5tgM6wg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "algorithm2e": {
       "revision": 77682,
       "version": "5.2",
-      "sha512": "f627d29db1607f59eac3885af7071de6365a7e5c90dd85d685cd97b2a9d5824fabeaafefde3cd6570a7f35afc560bf8a4238267b20a45414f2c75afc199f4d28",
+      "hash": "sha512-9ifSnbFgf1nqw4ha9wcd5jZaflyQ3YXWhc2XsqnVgk+r6q/v3jzWVwp/Na/FYL+KQjgmeyCkVBTyx1r8GZ9NKA==",
       "shortdesc": "Floating algorithm environment with algorithmic keywords",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
-    },
-    "amscls": {
-      "revision": 77682,
-      "version": "2.20.6",
-      "sha512": "84f4f0dcd7844ed51c6f2ab5bfb97b78e4beabd77f6f037ba2b853fd048646f746a4b39218a0b36e5f67a63d563046a2c4aa2169c3131577f369927659531792",
-      "shortdesc": "AMS document classes for LaTeX",
-      "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-qDXwJ6cv7iN1yxLSSPSwkbruWiHF9B7ZfDL4OhSIgUpzk+T8ZRRAKur4Gqt6979XdBRQ1jeIX/khhKMGYORKvQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "amsfonts": {
       "revision": 77682,
       "version": "3.04",
-      "sha512": "be514397b9844ae4a4f2e4f8c79d78e8b3b434bacffc18ccde3cbca462bfc49cbf7affd75b70fb013266c00f8f9be8636729ee18ee1274b0241ad74293751450",
+      "hash": "sha512-vlFDl7mESuSk8uT4x5146LO0NLrP/BjM3jy8pGK/xJy/ev/XW3D7ATJmwA+Pm+hjZynuGO4SdLAkGtdCk3UUUA==",
       "shortdesc": "TeX fonts from the American Mathematical Society",
+      "stripPrefix": 0,
       "deps": [],
       "fontMaps": [
         "Map euler.map",
@@ -43,45 +46,61 @@
         "MixedMap cyrillic.map",
         "MixedMap latxfont.map",
         "MixedMap symbols.map"
+      ],
+      "docHash": "sha512-2S92/9MEl3a9D46Azpz31GpVpZiOrMuciYL2O4BJCvGYOlYAckUB9kMfQBsiqaNNj53KIMbyuMz4Xd7wploGOw==",
+      "sourceHash": "sha512-bgwQMXYluCN049wi7pup/P71vr97UQBZB/lq5s6ApjHbDYiQn4JRlCuxKGEAydwC9hhgh5W/clmTBRT2I7ehAw==",
+      "licenses": [
+        "ofl"
       ]
-    },
-    "amsmath": {
-      "revision": 80868,
-      "version": "80868",
-      "sha512": "e86ea09fbde28557ee62aa7efe9153850591bda991f94b2eb8544e15a61d1bc6f995323f621cc35a80eb300bc03c6b265fba0b76844c932a7d96109c8d7a7ae4",
-      "shortdesc": "AMS mathematical facilities for LaTeX",
-      "deps": [],
-      "fontMaps": []
     },
     "atbegshi": {
       "revision": 79461,
       "version": "1.19",
-      "sha512": "35d16e9d0566ec7bf7928fc443f763a942e9e93499dbed4d83416bfa33cf39dd0a6003dfb3f220cac5b28b950bb3224887ffeeab94ba744098b63d23187fd66b",
+      "hash": "sha512-NdFunQVm7Hv3ko/EQ/djqULp6TSZ2+1Ng0Fr+jPPOd0KYAPfs/IgysWyi5ULsyJIh//uq5S6dECYtj0jGH/Waw==",
       "shortdesc": "Execute stuff at \\shipout time",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-X/p5omzwmy7lZV/CllZtnTBk4L4bi2aKR11rCwAoI9KnPTjpDuPnPjkPGWGtgMg7bkX8sYX4qmLyr0Bc//om3Q==",
+      "sourceHash": "sha512-gE6C8YHl1EBGlscsFgCBXcp8T4XhV/RLJ3mikcNlWT5x3wfAWKq8NdIVqShUUvAS0ZIUOwRtaPwUoOkNzXsuyQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "atveryend": {
       "revision": 79461,
       "version": "1.12",
-      "sha512": "bf4e066a4b8c3a346471234ba1708a9c770d5ec761bfdd04beadff150b6b2be93bfc9f5756b4213059f65f8dc514d395afa021c1581dc786cc4fab5e0415fd15",
+      "hash": "sha512-v04GakuMOjRkcSNLoXCKnHcNXsdhv90Evq3/FQtrK+k7/J9XVrQhMFn2X43FFNOVr6AhwVgdx4bMT6teBBX9FQ==",
       "shortdesc": "Hooks at the very end of a document",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-O7HBjJ+BVPFx2adf2zI8gFHXYI5V3bEv/AkuTPhymCvhSR7RBqgo4Oaf9I0oucwe3wrLTZ+T+vz4sJc64vLEhg==",
+      "sourceHash": "sha512-eFX0INWpnK9K3Z6Mf0i5pXZ3ThYFcuOhWwUXDXVVKni91PoTaL7qg2nsDYtXJUNkAm82UwjPnv0E3zrq1Xc2KA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "auxhook": {
       "revision": 79461,
       "version": "1.6",
-      "sha512": "0a81cff4887cad14b89839c85ef3ed7be06eebbe4c105b28b17f58198d04d630ea2351b9bc6bd7a10a5590bf2a1a660cd5d388b45a9180e01d72dbaada53742b",
+      "hash": "sha512-CoHP9Ih8rRS4mDnIXvPte+Bu675MEFsosX9YGY0E1jDqI1G5vGvXoQpVkL8qGmYM1dOItFqRgOAdctuq2lN0Kw==",
       "shortdesc": "Hooks for auxiliary files",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-85vo6qrhS6ktR6E+wwMa2a9dTlhKCGGUH7cagBcf2ZXw537gKBy1kalYATHNo31GoHMPhtbNLoLVctghE+j9/Q==",
+      "sourceHash": "sha512-HRfympHMvQFt1atZ4akr5APMePmp/16dr5YwoVTcD+G9oflfCtNV+RWJAscuMozwskdEM5qhLQagEwvSKB+YmQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "beamer": {
       "revision": 80053,
       "version": "3.78",
-      "sha512": "9891fe308fcd19d8445b27f2bd2cde5e3f17c8162ed663954e5bbb336aa92709f2e6d28473c87390a6f398e4f8bb425682f757df0f968e3f7c88261e2ca7b92b",
+      "hash": "sha512-mJH+MI/NGdhEWyfyvSzeXj8XyBYu1mOVTlu7M2qpJwny5tKEc8hzkKbzmOT4u0JWgvdX3w+Wjj98iCYeLKe5Kw==",
       "shortdesc": "A LaTeX class for producing presentations and slides",
+      "stripPrefix": 0,
       "deps": [
         "amscls",
         "amsfonts",
@@ -95,192 +114,265 @@
         "translator",
         "xcolor"
       ],
-      "fontMaps": []
-    },
-    "biblatex": {
-      "revision": 81371,
-      "version": "3.23",
-      "sha512": "640ea9e649955dd55b8a5960f412d9c4fd04b86a95e2094c6422af069f41210c15a236f7dc96d849741f2793267948790669f05ad5219cdb05993d256c3b43eb",
-      "shortdesc": "Sophisticated Bibliographies in LaTeX",
-      "deps": [
-        "etoolbox",
-        "kvoptions",
-        "logreq",
-        "pdftexcmds",
-        "url"
-      ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-8I3wFqPBdM+Sew/rh6qHgTMK1m0dcu4Mymn/fjSxTlIvSprsPLfM28+MnikEBx14KST52ib4wrGyZCaR5p1trw==",
+      "licenses": [
+        "lppl13c",
+        "gpl2Plus",
+        "fdl13Only"
+      ]
     },
     "bigintcalc": {
       "revision": 79461,
       "version": "1.5",
-      "sha512": "e7230b29a08d1ef9d84254eff59c4db1dce1a9afd2a8d70f8e71c14f34a2d8fdd7f87840d2df055fba1821170504a2519bc7d73e719cca33cc03e74e171a62c1",
+      "hash": "sha512-5yMLKaCNHvnYQlTv9ZxNsdzhqa/SqNcPjnHBTzSi2P3X+HhA0t8FX7oYIRcFBKJRm8fXPnGcyjPMA+dOFxpiwQ==",
       "shortdesc": "Integer calculations on very large numbers",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-MwdfOWJJpZtWImzeb6t26/aLIE63VwuSNl3mRhFBpmTtMYaS+Xj79yGI46y+C35+/eoPBImsgY4HhqmgnZD/gg==",
+      "sourceHash": "sha512-JzaHRbpb0tsE9hwjc5Dovdpo3N6CwcCicAISGTy3ijn3WFQnD4EuqELnq4zKFjweU3Cz18EK1zk0JcFBaoJVNA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "bitset": {
       "revision": 79461,
       "version": "1.3",
-      "sha512": "fec1098a0affe5ac333cf813ed2183b7c2975ffd9f1dc281bcc7f9c608592ce5139b40b5b65363378d079b9bb77ae4a837916d6641476f312f681815ad4141fa",
+      "hash": "sha512-/sEJigr/5awzPPgT7SGDt8KXX/2fHcKBvMf5xghZLOUTm0C1tlNjN40Hm5u3euSoN5FtZkFHbzEvaBgVrUFB+g==",
       "shortdesc": "Handle bit-vector datatype",
+      "stripPrefix": 0,
       "deps": [
         "bigintcalc"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-m+ENIwv0d7BUgz57amcviO9uODqbQ5WS57LRY2RZfXZUkB7yGwluFvzFHI4Jodt7YBow5Y/4izsPe+I+ea0U8w==",
+      "sourceHash": "sha512-9ZN8MeUtXuOw//2OqG+yZzoCHPF2WggwgXC8PLL0jcRBiuWm5qdf2Cs9DT2tpko5B0cfLW4yIPflv+oKTZgEDg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "bookmark": {
       "revision": 80800,
       "version": "1.33",
-      "sha512": "3bbe5ee2fb297396cf5fb9b356629cfc093126ff35f5068971e490b7f57978c0f150de2ade8600f6029854548dcbe4c7e886b7bc69207c6f7e27662cbad1b06e",
+      "hash": "sha512-O75e4vspc5bPX7mzVmKc/AkxJv819QaJceSQt/V5eMDxUN4q3oYA9gKYVFSNy+TH6Ia3vGkgfG9+J2YsutGwbg==",
       "shortdesc": "A new bookmark (outline) organization for hyperref",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-tHN/4FKZoxeS5oPmLz2bZ0OwXin7zR37kyLt7YyIj7xM/aIGY+KMFCjiQGfzGK9LXZJxVsSpEQv/lE0sxrh86w==",
+      "sourceHash": "sha512-ZVhqZZ3EIvuhLSr9VoynK1/Vza6XwTxBKl/Mf4CtdGFIm3WFQIwD1v+HRnBw7mjKmU38H4hIl01R5F1oJdJDgg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "booktabs": {
       "revision": 77682,
       "version": "1.61803398",
-      "sha512": "9e0175d459c29cb5c13cbcdb966c45ef253c775f45d156ac5874bdf0b866e89652851411d9425e09c19287fb35bc255d588a3c59237b9d03179c0b91ba36ace7",
+      "hash": "sha512-ngF11FnCnLXBPLzblmxF7yU8d19F0VasWHS98Lhm6JZShRQR2UJeCcGSh/s1vCVdWIo8WSN7nQMXnAuRujas5w==",
       "shortdesc": "Publication quality tables in LaTeX",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-RJciDg98C90719p5TrGxyG0ryjcdenA9u+c8uQJOUbw2cWoGydj3q8Ytn5ZH3/eyc04QQlf/RERf3AUqx+9kkw==",
+      "sourceHash": "sha512-ah01MGcafxc71yShnQH1EPFHKvDTvFsLXw0GgHB/WIUC+hIU28AKeMreahizX+cGP0Ko5+H8/zp2hZddr+38Hg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "capt-of": {
       "revision": 79618,
       "version": "79618",
-      "sha512": "9efd83277da2b92149d6516ea6860bf09137a0bd62075a53759b09aaf3a8aa439cbd72d71592a4cf52919257961f7d3dd0ff002f1355ca9263efefdfc6bc9a1e",
+      "hash": "sha512-nv2DJ32iuSFJ1lFupoYL8JE3oL1iB1pTdZsJqvOoqkOcvXLXFZKkz1KRkleWH3090P8ALxNVypJj7+/fxryaHg==",
       "shortdesc": "Captions on more than floats",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-iOXr0uaFXuLuUt/RZLEbF/bYIIl2n9hni08Nq9CGtPvQ7dPBOtDDRR1+YPq0r6HHfOiwTGuGbjcyB2wmUDNYNw==",
+      "sourceHash": "sha512-vOHA4sO095mnaRmlf+XVmdCAv3yNgcm0Qfr+3rhWPeK2GD+fxU48x/Cb2E3TD3ZlQDURmsH9le87X/Z+G76PLA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "caption": {
       "revision": 79618,
       "version": "79618",
-      "sha512": "1d6fc7c2ca079fdeb6c6680d1cd7da86877fc4d4bfbca269fc4ebd58718e210856d52b17bc7599e6c3fb181c41ae8e45302ba86fe056f6c83fdfb513227041fe",
+      "hash": "sha512-HW/HwsoHn962xmgNHNfahod/xNS/vKJp/E69WHGOIQhW1SsXvHWZ5sP7GBxBro5FMCuob+BW9sg/37UTInBB/g==",
       "shortdesc": "Customising captions in floating environments",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-nN55KXShuveMO7OnH3G3egqc4AyWep5TbdBnrMMjKSz4OEnpyJxYROR3YEM2MV0+Z9Ptps1rgKqCTKb8ks4STA==",
+      "sourceHash": "sha512-rStJD4+B1JfRJKd4y/sFJqCDxALuraJAd9QPCmlz6/jO6xiQQ/yZcx0wta1alWs0+tha6D2ibJEs0q+JuHPfhQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "chemgreek": {
       "revision": 77682,
       "version": "1.1a",
-      "sha512": "d49d94f008b65ceea1a457ba258a9747c020036192e94b29a5a61a0773f24cc3d44857f886184cda3bcc4fe8e52fba33b824fef1d4506877eab2375ef4c74d33",
+      "hash": "sha512-1J2U8Ai2XO6hpFe6JYqXR8AgA2GS6UsppaYaB3PyTMPUSFf4hhhM2jvMT+jlL7ozuCT+8dRQaHfqsjde9MdNMw==",
       "shortdesc": "Upright Greek letters in chemistry",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-2EWaYwZsBg54W7lQXaSzb5+QKTUr6WYl4GrEvhF9JLtr3xyNogaPq0wD13L4hLr11lCt85eFNS96yGwDvVie5Q==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "cleveref": {
       "revision": 79618,
       "version": "0.21.4",
-      "sha512": "bd41ee9c370a3b2b7211397067970b0826571ef8c662526173f60b5f40c78ab10e771304e50d4e0d4c32413bbb229ba34cad49a04f601faf59af9d44edd8e17e",
+      "hash": "sha512-vUHunDcKOytyETlwZ5cLCCZXHvjGYlJhc/YLX0DHirEOdxME5Q1ODUwyQTu7IpujTK1JoE9gH69Zr51E7djhfg==",
       "shortdesc": "Intelligent cross-referencing",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-aQYibrle1SWIpUOnVAjlQwZ3QFwA2EMO33WaegQ7W2rHQ4qPJ65M40eUAQz2fYi2JfAfHZhiwU3LhbZP9kXCXQ==",
+      "sourceHash": "sha512-Yw2YmXNfRoS1IjTYNcRLf/ijyf32UtRxZuLWEOA8lMa0TYF0pzWnAMzxQdgohVB7wf8yBVydY0MC/0GpNx8utw==",
+      "licenses": [
+        "lppl12"
+      ]
     },
     "csquotes": {
       "revision": 79060,
       "version": "5.2p",
-      "sha512": "32cf529ec20fa94d1f2789881ce10106850e0aab2ebf055a2ffe060dabc9621cd138d2f293ab89955fe2a5fe138d7117a50144a975764bd78836b6b76a9e2db1",
+      "hash": "sha512-Ms9SnsIPqU0fJ4mIHOEBBoUOCqsuvwVaL/4GDavJYhzRONLyk6uJlV/ipf4TjXEXpQFEqXV2S9eINra3ap4tsQ==",
       "shortdesc": "Context sensitive quotation facilities",
+      "stripPrefix": 0,
       "deps": [
         "etoolbox"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-fV8DwoOMOwsyXl87Aj01irrAuuJluXorqdVTYFdyQu9xmZnpNxjnUfiSay6G9uOI7OkEa2d1bRECNSLHhCYXQw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "datatool": {
       "revision": 80133,
       "version": "3.4.5",
-      "sha512": "4296e54bccfb8cdc3732653d126f25744f1c1ea22dc1337dcd4d716563bcf9d131d1bc698b09f67508b750ee50e3a1c7b6a00c298241ee00b3cb031c63818fe0",
+      "hash": "sha512-QpblS8z7jNw3MmU9Em8ldE8cHqItwTN9zU1xZWO8+dEx0bxpiwn2dQi3UO5Q46HHtqAMKYJB7gCzywMcY4GP4A==",
       "shortdesc": "Tools to load and manipulate data",
+      "stripPrefix": 0,
       "deps": [
         "fp",
         "substr",
         "xfor",
         "xkeyval"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-LztDBaLN7mMHOg4jTHVQTXhIbYRSnEhJQv4xo1v0zipTSVdGmZxKk0KSN9v7iBscEMjDEuWj4hnHBw+GoAuIyg==",
+      "sourceHash": "sha512-eD7BOj+M2FTeKNpGXxUIT/9bDJPGg+VsVIjj3Ko3DjWGm2XO1GtRT95wZ/vyBZeCIMNvDX5rg1h3bljBgajK2Q==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "enumitem": {
       "revision": 79618,
       "version": "3.11",
-      "sha512": "6bbdd89a92a18e8b59c9a9f1a2da203da7c34a73fefd4974a5b4dcd8c9ab457c20e8555a2f6c01eb55ef722ae8ee4a943dbca41b905d83c8eceba2b87917baa0",
+      "hash": "sha512-a73YmpKhjotZyanxotogPafDSnP+/Ul0pbTc2MmrRXwg6FVaL2wB61Xvciro7kqUPbykG5Bdg8js66K4eRe6oA==",
       "shortdesc": "Control layout of itemize, enumerate, description",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-P6UURtio3XhguWdw+usxl9WQVWg/5CJj3aqrnwsMGvQ+yOiG2EzEnsCWVUlrS1r5izJJbUWrEmb+5JEdrNy78Q==",
+      "licenses": [
+        "mit"
+      ]
     },
     "environ": {
       "revision": 79618,
       "version": "0.3",
-      "sha512": "3205affa1fa7c1295488fbd81ced85dfda5f8d0e06566111a7c1001493b8e3ecf68c8ae7a98fcdb4b634af4444a220505751e21c6c595efa972e322158d8ffdd",
+      "hash": "sha512-MgWv+h+nwSlUiPvYHO2F39pfjQ4GVmERp8EAFJO44+z2jIrnqY/NtLY0r0REoiBQV1HiHGxZXvqXLjIhWNj/3Q==",
       "shortdesc": "A new interface for environments in LaTeX",
+      "stripPrefix": 0,
       "deps": [
         "trimspaces"
       ],
-      "fontMaps": []
-    },
-    "epstopdf": {
-      "revision": 71782,
-      "version": "2.36",
-      "sha512": "323b20d556be6e076303045a1484190c08deac0da6a9d31a0a4f24ec96da2f0fd159260b3a5e456500ee15727fff19d1dbc7e8c893adf88571f5ecf656d5afbd",
-      "shortdesc": "Convert EPS to PDF using Ghostscript",
-      "deps": [],
-      "fontMaps": []
-    },
-    "epstopdf-pkg": {
-      "revision": 79461,
-      "version": "2.11",
-      "sha512": "4a5121f3bc7e268b4e3201c2d441052cbc595b372bb49401844d313d24014e0021bef983b2ad1051cbc3ff165c93de0b8160548281e89e67a4abc3a8da5e12ee",
-      "shortdesc": "Call epstopdf \"on the fly\"",
-      "deps": [
-        "epstopdf"
-      ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-tFr5Tmd3gfSm7VPY8lBWaO7Yn1rK7K9h9xOmU8icKFypdGdZzZZn+M503iXzMIio04jj45FnJJWQFkP6gsXTjw==",
+      "sourceHash": "sha512-yYc+MrZEMRv2+LdxMkuZ44HYuWB2/YM9YkdUDBD3XSDQXl1qlh+LIg3/9vbOCa/Y8eLTJDkai3Tu/jDGCs/VAQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "etexcmds": {
       "revision": 79461,
       "version": "1.7",
-      "sha512": "5d9d3fc05a3e097f4cf6bb486fde026e94d539fe3e7c3939468ab00127ce781308a12ab1bf58ffcac6dabe720e2f7176954baa46095b424b3c5b685a64a6ec33",
+      "hash": "sha512-XZ0/wFo+CX9M9rtIb94CbpTVOf4+fDk5RoqwASfOeBMIoSqxv1j/ysbavnIOL3F2lUuqRglbQks8W2haZKbsMw==",
       "shortdesc": "Avoid name clashes with e-TeX commands",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-sslDW8j4XaygqMG7Bx/6Rz3hQhAc8splyu+w7NVKnHAUylxlk7J+S68rg2sxl8GrbmXkvMEDVCSDNGJz9dyhaw==",
+      "sourceHash": "sha512-2RUkyA0VSh2MHE2YWfC4xc9DYVPjFqUxc87Yo+83BDHiUmXGn8RsjyEuVymOxfUtzcGVyYWh2kB3MBNHNz/l/g==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "etoolbox": {
       "revision": 77682,
       "version": "2.5m",
-      "sha512": "0de30a7f0329add368a764d28d5be57b23a5c552e80472d48b5e0c78be6c13c6e032bd09620ad2690198f88dbfcaa723dd22bdbf3054da1b63a8e115f7a45ecb",
+      "hash": "sha512-DeMKfwMprdNop2TSjVvleyOlxVLoBHLUi14MeL5sE8bgMr0JYgrSaQGY+I2/yqcj3SK9vzBU2htjqOEV96Reyw==",
       "shortdesc": "e-TeX tools for LaTeX",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-5lHOLKE1MYcSYmpN7BpLHgOYNfo3pZ46soF+SNN/932wQcBprrSP736h0acKwI0fJ4PkIJB44AwBFrW0iaKxRg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "euenc": {
       "revision": 19795,
       "version": "0.1h",
-      "sha512": "f5968e42b36d9c3ab7ae17d156283f8fc09f0c725dd1037cae3b232f94af11a8ee84507efd87cab901bdc8a34f0f72d831a078de205e9beec81c574bb65f79fb",
+      "hash": "sha512-9ZaOQrNtnDq3rhfRVig/j8CfDHJd0QN8rjsjL5SvEajuhFB+/YfKuQG9yKNPD3LYMaB43iBem+7IHFdLtl95+w==",
       "shortdesc": "Unicode font encoding definitions for XeTeX",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-rI1Og6sjv2ktYJphe/iqzYszlJ4L/xBwMBuMrU6R8qZRVV/7RK1wvpl5HmQCCYT+B6+7JZdrc5Y6vHlmDquW3Q==",
+      "sourceHash": "sha512-QDfI+ZYb4fTNakHQzO0o9Ly1Tlt8T5aBtwLx2Q5CWrDHclYbZi/e2ToMRpz6HEOWf9+z64yeDoyG2DQJMFZZEA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "fancyhdr": {
       "revision": 78348,
       "version": "5.2",
-      "sha512": "2c27b7438d234a18f0128c52d43dce97dbba730db21f03ac61a33340cb2d2bdddd0447407920b51bfa3b3fc935048024ee0b7094fd184b079bb6ea38d76a0c70",
+      "hash": "sha512-LCe3Q40jShjwEoxS1D3Ol9u6cw2yHwOsYaMzQMstK93dBEdAeSC1G/o7P8k1BIAk7gtwlP0YSwebtuo412oMcA==",
       "shortdesc": "Extensive control of page headers and footers in LaTeX2e",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-xOoK5wQdUWFmhUZdRWDdE/awwnAqhA5A4O+tf++ZgB31HhvXwgzRxkDaB6NV+IPjjaNETBPED75Lydd4fnGclg==",
+      "sourceHash": "sha512-Mzqwg2H8vVz+iS50XeleNLYdon3TDjSRNWZq7AAYqM8k3aWF59kmxlOvsRhxTCOnra3ROMQFhYg3CZFV3A6SSw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "filehook": {
       "revision": 77682,
       "version": "0.8b",
-      "sha512": "d1b88946c3c719dc65cb59b9f3a1add441aa033b05a446cdb05df42d6525e60ac45c8a09698259126b018819460e5c414d187a0d709da4b123b22fce0a8598a0",
+      "hash": "sha512-0biJRsPHGdxly1m586Gt1EGqAzsFpEbNsF30LWUl5grEXIoJaYJZEmsBiBlGDlxBTRh6DXCdpLEjsi/OCoWYoA==",
       "shortdesc": "Hooks for input files",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-Pehc/qq05BVonKh96uOwMcnz+xo9hckaEMVnsh6blDNjl3/N726CWru8xbASz9xi9pWd0zbUMuNlVaKubAE9Ng==",
+      "sourceHash": "sha512-d5iTq7Ciq0Ovm0kYvvcH2sfO2mip0qGwbLETI3C+iXEsvRaAh88FRTGZXdU4NMEgBhndDtne7qIkLxy4dyHtQg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "fontspec": {
       "revision": 79934,
       "version": "2.9h",
-      "sha512": "e3841905e4babb74d2cdb74653cdc424b0ce353c3f9f9f17426654e539445cb763865a7a341dab21966bd3a17cfbfb4ca237f1257882d2901610c88e15e1deeb",
+      "hash": "sha512-44QZBeS6u3TSzbdGU83EJLDONTw/n58XQmZU5TlEXLdjhlp6NB2rIZZr06F8+/tMojfxJXiC0pAWEMiOFeHe6w==",
       "shortdesc": "Advanced font selection in XeLaTeX and LuaLaTeX",
+      "stripPrefix": 0,
       "deps": [
         "euenc",
         "iftex",
@@ -289,40 +381,63 @@
         "lm",
         "xunicode"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-3JcXldsoPkc+TiZMvYqucuGL0BaPTUFyPq2rqkgfsXCi6bAylVN+7zj0YyfGOC2DKdhSmAftPVc6DfkeQlkCRA==",
+      "sourceHash": "sha512-OP63LwT8ZpydSpFeQFgoIpEjqIQ+reGIJnFFx7y7zySVy/Lo2pqKZTecNYyoFkTRawa9rDKeNIIQR/v39J7uXQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "fp": {
       "revision": 79618,
       "version": "2.1d",
-      "sha512": "9399d3696aa91604c3cd80f6140d4670fbfb3b1ceddf2b340513ff1b28f220be06faf03a3e852bc4160b4dcaac24afd2ed3e3377b04b9779c21215811ca7bad2",
+      "hash": "sha512-k5nTaWqpFgTDzYD2FA1GcPv7Oxzt3ys0BRP/GyjyIL4G+vA6PoUrxBYLTcqsJK/S7T4zd7BLl3nCEhWBHKe60g==",
       "shortdesc": "Fixed point arithmetic",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-O8oaSRf25WThZCJn2bnWihvkrGl5Vb9asY/y/xHxQ8wXQLhVaMRcbb77JLfjUQ2lGEHKhsiIkgL+5dISm4c4lg==",
+      "licenses": [
+        "lppl1"
+      ]
     },
     "geometry": {
       "revision": 81301,
       "version": "6.3a",
-      "sha512": "7d9738c04dd01584744ef3c66849bdeb857202bfccde3571d11a5c313262823acafdc7d144d3d7a8b2de492def6f4ff7ec9aa8957322849651d3e4f135d19c8a",
+      "hash": "sha512-fZc4wE3QFYR0TvPGaEm964VyAr/M3jVx0RpcMTJigjrK/cfRRNPXqLLeSS3vb0/37JqolXMihJZR0+TxNdGcig==",
       "shortdesc": "Flexible and complete interface to document dimensions",
+      "stripPrefix": 0,
       "deps": [
         "graphics",
         "iftex"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-uGBTM+mxm80cAGlGRErnsJIaLQLueOjkKg+D5QbWP+h48rSNANl0PEdjDRqUjRZI1MosOwhCVPkRNP5MtB7FfQ==",
+      "sourceHash": "sha512-meq7tKV0n6g57FYessZA0RnNI5NxoJywkJHDu7LmOO4rMP3o0Onz/GNvvCZ7VYT8ZforkSATtnWkJ7878r9Hsg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "gettitlestring": {
       "revision": 81207,
       "version": "1.6a",
-      "sha512": "d74d33f5e21dfaa8c5445b6b49c7039da05298cfde8b3e66ec56f423d17aeee1cd8f3b266670331c9c5169848d3e28ac8b26d46e391923aa6b0b7f64de417afa",
+      "hash": "sha512-100z9eId+qjFRFtrSccDnaBSmM/eiz5m7Fb0I9F67uHNjzsmZnAzHJxRaYSNPiisiybUbjkZI6prC39k3kF6+g==",
       "shortdesc": "Clean up title references",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-YThLHC+bDjPlrS1TwGwj9hbelp8Dtm5MruQz2gGv7s5MeyuRsZCtediVBogLc0Id3WJLv+S3goAgLCVakZQjHw==",
+      "sourceHash": "sha512-Rc1WmihcOrZYnZYsUA/crWFMXqAflhy0xRgLP9cfHTDFxqXcmACyjYkM3i693V7J1Dmjcbm6cHSfyImmz1ctog==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "glossaries": {
       "revision": 78800,
       "version": "5.1",
-      "sha512": "52074c495960382f9436532aa2add8e578adb23595d5ce5b9f34fcfa16f4b339c7fa936de7f72a4c7481ff16c2b03e55c6426af9f272ddc1d3d1d8944a71ab6c",
+      "hash": "sha512-UgdMSVlgOC+UNlMqoq3Y5XitsjWV1c5bnzT8+hb0sznH+pNt5/cqTHSB/xbCsD5VxkJq+fJy3cHT0diUSnGrbA==",
       "shortdesc": "Create glossaries and lists of acronyms",
+      "stripPrefix": 1,
       "deps": [
         "amsmath",
         "datatool",
@@ -332,49 +447,34 @@
         "xfor",
         "xkeyval"
       ],
-      "fontMaps": []
-    },
-    "graphics": {
-      "revision": 80868,
-      "version": "80868",
-      "sha512": "53c99e66f919de66df458f221f1e571c4cdd364dc8d9080affad641c1533cccaba05de924981b371a3436ca0bcc440db24cb65ae8cbadfc9c71280db94ca9d45",
-      "shortdesc": "The LaTeX standard graphics bundle",
-      "deps": [
-        "epstopdf-pkg",
-        "graphics-cfg",
-        "graphics-def"
-      ],
-      "fontMaps": []
-    },
-    "graphics-cfg": {
-      "revision": 41448,
-      "version": "41448",
-      "sha512": "e1015d360b56f63f1b9790daf16e2101e6af995bd1e45288ea604ae94e20196cab22e7e54d318aa79fa386123032a928be70a57154d409321e04f03ecf97ab75",
-      "shortdesc": "Sample configuration files for LaTeX color and graphics",
-      "deps": [],
-      "fontMaps": []
-    },
-    "graphics-def": {
-      "revision": 76719,
-      "version": "76719",
-      "sha512": "5fedc5bd4ac2313c920b23addb5753f6f90ec5def0b9f7e8fa6b31248c01a5246331f0d266d367d806931f61e824925099d9bf61f805f81c21385007f7f832b3",
-      "shortdesc": "Colour and graphics option files",
-      "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-ViAYYkhg+myLJ6SilGr63crrQrhGNjrFjL/1V4hQ9+XIDU4eQ0R/GaM3VkNBqljqLS1D5hKTh2VldtwoQnYu0g==",
+      "sourceHash": "sha512-oH7NbWJLKnoBTYyVCUJwJahNYXbFAEy8eZoPb7SnHXEHFau6tsQErj/SbZndHOJQznqguPOBwkuqwVljFp4New==",
+      "hasManpages": true,
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "hycolor": {
       "revision": 79461,
       "version": "1.10",
-      "sha512": "2da57e41723e7db7d610425d59eb290a1e20b6bcb0052fda9694fcd082f85d7d27e25f076932c1082ab608a7a6dcf2746cbc3fbfe51a0790b06298efdd48a6be",
+      "hash": "sha512-LaV+QXI+fbfWEEJdWespCh4gtrywBS/alpT80IL4XX0n4l8HaTLBCCq2CKem3PJ0bLw/v+UaB5CwYpjv3Uimvg==",
       "shortdesc": "Implements colour for packages hyperref and bookmark",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-87M2GISdB9EQccVFk29boCdAID2dtRnpAiinIujx2ugRyh2avS454qAu9lmTYz1XCXD2Xg3/ruce8KIaOrTDpg==",
+      "sourceHash": "sha512-rxs8DIWply2yYQ2WjL6AhsufovDyHeCn9X7T0OsNtdNHb16Bobyk+QRrhxe9eJfn1EjY9XsukVjdyCN3ELuSFg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "hyperref": {
-      "revision": 80959,
-      "version": "7.01t",
-      "sha512": "9d44ae51ab4af005fd8c1abe9577ea617ca447bc9b24f4175cfdf157fb18ce631ccbc895a05aa27c899a269d0407ada2641c303fb0fb690e49240a0fcdda9254",
+      "revision": 81394,
+      "version": "7.01u",
+      "hash": "sha512-zbwatPdCf5Om6f3OXbC5nCcMbHug0NYLURZSouFIi8FMdrseP+EQFZMvmzWXb4GgqhDEoQLAMjXWKbNlcj9WQw==",
       "shortdesc": "Extensive support for hypertext in LaTeX",
+      "stripPrefix": 0,
       "deps": [
         "atbegshi",
         "auxhook",
@@ -400,159 +500,247 @@
         "url",
         "zapfding"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-pqWXgP46itRjQ2F3B8WRg+5LKhAF4OQmpyo7QJrU9wKs3zdsnLrsnJV6nk+Mk7pqz/x0ByQEgmrOLSKsSFFaWw==",
+      "sourceHash": "sha512-3ErLJLgj93zTJF8nokaaPx8vgaBKX2Xor0iZb9AkY8rB+6mx63CgAW1Jg98W9Gq2QPxr77+6Fcf1DfIzPN3VUQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "iftex": {
       "revision": 81180,
       "version": "1.0h",
-      "sha512": "5c64a42ca687120e5e5d8f0260ada903e60a79d5ca443ea8e7137c5953137a46421ab1f3d198ceb3103c6f9e59219e6d837adba2ac64c6e63efe7a4eb1d594f4",
+      "hash": "sha512-XGSkLKaHEg5eXY8CYK2pA+YKedXKRD6o5xN8WVMTekZCGrHz0ZjOsxA8b55ZIZ5tg3rboqxkxuY+/npOsdWU9A==",
       "shortdesc": "Am I running under pdfTeX, XeTeX or LuaTeX?",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-G5dP22x84HCin5DRZ+WCUzq+g97Wt4M7HLrHAwcTGL94QdeVFGkmSC91lUv1eSyNk9PaPBeQJlZk9yWRoGZyWA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "infwarerr": {
       "revision": 79461,
       "version": "1.5",
-      "sha512": "646b6a43b4fe964192bcfe0b0af7149bcfdefbb1bd6f44806176c07e41fb3be17a6227329745e195649342a371f4044505c829f2075d5efb232ea93e5d535fa2",
+      "hash": "sha512-ZGtqQ7T+lkGSvP4LCvcUm8/e+7G9b0SAYXbAfkH7O+F6Yicyl0XhlWSTQqNx9ARFBcgp8gddXvsjLqk+XVNfog==",
       "shortdesc": "Complete set of information/warning/error message macros",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-6SWswT9PZ3e+CLiiD8JMAMtZmjy7UjUrezkjGW9Xkb8F6eVCJRU8GZIneooKAfVIZJB5UMIdOidId3LPWs09XQ==",
+      "sourceHash": "sha512-J1F59qfDgFVb4PH3G2V0nBgJDRHrFpWFRL07rzRx/dgDBWQpc6aK+00Mwwg0M6WwDTvfZHq//DVsd8OUEqZ+rw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "intcalc": {
       "revision": 79461,
       "version": "1.3",
-      "sha512": "94515d10212baead746e1fa1b39baca6146bf42eea09579a5b6c06a3649b08cc37a4dd0f9f4d2e4d1644e04ceaabdee0d26cc6c317e20450c06ddecd0e988bdb",
+      "hash": "sha512-lFFdECErrq10bh+hs5usphRr9C7qCVeaW2wGo2SbCMw3pN0Pn00uTRZE4Ezqq97g0mzGwxfiBFDAbd7NDpiL2w==",
       "shortdesc": "Expandable arithmetic operations with integers",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-4QD1j60UQGnCLUiMUV1fAYGXjklEh77Sg7z20AKNgQnkA4fnlrWZ2w22V1aVj9HPc2XwduMJEr0DCulAm/3Jxg==",
+      "sourceHash": "sha512-Czl79XBfPlBp7zCXl9GKR0C0mPsbwcOPANfYULHsWWC3BeLBfORcEZH3ZDNc9UR8CKazYLZjwNvQVziGWeRfOw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "ktbox": {
       "revision": 76524,
       "version": "0.0.1",
-      "sha512": "f7bcb8dd20328d9a6988c6eeab05e2994e0bdbf3dc5f1f6cc048f50c88589cbea2bfd80fa5abfb6cf2c3b7b3ccd22f472e4e7c2c4848a55065f5e53badb151f9",
+      "hash": "sha512-97y43SAyjZppiMbuqwXimU4L2/PcXx9swEj1DIhYnL6iv9gPpav7bPLDt7PM0i9HLk58LEhIpVBl9eU7rbFR+Q==",
       "shortdesc": "Framework for semantic color, structured highlighting, and scholarly communication",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-hi9YfzfBq1FJ3m8Z7n7mnHrMl3s5O/VXNoswWMS4rvM64FW7uy8x9KqhEQppIUKttOyWCcs3L5SSRBhmudltjQ==",
+      "licenses": [
+        "asl20"
+      ]
     },
     "kvdefinekeys": {
       "revision": 79461,
       "version": "1.6",
-      "sha512": "31c04dd6f185fdc807b4dc1901a04bdbba306ad4af95669ace38f9809bc15da5e60725993d16af60612797d5f74f1a09c40003a167293756abd4dffdb9afa1d7",
+      "hash": "sha512-McBN1vGF/cgHtNwZAaBL27owatSvlWaazjj5gJvBXaXmByWZPRavYGEnl9X3TxoJxAADoWcpN1ar1N/9ua+h1w==",
       "shortdesc": "Define keys for use in the kvsetkeys package",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-idJaAz7AjMKSCsyC7zWs5jPDG/2sP7FeEu7Bg//Pds+qhFrIizoWwm4genIgYhJsLTykSbxrYo4dCj1C8zRZ3w==",
+      "sourceHash": "sha512-ZrQPBGR069fs8HqQrteGscynVrzlxn+jKWFY81KiQ/xpmPVHzPJ26nlwgzYpLhmeDrd0PDrjPW/gh1hjjzEwjw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "kvoptions": {
       "revision": 81194,
       "version": "3.17",
-      "sha512": "6d62817dd3fde31212a589cadf6009bc5001e1ecb840f801a62ce0ae4a794be17823e51e1ac64797eeeb1ffdf1df6452c6d727363eb77f0d5a2deb2d8a8b1059",
+      "hash": "sha512-bWKBfdP94xISpYnK32AJvFAB4ey4QPgBpizgrkp5S+F4I+UeGsZHl+7rH/3x32RSxtcnNj63fw1aLestiosQWQ==",
       "shortdesc": "Key value format for package options",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-Thrr3Sx2ZBsfKo3w6Xc8I1VjI8w6KtZIM1BUakbrNnpul6gADnMaIsvUhar7SyMeEaHvYqwpZIykGiiSIB8neQ==",
+      "sourceHash": "sha512-vT+ZiRJJ5HJ0i/Y2G9pjsphsFj3yQr6KT0/113Oj2swEiw183qjsMjlzBXXEHTn2+TKSfLsAauH7VUYnazwx3A==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "kvsetkeys": {
       "revision": 79461,
       "version": "1.19",
-      "sha512": "2ed2a56d262ef1d14ad7de4ce580aa3dc12fa0d9358fabe56e1346617e7c8bd86aaa6e04d6101b3bf7515fbd7b4b48f0b8767f14f70db67c1c058c3af90ecfb1",
+      "hash": "sha512-LtKlbSYu8dFK195M5YCqPcEvoNk1j6vlbhNGYX58i9hqqm4E1hAbO/dRX717S0jwuHZ/FPcNtnwcBYw6+Q7PsQ==",
       "shortdesc": "Key value parser with default handler support",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-TwmV6HpRi6X4Z2BNFNMA5909cI4mD+IQzo0Nec+Hgt8zfrXLLQnDjxLjTCNCI7Z6l6VpcjHBOVuy7dmze8kSaw==",
+      "sourceHash": "sha512-OnNKebIXbtcvvsgvd/rBLLCb2V23OOlWsa8dBluF3NBnEch8Ma/mxxpZ8UyIncIApfsQyxZrF2VlTiEET5AsHg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "latexmk": {
       "revision": 81297,
       "version": "4.90",
-      "sha512": "ac3b559457f7d5f5fcabf78176e492d523557a4b2877f98134c353734d6da0026cbaa4f0f63a272b0abeb3f157eb46a69911bed1f3ee655f1dc91c91e0d43e6c",
+      "hash": "sha512-rDtVlFf31fX8q/eBduSS1SNVeksod/mBNMNTc01toAJsuqTw9jonKwq+s/FX60ammRG+0fPuZV8dyRyR4NQ+bA==",
       "shortdesc": "Fully automated LaTeX document generation",
+      "stripPrefix": 1,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-muv+aStLfIDsi5v2en+VJvJqXF3LgrNDTaoNsUQd5akNMjxWUZMB3yzTIbMBGkSnD7Pkwl3ShHlyZuk/BTStlg==",
+      "hasManpages": true,
+      "licenses": [
+        "gpl2Only"
+      ]
     },
     "letltxmacro": {
       "revision": 79461,
       "version": "1.6",
-      "sha512": "7deeb4f044579ea2e80886fcedf12630f889ac40ca468c3195c3008d9258ca6212e96b10f3afb2c64c7f96d84291d23f85577415897e72faa5936ef2a82be7ff",
+      "hash": "sha512-fe608ERXnqLoCIb87fEmMPiJrEDKRowxlcMAjZJYymIS6WsQ86+yxkx/lthCkdI/hVd0FYl+cvqlk27yqCvn/w==",
       "shortdesc": "Let assignment for LaTeX macros",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-aQEXEnHMHsKK7jQ4PeU6v3eCpDXXVzJgBB4uj0DrdJZ66HWRYQ+4FpscfAfZWp0It72b1EU0RCL5cOsJWA1g1g==",
+      "sourceHash": "sha512-TC4BIW8rhsGA+CgozInU2YNLgjYpVSBjjeOJFvEdjU8QCRwAY+XpApEFEZ32SKQyvixpI5KbdDtpjbzeg67Q6g==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "listings": {
       "revision": 77682,
       "version": "1.11b",
-      "sha512": "8426c11e86671f3f7c9e7bea477b56ba36111b562606737785eb96abb8fc26b872da6e78a4ec0c77a79de57fa7686bf664f5e672415b121a7e8296ac702c962e",
+      "hash": "sha512-hCbBHoZnHz98nnvqR3tWujYRG1YmBnN3heuWq7j8Jrhy2m54pOwMd6ed5X+naGv2ZPXmckFbEhp+gpascCyWLg==",
       "shortdesc": "Typeset source code listings using LaTeX",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-7uDZMSdMPxkLO4YKlXqhugR28wd1mh6KUXbySl39yOsrUFt83GeCQcsYlXu8wnNxFwtlo6rEENp1guwSWIZPsw==",
+      "sourceHash": "sha512-8J87O1wF/cNOu4CqsLLbFZRKVBlCgpylJjfD9/OB+ZnHXnjdwTgImUOy9Nq/oQ9XKc3rOAth9S3YgYVslGT9HA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "lm": {
       "revision": 77682,
       "version": "2.005",
-      "sha512": "c4fae36dbf06177583c2dd3431176deca7f6fc1919a2aa9d7dbef89b77f26501e7d323dbda3a72fb3c9644074f8c4aec90d0389d72d87ab4dd38efd99b757d5b",
+      "hash": "sha512-xPrjbb8GF3WDwt00MRdt7Kf2/BkZoqqdfb74m3fyZQHn0yPb2jpy+zyWRAdPjErskNA4nXLYerTdOO/Zm3V9Ww==",
       "shortdesc": "Latin modern fonts in outline formats",
+      "stripPrefix": 0,
       "deps": [],
       "fontMaps": [
         "Map lm.map"
+      ],
+      "docHash": "sha512-RfrAFZt+iinfMFkCrwSDX8M5VW7jt5HdxpurK6dCNxvhzQi9Ql/cc9BlvOjLHP+RgJsvoM5HI+LTChx/j2l3gg==",
+      "licenses": [
+        "gfl"
       ]
     },
     "lm-math": {
       "revision": 67718,
       "version": "1.959",
-      "sha512": "2fad475b347824d564525de51ed5bd1cc7ab2fc27fd826a00e86ebabd7d85afce2f7a4c85d9620c9b66d14ea0c813a269a13843a0b27eb7d0ca3e294114aad26",
+      "hash": "sha512-L61HWzR4JNVkUl3lHtW9HMerL8J/2CagDobrq9fYWvzi96TIXZYgybZtFOoMgTommhOEOgsn630Mo+KUEUqtJg==",
       "shortdesc": "OpenType maths fonts for Latin Modern",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
-    },
-    "logreq": {
-      "revision": 53003,
-      "version": "1.0",
-      "sha512": "df61c0c6c0b8520f5ec38780d8eb69cfd5fccd21f5120e48eee71e02b004d3da4cc9cb9371a36766852e3ca09a3db86655f1a2639a49741f00134cff1246acd2",
-      "shortdesc": "Support for automation of the LaTeX workflow",
-      "deps": [
-        "etoolbox"
-      ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-+xgANJYoIp3VItTf+hgv/SvJQRgD9bNJyI9ARtgRF9BQo7aB4wIaUUpq2lvEm2SLjdqLVT+SlPbU/DF9sM1ZkA==",
+      "licenses": [
+        "gfl"
+      ]
     },
     "ltxcmds": {
       "revision": 79461,
       "version": "1.26",
-      "sha512": "e123a338ecffc630d5f2447e4f2fd5df05b1ee06d0a2d7630625b4528b83ae6e4972aa9417d51efbc0a41621611c5020e50d50b62d985991d22dcd08c55441d1",
+      "hash": "sha512-4SOjOOz/xjDV8kR+Ty/V3wWx7gbQotdjBiW0UouDrm5JcqqUF9Ue+8CkFiFhHFAg5Q1Qti2YWZHSLc0IxVRB0Q==",
       "shortdesc": "Some LaTeX kernel commands for general use",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-7zCpXcM8INzJgDtN3dVbvLD5Utiu8rhSlItD8Ixp7ytFKK8LoflUdMcRzz6NJKhubXiTbWUGsuwwhHwazNSmrQ==",
+      "sourceHash": "sha512-8Q2SM6camN+ZE4CaguJqd9y6kOZZngLvuadFbd1hduudwEm9c+KJnx+UaLQ6ypEvV9UeBw7HJyfGqfE2blqm0A==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "lualatex-math": {
       "revision": 77682,
       "version": "1.12",
-      "sha512": "d20188549889ac56c1f3f886f56ca787247a7e323d4d0a1664bd0a95427ef70228e3ae0fe316faacf2107f37c22fe81f7945fdaee4be9ee7613216f95bc73f1e",
+      "hash": "sha512-0gGIVJiJrFbB8/iG9WynhyR6fjI9TQoWZL0KlUJ+9wIo464P4xb6rPIQfzfCL+gfeUX9ruS+nudhMhb5W8c/Hg==",
       "shortdesc": "Fixes for mathematics-related LuaLaTeX issues",
+      "stripPrefix": 0,
       "deps": [
         "etoolbox",
         "filehook"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-WFv+p0QhUi/SJkMWXN9KFLZ11upE5eGuRBCknIcY3/fZRc8bIYNOm1k0Hc9JdmmoQCMePkZctEA8QGTSfSI4fg==",
+      "sourceHash": "sha512-+2iRAHE+F6emq3sfHCjWoL2ePNr+Db56RyFD67L1pXk+aCbcXjDSmaFh4FvvS3PPcdy5KWWa+PLOTWU/eHjP7g==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "mathtools": {
       "revision": 81118,
       "version": "1.32",
-      "sha512": "5c24276e2a85e6b1494f00cc710f0aac72617fc9d120e92d05a91582a7e2b239e3c5ada4703e528cb1843932c928a33c9f3506f5445bea1aa82ed61c91726b73",
+      "hash": "sha512-XCQnbiqF5rFJTwDMcQ8KrHJhf8nRIOktBakVgqfisjnjxa2kcD5SjLGEOTLJKKM8nzUG9URb6hqoLtYckXJrcw==",
       "shortdesc": "Mathematical tools to use with amsmath",
+      "stripPrefix": 0,
       "deps": [
         "amsmath",
         "tools"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-tCQcPuRG0XsYMjS3hgBdxz3QdaMExAAK6hicFJNFfPv/ec/6NmcE/q+SH0Z+LwpAQaeK9IcaIkiojtrDajy2tw==",
+      "sourceHash": "sha512-lf2gxesvf+3wTN35GtgleMK9soRMriBFynk7v6+fPI931Gpk59k+WPxenohXrXGZRaKiJ0mYUschQeKXqyG2Cw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "mfirstuc": {
       "revision": 77682,
       "version": "2.09",
-      "sha512": "cc89f7ffc9989a84531ae6211259fad4311727c24a451e955ec5600abc37078f1975aa065d4ca7a9cd4ad4485ed76aee6d72752410dd094d74944302ee4dc820",
+      "hash": "sha512-zIn3/8mYmoRTGuYhEln61DEXJ8JKRR6VXsVgCrw3B48ZdaoGXUynqc1K1Ehe12rubXJ1JBDdCU10lEMC7k3IIA==",
       "shortdesc": "Uppercase the first letter of a word",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-KtO8kk5951ChQEHbti4EUmFEOpSv6erairgn43FyLGJaXoDo6ytquyO7PaAkBuozM8ocnHsUNGo5vtX2czosjg==",
+      "sourceHash": "sha512-IT7ZCXtFkK7lmUNXhop1oHjEY9kFxPnIwiOb8rFuTQwU1uF1jzsIiLggzIgFQt+7uizpczv/mR69NE1j4YjCrA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "mhchem": {
       "revision": 69639,
       "version": "69639",
-      "sha512": "5b85541e565ad80891ba56375bb3c2d6720c7e0acc9e96d611626eace4daafeb078fe08fe4e6db4875823bf570f8af1dd4b319d38b41fc4c3ae9696772e7996a",
+      "hash": "sha512-W4VUHlZa2AiRulY3W7PC1nIMfgrMnpbWEWJurOTar+sHj+CP5ObbSHWCO/Vw+K8d1LMZ04tB/Ew66WlncueZag==",
       "shortdesc": "Typeset chemical formulae/equations and H and P statements",
+      "stripPrefix": 0,
       "deps": [
         "amsmath",
         "chemgreek",
@@ -561,47 +749,76 @@
         "l3packages",
         "tools"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-SHpdkHgtHAgUxxEDiOUnfnDf+a3IIEj4tcM/+/jILp33MpO0q3i8g8LvI2dONBovsV9rMmjR/f8apX1NOBPqHg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "microtype": {
       "revision": 78228,
       "version": "3.2d",
-      "sha512": "ef69aab2e7cca9492a4e245f28428689140a627a44241b6ce0eaa9ba961856c32a81165c10cd6b8c3f7b00a8a173a1b15dc7b04a3f0996ba6c875b0707577c4a",
+      "hash": "sha512-72mqsufMqUkqTiRfKEKGiRQKYnpEJBts4OqpupYYVsMqgRZcEM1rjD97AKihc6GxXcewSj8Jlrpsh1sHB1d8Sg==",
       "shortdesc": "Subliminal refinements towards typographical perfection",
+      "stripPrefix": 0,
       "deps": [
         "etoolbox"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-N25JdrE1XH8lp2tf57VhCRK+cXsaa2saQEQwLHerK2KwAIgAl3QFm54HLrjETAPVcA6xX866sLz2y0yX7fRkkQ==",
+      "sourceHash": "sha512-JZf3fTGnBDtFTJaKTFFY+VlkxxKjkduulYJ4hkSfdOABeYkgV17VPltAk3CbDvzcVzC+A9swB2XAIjYWGqF1pQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "nameref": {
       "revision": 80948,
       "version": "2.60",
-      "sha512": "97d7174b09c07b207704063107fc2282b7b2533f14cf3ffc24db02e1d173084f238eb3b840fff81c952f3ba212913074aebae42dc1bf98c707930dc42a47f91a",
+      "hash": "sha512-l9cXSwnAeyB3BAYxB/wigreyUz8Uzz/8JNsC4dFzCE8jjrO4QP/4HJUvO6ISkTB0rrrkLcG/mMcHkw3EKkf5Gg==",
       "shortdesc": "Make reference to section names, etc.",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-nDEd4mk4Nh09zxeTaTvuuh49yd2YpJ1U4ccJAjlgKss7KRwR1fbKa/mjRhAYCPR1YCn/RRwVP0mo1LjyZB/YWg==",
+      "sourceHash": "sha512-JM+YdnRskaL2ruj/9eylibqqLKB3WqRcy0yjpFQK028sefdra41OPZbsnQmqEKmKuxEp1kCyUFxoVxQJffJVIw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "pdfescape": {
       "revision": 79461,
       "version": "1.15",
-      "sha512": "25e9c69209cde2be2cbed5afeee2912023883ad245c7b69a817df1b7ce0ff0d9a47bcc4d0d5e9592f6f8b03db612ac5a24616ca86d08bcab9f44723b966ad890",
+      "hash": "sha512-JenGkgnN4r4svtWv7uKRICOIOtJFx7aagX3xt84P8Nmke8xNDV6Vkvb4sD22EqxaJGFsqG0IvKufRHI7lmrYkA==",
       "shortdesc": "Implements pdfTeX's escape features using TeX or e-TeX",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-+A7af3XOWIPLujiJap7F8GtPF75WaMgaJ+jBatwF+G62jiEJzaT73l8O/m9Nnxiww9ZBaP+6IJ8O3paOLuTdIA==",
+      "sourceHash": "sha512-a7WzqhreEF8xenUmfkHRB1V543xjk2wV5oAtqgeYaxiefwznvN77T3XfcKPIrGEP68EsxdlO69Y9zJHQsXspjQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "pdftexcmds": {
       "revision": 81091,
       "version": "0.34",
-      "sha512": "1adec4f5faedd0d6af9051dcdfa2bde4f608159de3a2c33974dea2eef612fd7e32a4dca090ebe3aaeeec40df0faf024c9b8e90882c158b156d727a993829f73c",
+      "hash": "sha512-Gt7E9frt0NavkFHc36K95PYIFZ3josM5dN6i7vYS/X4ypNygkOvjqu7sQN8PrwJMm46QiCwVixVtcnqZOCn3PA==",
       "shortdesc": "LuaTeX support for pdfTeX utility functions",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-vvVMvSL4rYWAZLZI68IjQ9nGoDTCKWSmHg4rPi3JK4DbHPK3AGnG4l2NnRNlLjSqgONsh7rxXHXM9tnJpNJLMA==",
+      "sourceHash": "sha512-lcAOmClKXS/IhCMigB2szB//WjbFiui+3BE/Jrt185/b/aT4Ox/+iJ0VBAnvrGKaEJFX2CQwibpI6VyHDsxdHg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "pgf": {
       "revision": 79866,
       "version": "3.1.12",
-      "sha512": "03b616664e33bbe6dcf54e6cfe86fce58d4e08175c2b1d7dc37d493f61dfd0797ed0abcadafbd591c08c33b117dcee4362f82bf39787fd388dccb2117462dd0a",
+      "hash": "sha512-A7YWZk4zu+bc9U5s/ob85Y1OCBdcKx19w31JP2Hf0Hl+0KvK2vvVkcCMM7EX3O5DYvgr85eH/TiNzLIRdGLdCg==",
       "shortdesc": "Create PostScript and PDF graphics in TeX",
+      "stripPrefix": 0,
       "deps": [
         "atveryend",
         "fp",
@@ -609,216 +826,341 @@
         "pdftexcmds",
         "xcolor"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-X6wX3OmWY1JxxMSqkgSnkV2fNw1CV7btPPmm5rbKnJqEDHJygGOjW3FRQFyWsMGwojCe00ZlGZop193EPgvstA==",
+      "licenses": [
+        "lppl13c",
+        "gpl2Only",
+        "fdl13Only"
+      ]
     },
     "physics": {
       "revision": 74247,
       "version": "1.3",
-      "sha512": "dc929ccb814c7ac480a631f3c0bc143cff1627eeae9a4cd8a058ea634563bc1d7bd078775f5e6b24c0ef8e2dcff28cdf0f8940162f777bc283370b42da13214f",
+      "hash": "sha512-3JKcy4FMesSApjHzwLwUPP8WJ+6umkzYoFjqY0VjvB170Hh3X15rJMDvji3P8ozfD4lAFi93e8KDNwtC2hMhTw==",
       "shortdesc": "Macros supporting the Mathematics of Physics",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-i21S60Pzw3F+TsKF0/+OQBOm4j62J7ns2Y49TuyJFXZ1tQHygk1fb/mh8yFInWYGLngSYSlGWm5H26VLCFklMw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "refcount": {
       "revision": 79461,
       "version": "3.6",
-      "sha512": "a3cf2f2dcea4641d19f96cee5631f3c218770f33eb4ffb9560f2c33e1e7911911039680c89aae98807f9509f2fdaa6c76ff8d2e240b1c7e99b99284b5628191c",
+      "hash": "sha512-o88vLc6kZB0Z+WzuVjHzwhh3DzPrT/uVYPLDPh55EZEQOWgMiarpiAf5UJ8v2qbHb/jS4kCxx+mbmShLVigZHA==",
       "shortdesc": "Counter operations with label references",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-GdXdavhgWDnH6qh7BqmqtzzHt18QidNScAlBXQ83vFN1AKsUr93o5kTdX8liIpFWev22vug/NCaSUkiYcs5/vg==",
+      "sourceHash": "sha512-JG1jn0FO8gMtxdgjdPaAudlDqS1qFxl8F19RDooDdplFohF4D3ebpARLKS9d/wbJpOKf6mxbZKIHvSPubyXCew==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "rerunfilecheck": {
       "revision": 79461,
       "version": "1.11",
-      "sha512": "bdca3107b24a51cdc5b8284b25822a6f235723967a5dce8055ed34299b5ce4cb7cbd14f359f11c6ff7dbdce558ccdf5e2626adbd5f36bba83b26e37382b8d598",
+      "hash": "sha512-vcoxB7JKUc3FuChLJYIqbyNXI5Z6Xc6AVe00KZtc5Mt8vRTzWfEcb/fb3OVYzN9eJiatvV82u6g7JuNzgrjVmA==",
       "shortdesc": "Checksum based rerun checks on auxiliary files",
+      "stripPrefix": 0,
       "deps": [
         "atveryend",
         "uniquecounter"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-AXFhk9YipFaeCGELQTWLtDN+PEI/PwM3i5eVEyWdT41YZmMurP+TaqhzFb54TWwmpFdf2K+O3k+6N+rTPnJvwQ==",
+      "sourceHash": "sha512-qENX8iurxa7l6K7Yg/1d14URc9LhW49NZ9eH/tP1F+xl/djNITusxuO+aF2kHIeEla3Q6AYmsI/kAScmFB7dsw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "setspace": {
       "revision": 77682,
       "version": "6.7b",
-      "sha512": "84ebbfe27f1eb70f76eba8397cd235868ea8a23d692e4b817bf81740e70f9cf273022ed763f2a23bc8a01b4de20c066d86880767426b63da7687cb005e7d456f",
+      "hash": "sha512-hOu/4n8etw9266g5fNI1ho6ooj1pLkuBe/gXQOcPnPJzAi7XY/KiO8igG03iDAZthogHZ0JrY9p2h8sAXn1Fbw==",
       "shortdesc": "Set space between lines",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-hTcZkzGNna/rqbIpP6NLKqC7xPvanYq2eKvh94ZAaGctvvS3QSNRV0IyCSS+lop8FM7Bij9QmpuAQ4SsYq3mBw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "siunitx": {
-      "revision": 80998,
-      "version": "3.6.7",
-      "sha512": "28ffc890e41d90a1c97a6ed06912eea7ad557aa61181e1f5bf25e2838a753424592281e2ff9fc4874ea8e03711aa14a33e898567b3c04154cd242325194ddcd5",
+      "revision": 81391,
+      "version": "3.6.8",
+      "hash": "sha512-SoPk4dGfbbgR5+rjfg8m5Hv/qZxxd3kYj36+C9AwuCSCDQ676Txn5+OXYrsnXCJCxdk3lcARYklv6gREQtCDBw==",
       "shortdesc": "A comprehensive (SI) units package",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-oZul8e9yZmzN5/Fxniv1ImTCHprcv7JjINRcECpP69nFPnjzfNm8pReLbZKAORZfop8UCKy5fm1Uzshkx9w4sg==",
+      "sourceHash": "sha512-PFCiDVDH/AHslf3W5zC6Qlw3MpYUMWhwww+q8BoOdp9Hga8FZ2C6j25cgRrW1zVl/OnKR5GfIgQZzYlnSrP6OQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "stringenc": {
       "revision": 79461,
       "version": "1.12",
-      "sha512": "581007b261584771dcaedefa982511c8e9869a085ae6da15b13fad86ec5b832ea17c96067eaa66c302f1af7624de0b4f3edf402abf54d8993b2d8e32ef73d1b2",
+      "hash": "sha512-WBAHsmFYR3Hcrt76mCURyOmGmgha5toVsT+thuxbgy6hfJYGfqpmwwLxr3Yk3gtPPt9AKr9U2Jk7LY4y73PRsg==",
       "shortdesc": "Converting a string between different encodings",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-PXkeR//uvt2QM58/belMrAk+EsSQSrT6+yhlET78oi1ZhlQDB5RjsDMS6ANe+Lfe1w0ef9Xmi8trSiOrlbIKkg==",
+      "sourceHash": "sha512-f71oIE2Hat8QD7jWALXS61VKUjSMD/qAaa+/NiPWoOZERDk0T3wjdxdi0Nqk9jTVbpGkspGwjE9Xec+ZifeW1w==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "substr": {
       "revision": 77682,
       "version": "1.2",
-      "sha512": "f7479088bfe88e65493e5d6e0ab9eca2f0f9a1bdb26bf8bbfb6d948fc2a0b3601f75f2791676e371994fe515051491998e4ff49d50a3d4c47d6fbedddcf48519",
+      "hash": "sha512-90eQiL/ojmVJPl1uCrnsovD5ob2ya/i7+22Uj8Kgs2AfdfJ5FnbjcZlP5RUFFJGZjk/0nVCj1MR9b77d3PSFGQ==",
       "shortdesc": "Deal with substrings in strings",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-qYvJ9g2nUF6SNlnIHYe4YjnIyjgYYDhS4xI2kEz/bTpHFwJ0EzbYdSQ8TWvU7jFjnM1J3EsLYR82ak3H+7DWAg==",
+      "licenses": [
+        "lppl1"
+      ]
     },
     "tcolorbox": {
-      "revision": 79191,
-      "version": "6.10.0",
-      "sha512": "ba3fc6a6ccd7dfae91199f4bdc429d201178c2ce71f076fee4af2583896a0c86a7d8cc3368fc3f788fc08cd8c0a46638db023fe396c9cd08ec1d65f461395a9b",
+      "revision": 81421,
+      "version": "6.11.0",
+      "hash": "sha512-llz+KfPgS74qpkEjr+/BAF0aAwcjrySOLLKfd8OdfccG2wzo7dL80HLgQ8KLaKDho028SsvbRxvWVqcVg3wydg==",
       "shortdesc": "Coloured boxes, for LaTeX examples and theorems, etc.",
+      "stripPrefix": 0,
       "deps": [
         "environ",
         "pgf",
         "tools"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-P534JAuMzaaeJNqZH9uC5sI7fqeMHowBQGft+uQP0ZcgYIiKiQ1Rm4s9M4RWxk7S2frQUUBM5e0MX/kap7Roww==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "tipa": {
       "revision": 79618,
       "version": "1.3",
-      "sha512": "6e9290916d8bb72e45d68fb988eb31ffc7dce0a51476af55a7b4d89f5d384c32a65b62d95ab3a0bc960696a0e2a264c05d2215bd2d4f3b3e9a5a09a09c8bdf9c",
+      "hash": "sha512-bpKQkW2Lty5F1o+5iOsx/8fc4KUUdq9Vp7TYn104TDKmW2LZWrOgvJYGlqDiomTAXSIVvS1POz6aWgmgnIvfnA==",
       "shortdesc": "Fonts and macros for IPA phonetics characters",
+      "stripPrefix": 0,
       "deps": [],
       "fontMaps": [
         "MixedMap tipa.map"
+      ],
+      "docHash": "sha512-KCQ5bObCo6hvn1/eU4pgGGgnJP7cvMVf9CHksQpohaIQlGuyl4eIv37JMFZIVIgIwI8kSsoCbeEcDwc5QVQY+Q==",
+      "licenses": [
+        "lppl12"
       ]
     },
     "titlesec": {
       "revision": 77682,
       "version": "2.17",
-      "sha512": "28a8326efdce33ae5f957c19488db30c45d332be0c7f8912a3f98cf7025d5ec04eb52024ae18e825d98af7ddaffe985248f4974a0499e81be505945b262065b0",
+      "hash": "sha512-KKgybv3OM65flXwZSI2zDEXTMr4Mf4kSo/mM9wJdXsBOtSAkrhjoJdmK992v/phSSPSXSgSZ6BvlBZRbJiBlsA==",
       "shortdesc": "Select alternative section titles",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
-    },
-    "tools": {
-      "revision": 80868,
-      "version": "80868",
-      "sha512": "3a9a104e254e20bb34413ed2e64d515d10ca01dc9e628a09ca792470eca687b60203da51ace2e7be11fe6a234cb866652f64b959b79bbddc7871558b71e27263",
-      "shortdesc": "The LaTeX standard tools bundle",
-      "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-0nOiVcfzWXQAr4WEkUo+aMTo85vdGZmv6/+j0xSu4X7Hzx6vBt2STzTXoLgOO26feU8xRNIuB0lh8ZyhmVB95A==",
+      "licenses": [
+        "mit"
+      ]
     },
     "tracklang": {
       "revision": 79146,
       "version": "1.6.8",
-      "sha512": "f63cf5689aa2c68284e58cb721019d661c67bd42d1992eaab81766cbd5cb5fa9918ddf8914c85dc8c4890d53c9794b80ed21379543413f210f669359237dddeb",
+      "hash": "sha512-9jz1aJqixoKE5Yy3IQGdZhxnvULRmS6quBdmy9XLX6mRjd+JFMhdyMSJDVPJeUuA7SE3lUNBPyEPZpNZI33d6w==",
       "shortdesc": "Language and dialect tracker",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-BT566+eLrYQJVv6k/qx/Tq/1IoJvFKAFd+7I/SXE+qC1whYol5WCs6vj3Sfs5FnlEnO1tWYVtVED77pynDbZuA==",
+      "sourceHash": "sha512-nzQO8m/v+jUaH/Qe82DDjFkyay/FnSLSY7VlvveMXzoP+XyojIQFZFyixJ+ZvlvtA8nToMzqw0ussEC604XosQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "translator": {
       "revision": 77682,
       "version": "1.12d",
-      "sha512": "c2449e35834a2b42a8c0af1561601abbd19cc30d631cc0d6faa3cdade6c64951d11a181917d5212978e06be11651e46533c8c9c28517414bdcc4718822ec1143",
+      "hash": "sha512-wkSeNYNKK0KowK8VYWAau9Gcww1jHMDW+qPNrebGSVHRGhgZF9UhKXjga+EWUeRlM8jJwoUXQUvcxHGIIuwRQw==",
       "shortdesc": "Easy translation of strings in LaTeX",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-ZB0pbujh/dBqWIj6DIqCH6olWQ9AEHWicbfqi/lQYZNU5NyH4gVHXZmw2Ldg4+k09Y1c//zpBv6+2aQPtuHLSQ==",
+      "licenses": [
+        "lppl13c",
+        "gpl1Only"
+      ]
     },
     "trimspaces": {
       "revision": 77682,
       "version": "1.1",
-      "sha512": "999b334584d7a6114a9fba35fc8151b8874582bbb4cfb806c9027128ad7d7236187fc6da30cf9576e07f5bb33bacac12aebead1dc39482f1a9142fa71d4a7aa8",
+      "hash": "sha512-mZszRYTXphFKn7o1/IFRuIdFgru0z7gGyQJxKK19cjYYf8baMM+VduB/W7M7rKwSrr6tHcOUgvGpFC+nHUp6qA==",
       "shortdesc": "Trim spaces around an argument or within a macro",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-8SGWD1GoVqbaixJLDu9usnLa3fRJxsE4tXGNIGhPkPEVWGyEjJMAYRvhAOGn7xdSLbY4C2VmV3ixM0YDfg0UWw==",
+      "sourceHash": "sha512-s2pyNtji2/amBQ4pMB8haIOk9JGLLyZlLGky/4wI/EFohd8NJK8iXqjk81wvMI+5TBBSXR/tYy7ez+qVSvW/iw==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "ulem": {
       "revision": 78931,
       "version": "78931",
-      "sha512": "885857de612d2c43f05bae93653efa52b7ae658b3d1ddd83f5c39afb9a87cfab82872a65c99da1dde539bab02fb04628b80a4214f2b5d749606395493dade86b",
+      "hash": "sha512-iFhX3mEtLEPwW66TZT76UreuZYs9Hd2D9cOa+5qHz6uChyplyZ2h3eU5urAvsEYouApCFPK110lgY5VJPa3oaw==",
       "shortdesc": "Package for underlining",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-LukDXQJpzHu9OxODoCRulMNbQPTAGKqU9Qnu1xqAeWw/nKS5+hs/TjpQvSjM4YehejkyxvRA8IUjoFpcTdxw7w==",
+      "licenses": [
+        "free"
+      ]
     },
     "unicode-math": {
       "revision": 78251,
       "version": "0.8r",
-      "sha512": "93fe2940832b0b06aa193b1d1986a3cfa5b24f1d9cb8de6609b4e11236b95858c0dce05ef50021c94764e26fc9b4d02c032461fce45f070bcb5b3ce99f8f43b5",
+      "hash": "sha512-k/4pQIMrCwaqGTsdGYajz6WyTx2cuN5mCbThEja5WFjA3OBe9QAhyUdk4m/JtNAsAyRh/ORfBwvLWzzpn49DtQ==",
       "shortdesc": "Unicode mathematics support for XeTeX and LuaTeX",
+      "stripPrefix": 0,
       "deps": [
         "amsmath",
         "fontspec",
         "lm-math",
         "lualatex-math"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-v9FKEWHGjn55TBGzZniJlLjg+AMDM4FaQJQgH1TVx9rcjQI+B/A3x/jBNnvX+Xx1n6oV8fhY2+2RVTULoo/Klw==",
+      "sourceHash": "sha512-VZwNpNz8WSEY0eLsgSGKe22EKPVhy16N1bIFGnsvhM4h2K3vQxVqe76VgD7cHwzkgKTxNQSg11pKUalsrBL6sQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "uniquecounter": {
       "revision": 79461,
       "version": "1.4",
-      "sha512": "37e18ccc52fbb4c8acb84226af85da37d4ccc0775b5bf52cdac0568841e3c67bb26ee29711c60cbe01cbfc7a295ea584965b80c072c1bb793bc464de04436f90",
+      "hash": "sha512-N+GMzFL7tMisuEImr4XaN9TMwHdbW/Us2sBWiEHjxnuybuKXEcYMvgHL/HopXqWElluAwHLBu3k7xGTeBENvkA==",
       "shortdesc": "Provides unlimited unique counter",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-c4j6qRaB6nEZtzmi+Q4GL3ycX2NqJAO+JFDpDjR9Di/zLRrtGnzKQza/4PN9ifEoGYCTh2FuUCLP6c9OiL4Mog==",
+      "sourceHash": "sha512-4eNFvzH9W1x1Gtrb+aaZB1PbLuYjQcSMyVplAiLLALI7Kqb7WHmEZP87ExXn/IGWxlCPT8bY18W6heU6gcQBGA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "url": {
       "revision": 77682,
       "version": "3.4",
-      "sha512": "4d036b664abd4917c9237aaa84bd5f93baa5589fda698543ac31fe18ab686ec25926a127733435a0cb5f4230d0d3be05b392c0395eb57991e3e9f0b93fe4a35a",
+      "hash": "sha512-TQNrZkq9SRfJI3qqhL1fk7qlWJ/aaYVDrDH+GKtobsJZJqEnczQ1oMtfQjDQ074Fs5LAOV61eZHj6fC5P+SjWg==",
       "shortdesc": "Verbatim with URL-sensitive line breaks",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-Vup6eRgRVqYew07Nddf8Qgs+MaR1pdOUSO36sKc7wMreXWSAzWXNpprw21v7PLUBO2hhU+YxAegXdFrT4DiasQ==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "wrapfig": {
       "revision": 77682,
       "version": "3.6",
-      "sha512": "ffa00259e8829c70cd76278c74c52807f174324e291ccdaa9e895b65d6fbeb77533bf85d5c0925ee224ffb6d0248e20f286fba9a3e8bbafdf24e7b93be332f2a",
+      "hash": "sha512-/6ACWeiCnHDNdieMdMUoB/F0Mk4pHM2qnolbZdb763dTO/hdXAkl7iJP+20CSOIPKG+6mj6Luv3yTnuTvjMvKg==",
       "shortdesc": "Produces figures which text can flow around",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-ed6v/YTEaOrQz3+ULcpXnRVHyNwAp7MfIobr7qkv//oRNsNE/2d5zSVJwcMeU7w8RQnTdt1dixWeXfGrzPN4wg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "xcolor": {
       "revision": 77682,
       "version": "3.02",
-      "sha512": "3ba03742b310e82e5d51df140ac1322afd46d0e18700e3b827f6d5771fd94ee2d82e3d284c548c8159f1360a8ec0c085c65e33c03dc71fb9f308ad66e4f930aa",
+      "hash": "sha512-O6A3QrMQ6C5dUd8UCsEyKv1G0OGHAOO4J/bVdx/ZTuLYLj0oTFSMgVnxNgqOwMCFxl4zwD3HH7nzCK1m5Pkwqg==",
       "shortdesc": "Driver-independent color extensions for LaTeX and pdfLaTeX",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-MAmIsthLlzZclQY1UsG/HI6ypLLlvhgZwfHoECb/d1hV/tM7Z/i7jR9ug33eleLdleeBWWdBNMFDkXxsVM0Uiw==",
+      "sourceHash": "sha512-+r8wFO3neG3b01iK1PooWfqcHUUeThLAETe+NCRA/8TY/qK5DOpIkXobRgxcLALdP3uJ6Em56Nsriz+SwuzM9Q==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "xfor": {
       "revision": 79618,
       "version": "1.05",
-      "sha512": "70fa6d53ebc28b5bffa182d8366f5df85bdeb2bfdcb42c8d157f50d80ad784bc71ab762e9f7902fb5061e3f826bb27be569f1412fb30b0340743acdf69c60c11",
+      "hash": "sha512-cPptU+vCi1v/oYLYNm9d+Fvesr/ctCyNFX9Q2ArXhLxxq3Yun3kC+1Bh4/gmuye+Vp8UEvswsDQHQ6zfacYMEQ==",
       "shortdesc": "A reimplementation of the LaTeX for-loop macro",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-9kLQPvlXaKKdT/ddrTKFIV/Ew1Mko1/T1xOllUa6rvaUBMZ7dIUEVjJM1FmCi9dikXJjPsrOMkJ5fbgl0B9/+g==",
+      "sourceHash": "sha512-Ezj1NG0yhfO5lU9rb13KFPirYuV4mebEd514CSqeaSWHXb6rUPeOgjJfzhNGNZY7xM0i+M/yRwHpnXubT6xKUg==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "xkeyval": {
       "revision": 77682,
       "version": "2.10",
-      "sha512": "e4f77650932e1ce95396fdf884dbda84ce3e95bb494825d231ab9e8441392efe3df5e1f5214e741ebf276619ab700fb313ea7304ab0be93121ec89a11377d8a8",
+      "hash": "sha512-5Pd2UJMuHOlTlv34hNvahM4+lbtJSCXSMauehEE5Lv499eH1IU50Hr8nZhmrcA+zE+pzBKsL6TEh7ImhE3fYqA==",
       "shortdesc": "Extension of the keyval package",
+      "stripPrefix": 0,
       "deps": [],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-8gbdumNTe9a7sczRqGzLL0xHb4qSgGD1yiGwy5fGtzQsQ0zfWwdahja58TCTIfbgFpDJE87rZlO7lU9ssGZ6jw==",
+      "sourceHash": "sha512-eSoNGFE5B7fsHQvRkc/FiVcWSWPTWqxSUpsJd3ItBWwmkax50FZfbJALLxskmbD7AFI5WQfGNAhUEYbJHV0o+w==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "xunicode": {
       "revision": 77682,
       "version": "0.981",
-      "sha512": "6291b65553ff05b9abc52b4a07cc0ff7aeeed3b1cc565fdb27ceefe5a0fcbe438b0d916d30804e8fe31a750018ff2a993597f21810cc45473ad547b6742e903b",
+      "hash": "sha512-YpG2VVP/BbmrxStKB8wP967u07HMVl/bJ87v5aD8vkOLDZFtMIBOj+MadQAY/yqZNZfyGBDMRUc61Ue2dC6QOw==",
       "shortdesc": "Generate Unicode characters from accented glyphs",
+      "stripPrefix": 0,
       "deps": [
         "tipa"
       ],
-      "fontMaps": []
+      "fontMaps": [],
+      "docHash": "sha512-ZFy7yLJjU1fi+LML5Ux3MQKav2EZ6m9HFUmfJ5Q4A2EbYzhQjFDATPlX5yT7DDR6p3g6ztPQx+XGEfsa0+abjA==",
+      "licenses": [
+        "lppl13c"
+      ]
     },
     "zapfding": {
       "revision": 77161,
       "version": "77161",
-      "sha512": "20b91c6136a12eb88b104d1171e1c9d7f09f592f70231404af9eadeee2c29d00e957a4628697649436476fd5385a39843bef0007959897c87a6789af3ab21eb5",
+      "hash": "sha512-ILkcYTahLriLEE0RceHJ1/CfWS9wIxQEr56t7uLCnQDpV6RihpdklDZHb9U4WjmEO+8AB5WYl8h6Z4mvOrIetQ==",
       "shortdesc": "URW 'Base 35' font pack for LaTeX",
+      "stripPrefix": 0,
       "deps": [],
       "fontMaps": [
         "Map uzd.map"
+      ],
+      "catalogue": "urw-base35",
+      "licenses": [
+        "gpl1Only"
       ]
     }
   },
