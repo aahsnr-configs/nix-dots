@@ -65,12 +65,9 @@ jobs:
       - name: Verify contract & evaluate NixOS configurations
         run: |
           nix build --no-link --no-write-lock-file .#checks.x86_64-linux.contract-upstream-packages
-          nix eval --no-write-lock-file .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath &
-          PID_AEVORA=$!
-          nix eval --no-write-lock-file .#nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath &
-          PID_ZEPHYRUS=$!
-          wait "$PID_AEVORA"
-          wait "$PID_ZEPHYRUS"
+          nix eval --no-write-lock-file --json \
+            --apply 'cfgs: { aevora = cfgs.aevora.config.system.build.toplevel.drvPath; zephyrus = cfgs.zephyrus.config.system.build.toplevel.drvPath; }' \
+            .#nixosConfigurations >/dev/null
 
       - name: Build PR body
         run: |

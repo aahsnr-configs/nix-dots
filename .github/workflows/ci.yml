@@ -18,7 +18,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
@@ -63,16 +63,14 @@ jobs:
 
       - name: Verify pure flake evaluation
         run: |
-          # Materialize eval-time source trees in a writable store first:
-          # `nix flake check --no-build` enables readOnlyMode, which skips
-          # writing builtins.path/cleanSourceWith copies (such as Hyprland's
-          # source tree) that upstream flakes read at eval time.
-          nix eval --raw .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath >/dev/null &
-          PID_AEVORA=$!
-          nix eval --raw .#nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath >/dev/null &
-          PID_ZEPHYRUS=$!
-          wait "$PID_AEVORA"
-          wait "$PID_ZEPHYRUS"
+          # Materialize eval-time source trees in a writable store first in a single
+          # Nix process (avoids concurrent input-fetch lock stalls and eval-cache
+          # contention): `nix flake check --no-build` enables readOnlyMode, which skips
+          # writing builtins.path/cleanSourceWith copies (such as Hyprland's source
+          # tree) that upstream flakes read at eval time.
+          nix eval --no-write-lock-file --json \
+            --apply 'cfgs: { aevora = cfgs.aevora.config.system.build.toplevel.drvPath; zephyrus = cfgs.zephyrus.config.system.build.toplevel.drvPath; }' \
+            .#nixosConfigurations >/dev/null
           nix flake check --no-build
 
       - name: Closure Intelligence & CachyOS Kernel Cache-Hit Guard
@@ -84,17 +82,8 @@ jobs:
           if [ "$FAIL_ON_KERNEL_MISS" = "true" ]; then
             KERNEL_FLAG="--fail-on-kernel-miss"
           fi
-          nix run .#closure-audit -- aevora $KERNEL_FLAG --partition-out telemetry/aevora.json >telemetry/aevora.log 2>&1 &
-          PID_AEVORA=$!
-          nix run .#closure-audit -- zephyrus $KERNEL_FLAG --partition-out telemetry/zephyrus.json >telemetry/zephyrus.log 2>&1 &
-          PID_ZEPHYRUS=$!
-          RC=0
-          wait "$PID_AEVORA" || RC=$?
-          cat telemetry/aevora.log
-          wait "$PID_ZEPHYRUS" || RC=$?
-          cat telemetry/zephyrus.log
-          rm -f telemetry/aevora.log telemetry/zephyrus.log
-          exit "$RC"
+          nix run .#closure-audit -- aevora $KERNEL_FLAG --partition-out telemetry/aevora.json
+          nix run .#closure-audit -- zephyrus $KERNEL_FLAG --partition-out telemetry/zephyrus.json
 
       - name: Upload closure telemetry artifacts
         uses: actions/upload-artifact@v7
