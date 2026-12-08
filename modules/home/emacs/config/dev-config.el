@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; IDE module for NixOS Emacs 31.1:
+;; IDE module for NixOS Emacs 31+ (`emacs-igc-pgtk'):
 ;; - Tree-sitter grammars are provisioned declaratively via
 ;;   `epkgs.treesit-grammars.with-all-grammars' (on `treesit-extra-load-path'
 ;;   via NixOS site-start.el); runtime grammar compilation is disabled.
@@ -174,6 +174,9 @@ the buffer directory as a workspace folder and call `lsp' directly."
   :custom
   (apheleia-hide-log-buffers t)
   :config
+  (setf (alist-get 'alejandra apheleia-formatters) '("alejandra" "--quiet"))
+  (setf (alist-get 'nix-mode apheleia-mode-alist) 'alejandra)
+  (setf (alist-get 'nix-ts-mode apheleia-mode-alist) 'alejandra)
   (setf (alist-get 'python-mode apheleia-mode-alist) '(ruff-isort ruff))
   (setf (alist-get 'python-ts-mode apheleia-mode-alist) '(ruff-isort ruff)))
 

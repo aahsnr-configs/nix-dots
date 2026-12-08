@@ -143,7 +143,6 @@
     # Version control, Dired/Dirvish, Ibuffer
     "magit"
     "forge"
-    "code-review"
     "orgit"
     "orgit-forge"
     "git-link"
@@ -209,13 +208,15 @@
     "rainbow-mode"
     "yaml-mode"
 
+    # Terminal (pure Elisp companion to native ghostel)
+    "evil-ghostel"
+
     # Windows
     "ace-window"
   ];
 
   nativePackageNames = [
     "ghostel"
-    "evil-ghostel"
     "jinx"
     "pdf-tools"
     "zmq"
@@ -235,6 +236,21 @@
       repo = "doomemacs/snippets";
       requires = ["yasnippet"];
       files = ''("doom-snippets*.el" "*-mode")'';
+      # Prevent mk-wrapper-subdirs.el from adding 100+ snippet dirs to load-path
+      # (otherwise latex-mode/python and c-mode/compile shadow built-in libraries).
+      postInstall = ''
+        marked=0
+        for dir in "$out"/share/emacs/site-lisp/elpa/doom-snippets-*/*; do
+          if [ -d "$dir" ]; then
+            touch "$dir/.nosearch"
+            marked=$((marked + 1))
+          fi
+        done
+        if [ "$marked" -eq 0 ]; then
+          echo "ERROR: doom-snippets postInstall found no snippet directories to mark .nosearch" >&2
+          exit 1
+        fi
+      '';
     };
     evil-markdown = {
       repo = "Somelauw/evil-markdown";
@@ -266,7 +282,7 @@
 
   customPackageNames = builtins.attrNames customSpecs;
 
-  mkCustomPackages = final: prev:
+  mkCustomPackages = final: _prev:
     lib.mapAttrs (name: spec: let
       src = inputs."emacs-${name}";
       datePrefix = builtins.substring 0 8 (src.lastModifiedDate or "19700101");
@@ -275,16 +291,19 @@
         then " :files ${spec.files}"
         else "";
     in
-      prev.melpaBuild {
-        pname = name;
-        version = "${datePrefix}.0";
-        inherit src;
-        commit = src.rev;
-        recipe = pkgs.writeText "${name}-recipe" ''
-          (${name} :fetcher github :repo "${spec.repo}"${filesPart})
-        '';
-        packageRequires = map (dep: final.${dep}) spec.requires;
-      })
+      final.melpaBuild ({
+          pname = name;
+          version = "${datePrefix}.0";
+          inherit src;
+          commit = src.rev;
+          recipe = pkgs.writeText "${name}-recipe" ''
+            (${name} :fetcher github :repo "${spec.repo}"${filesPart})
+          '';
+          packageRequires = map (dep: final.${dep}) spec.requires;
+        }
+        // lib.optionalAttrs (spec ? postInstall) {
+          inherit (spec) postInstall;
+        }))
     customSpecs;
 
   select = epkgs:

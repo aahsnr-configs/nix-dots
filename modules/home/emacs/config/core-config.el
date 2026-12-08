@@ -15,7 +15,15 @@
 (declare-function windmove-find-other-window "windmove")
 (declare-function pgtk-use-im-context "pgtk")
 (declare-function org-in-src-block-p "org")
+(declare-function recentf-expand-file-name "recentf")
+(declare-function recentf-save-list "recentf")
+(declare-function electric-pair-conservative-inhibit "elec-pair")
+(declare-function global-hl-line-highlight "hl-line")
+(declare-function global-hl-line-unhighlight "hl-line")
 
+(defvar compilation-always-kill)
+(defvar compilation-scroll-output)
+(defvar global-hl-line-mode)
 (defvar global-hl-line-overlay)
 (defvar evil-visual-state-entry-hook)
 (defvar evil-visual-state-exit-hook)
@@ -72,12 +80,13 @@
                           (eq neighbor1 neighbor2)
                           (not (window-minibuffer-p neighbor2))))
           (when done
-            (let* ((other-buf (window-buffer next-win)))
-              (delete-window next-win)
-              (if (eq nextdir 'right)
-                  (split-window-below)
-                (split-window-right))
-              (set-window-buffer (next-window) other-buf))))))))
+            (let* ((other-buf (window-buffer next-win))
+                   (new-win (progn
+                              (delete-window next-win)
+                              (if (eq nextdir 'right)
+                                  (split-window-below)
+                                (split-window-right)))))
+              (set-window-buffer new-win other-buf))))))))
 
 ;; Reload entry point for Nix-compiled modules and custom-file.
 (defun reload-init-file ()
@@ -121,9 +130,10 @@ pick up updated store derivations."
 
 ;; Disable GTK input-method context per frame under Wayland PGTK.
 (defun ar/pgtk-disable-im-context (frame)
-  "Turn off the GTK input-method context on FRAME."
-  (with-selected-frame frame
-    (pgtk-use-im-context nil)))
+  "Turn off the GTK input-method context on PGTK FRAME."
+  (when (eq (framep frame) 'pgtk)
+    (with-selected-frame frame
+      (pgtk-use-im-context nil))))
 (when (fboundp 'pgtk-use-im-context)
   (add-hook 'after-make-frame-functions #'ar/pgtk-disable-im-context)
   (when (eq window-system 'pgtk)
@@ -249,15 +259,15 @@ pick up updated store derivations."
             "\\.?ido\\.last$" "\\.revive$" "/G?TAGS$" "/.elfeed/"
             "^/tmp/" "^/var/folders/.+$" "^/nix/store/" "/persp-confs/"))
   :config
-  (recentf-mode 1)
-  (add-to-list 'recentf-exclude
-               (recentf-expand-file-name recentf-save-file))
-  (add-to-list 'recentf-exclude
-               (recentf-expand-file-name ar/var-dir))
-  (add-to-list 'recentf-exclude
-               (recentf-expand-file-name ar/etc-dir))
-  (add-to-list 'recentf-exclude #'file-remote-p)
   (setq recentf-filename-handlers '(abbreviate-file-name))
+  (add-to-list 'recentf-exclude
+               (concat "\\`" (regexp-quote (recentf-expand-file-name recentf-save-file)) "\\'"))
+  (add-to-list 'recentf-exclude
+               (concat "\\`" (regexp-quote (recentf-expand-file-name ar/var-dir))))
+  (add-to-list 'recentf-exclude
+               (concat "\\`" (regexp-quote (recentf-expand-file-name ar/etc-dir))))
+  (add-to-list 'recentf-exclude #'file-remote-p)
+  (recentf-mode 1)
   (unless (or noninteractive (timerp ar/recentf-flush-timer))
     (setq ar/recentf-flush-timer
           (run-at-time 300 300 #'recentf-save-list))))
@@ -318,6 +328,9 @@ pick up updated store derivations."
            (after-pair (char-after)))
       (when (and c1 c2 (eq c1 c2)
                  (memq c1 '(?* ?= ?_ ?~))
+                 (not (and (derived-mode-p 'org-mode)
+                           (eq c1 ?*)
+                           (or (null before-pair) (eq before-pair ?\n))))
                  (not (eq before-pair c1))
                  (not (eq after-pair c1))
                  (or (null before-pair)
@@ -344,11 +357,12 @@ pick up updated store derivations."
   "Force re-indentation when an electric word is completed at EOL."
   (when (and (derived-mode-p 'prog-mode)
              (eolp)
-             ar/electric-indent-words)
+             ar/electric-indent-words
+             (not (nth 8 (syntax-ppss))))
     (save-excursion
       (backward-word)
       (looking-at-p (concat "\\<" (regexp-opt ar/electric-indent-words)
-                            "\\>")))))
+                            "\\>[[:space:]]*$")))))
 
 (add-hook 'electric-indent-functions #'ar/electric-indent-words-fn)
 
@@ -378,13 +392,13 @@ pick up updated store derivations."
   :defer t
   :hook ((prog-mode conf-mode) . whitespace-mode)
   :custom
-  (whitespace-style '(space-before-tab space-after-tab indentation)))
+  (whitespace-style '(face space-before-tab space-after-tab indentation)))
 
 (ar/define-large-file-guard whitespace-mode)
 
 (use-package display-line-numbers
   :defer t
-  :hook ((prog-mode conf-mode yaml-mode LaTeX-mode tex-mode)
+  :hook ((prog-mode conf-mode yaml-mode yaml-ts-mode LaTeX-mode tex-mode)
          . display-line-numbers-mode)
   :custom
   (display-line-numbers-width-start t)
@@ -408,27 +422,33 @@ pick up updated store derivations."
    `(window-divider ((t (:foreground ,ar/color-base02)))))
   (window-divider-mode 1))
 
+(defun ar/hl-line-visual-exit-h ()
+  "Restore `global-hl-line-mode' highlight after leaving visual state."
+  (when global-hl-line-mode
+    (global-hl-line-highlight)))
+
+(define-advice global-hl-line-highlight (:around (fn) guard-excluded-modes)
+  (if (derived-mode-p 'dired-mode
+                      'magit-mode
+                      'compilation-mode
+                      'special-mode
+                      'eshell-mode
+                      'shell-mode
+                      'term-mode
+                      'ghostel-mode
+                      'ghostel-compile-view-mode
+                      'treemacs-mode)
+      (when global-hl-line-overlay
+        (delete-overlay global-hl-line-overlay))
+    (funcall fn)))
+
 (use-package hl-line
   :custom
   (hl-line-sticky-flag nil)
   (hl-line-overlay-priority -1)
   :config
-  (define-advice global-hl-line-highlight (:around (fn) guard-excluded-modes)
-    (if (derived-mode-p 'dired-mode
-                        'magit-mode
-                        'compilation-mode
-                        'special-mode
-                        'eshell-mode
-                        'shell-mode
-                        'term-mode
-                        'ghostel-mode
-                        'ghostel-compile-view-mode
-                        'treemacs-mode)
-        (when global-hl-line-overlay
-          (delete-overlay global-hl-line-overlay))
-      (funcall fn)))
   (add-hook 'evil-visual-state-entry-hook #'global-hl-line-unhighlight)
-  (add-hook 'evil-visual-state-exit-hook #'global-hl-line-highlight)
+  (add-hook 'evil-visual-state-exit-hook #'ar/hl-line-visual-exit-h)
   (global-hl-line-mode 1))
 
 (use-package buffer-terminator

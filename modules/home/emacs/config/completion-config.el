@@ -7,10 +7,20 @@
 
 ;;; Code:
 
+(defvar which-key-use-C-h-commands)
+(defvar xref-search-program)
+
 (declare-function consult-narrow-help "consult")
+(declare-function consult--customize-put "consult")
 (declare-function corfu-quit "corfu")
 (declare-function grep-apply-setting "grep")
+(declare-function ar/dired-require-idle-h "completion-config")
 (declare-function ar/corfu-minibuffer-guard "completion-config")
+(declare-function ar/corfu-quit-before-save-a "completion-config")
+(declare-function ar/cape-history-local-h "completion-config")
+(declare-function ar/cape-file-local-h "completion-config")
+(declare-function ar/cape-file-in-string "completion-config")
+(declare-function ar/cape-dabbrev-3 "completion-config")
 (declare-function lsp-completion-at-point "lsp-completion")
 
 ;; Orderless: multi-component matching for minibuffer and in-buffer completion.
@@ -117,8 +127,9 @@
     "Highlight already-enabled modes in M-x using the originating buffer."
     (let ((sym (intern-soft cmd)))
       (when sym
-        (let ((origin-buf (window-buffer (minibuffer-selected-window))))
-          (when (and origin-buf (buffer-live-p origin-buf))
+        (when-let* ((win (minibuffer-selected-window))
+                    (origin-buf (and (window-live-p win) (window-buffer win))))
+          (when (buffer-live-p origin-buf)
             (with-current-buffer origin-buf
               (when (or (eq sym major-mode)
                         (and (memq sym minor-mode-list)
@@ -278,9 +289,12 @@
     (corfu-mode -1)
     (when (fboundp 'consult-completion-in-region)
       (setq-local completion-in-region-function #'consult-completion-in-region)))
+  (defun ar/corfu-quit-before-save-a (&rest _)
+    "Dismiss active Corfu popup before saving a buffer."
+    (corfu-quit))
   (add-hook 'minibuffer-setup-hook #'ar/corfu-minibuffer-guard)
   (add-hook 'evil-insert-state-exit-hook #'corfu-quit)
-  (advice-add #'save-buffer :before (lambda (&rest _) (corfu-quit))))
+  (advice-add #'save-buffer :before #'ar/corfu-quit-before-save-a))
 
 (use-package nerd-icons-corfu
   :defer t
@@ -292,9 +306,11 @@
 (use-package cape
   :after corfu
   :config
+  (defalias 'ar/cape-file-in-string (cape-capf-inside-string #'cape-file))
+  (defalias 'ar/cape-dabbrev-3 (cape-capf-prefix-length #'cape-dabbrev 3))
   (add-hook 'completion-at-point-functions #'cape-elisp-block)
-  (add-hook 'completion-at-point-functions (cape-capf-inside-string #'cape-file))
-  (add-hook 'completion-at-point-functions (cape-capf-prefix-length #'cape-dabbrev 3))
+  (add-hook 'completion-at-point-functions #'ar/cape-file-in-string)
+  (add-hook 'completion-at-point-functions #'ar/cape-dabbrev-3)
 
   (defun ar/cape-history-local-h ()
     "Complete from buffer-local history in comint/minibuffer buffers."
@@ -366,6 +382,9 @@
 ;; Grep backed by ripgrep.
 (use-package grep
   :commands (grep lgrep rgrep zgrep zrgrep)
+  :init
+  (when (executable-find "rg")
+    (setq xref-search-program 'ripgrep))
   :custom
   (grep-save-buffers nil)
   (grep-use-headings t)
@@ -376,8 +395,7 @@
                         (format "%s -nH --null --no-heading --color=never -e <R> <F>" rg))
     (grep-apply-setting 'grep-find-command (format "%s -nH --null --no-heading --color=never -e " rg))
     (grep-apply-setting 'grep-find-template
-                        (format "find <D> <X> -type f <F> -exec %s -nH --null --no-heading --color=never -e <R> {} +" rg))
-    (setq xref-search-program 'ripgrep)))
+                        (format "find <D> <X> -type f <F> -exec %s -nH --null --no-heading --color=never -e <R> {} +" rg))))
 
 (provide 'completion-config)
 ;;; completion-config.el ends here

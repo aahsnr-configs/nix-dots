@@ -110,7 +110,7 @@
   :commands (evil-tex-mode)
   :hook (LaTeX-mode . evil-tex-mode))
 
-;; markdown (`markdown-ts-mode' is built into Emacs 31.1)
+;; markdown (`markdown-ts-mode' is built into Emacs 31+)
 (use-package markdown-mode
   :defer t
   :mode (("\\.markdown\\'" . markdown-mode)
@@ -263,10 +263,10 @@
 (use-package sws-mode
   :defer t)
 
+;; Kept lazy for manual use; `colorful-mode' handles automatic colorization.
 (use-package rainbow-mode
   :defer t
-  :hook ((css-mode scss-mode less-css-mode css-ts-mode html-mode web-mode)
-         . rainbow-mode))
+  :commands (rainbow-mode))
 
 ;; yaml
 (use-package yaml-mode

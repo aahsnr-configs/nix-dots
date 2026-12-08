@@ -12,6 +12,12 @@
 ;; Load Nix-generated Stylix palette and XDG fallback paths (`ar-nix-env.el').
 ;; Loaded relative to this file because `site-start.el' has not added Nix
 ;; site-lisp packages to `load-path' yet during early-init.
+(defvar ar/nix-emacs-repo-dir)
+(defvar ar/nix-xdg-config-dir)
+(defvar ar/nix-etc-dir)
+(defvar ar/nix-var-dir)
+(defvar ar/nix-eln-cache-dir)
+
 (let ((env-file (and (or load-file-name buffer-file-name)
                      (expand-file-name "ar-nix-env"
                                        (file-name-directory
@@ -172,7 +178,6 @@
         frame-inhibit-implied-resize t
         frame-resize-pixelwise t
         inhibit-startup-screen t
-        inhibit-startup-echo-area-message user-login-name
         inhibit-startup-buffer-menu t
         initial-scratch-message nil)
   (push '(menu-bar-lines . 0) default-frame-alist)

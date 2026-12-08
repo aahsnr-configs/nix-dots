@@ -12,6 +12,25 @@
 (require 'ar-macros)
 (eval-when-compile (require 'transient))
 
+(defvar which-key-replacement-alist)
+
+(declare-function evil-select-search-module "evil-vars")
+(declare-function evil-set-initial-state "evil-core")
+(declare-function evil-open-below "evil-commands")
+(declare-function evil-open-above "evil-commands")
+(declare-function evil-insert-state "evil-states")
+(declare-function evil-define-key* "evil-core")
+(declare-function evil-set-command-properties "evil-common")
+(declare-function embrace-add-pair "embrace")
+(declare-function treesit-thing-next "treesit")
+(declare-function treesit-thing-prev "treesit")
+(declare-function yas-reload-all "yasnippet")
+(declare-function ar/undo-fu-session-hash-path "editor-config")
+(declare-function ar/embrace-markdown-setup "editor-config")
+(declare-function ar/ts-register-goto "editor-config")
+(declare-function ar/jinx-mode-maybe "editor-config")
+(declare-function ar/jinx-personal-words-h "editor-config")
+(declare-function ar/yas-reload-snippets-on-save "editor-config")
 (declare-function evil-multiedit-default-keybinds "evil-multiedit")
 (declare-function ar/evil-avy-goto-char-2 "editor-config")
 (declare-function ar/evil-avy-goto-line "editor-config")
@@ -109,11 +128,18 @@
         (cond ((executable-find "zstd") 'zst)
               ((executable-find "gzip") 'gz)
               (t nil)))
+  ;; Assisted-by: Antigravity:gemini-4-argon (2026-12-08)
   (defun ar/undo-fu-session-hash-path (file ext)
-    "Safely hash FILE to bypass OS 255-char limits, appending EXT."
+    "Hash FILE and truncate its basename to fit 255 UTF-8 bytes with EXT."
     (let* ((base (file-name-nondirectory file))
-           (hash (substring (secure-hash 'sha1 file) 0 16)))
-      (expand-file-name (concat hash "-" base ext) undo-fu-session-directory)))
+           (hash (substring (secure-hash 'sha1 file) 0 16))
+           (prefix (concat hash "-"))
+           (budget (max 0 (- 255
+                             (string-bytes prefix)
+                             (string-bytes ext)))))
+      (while (> (string-bytes base) budget)
+        (setq base (substring base 0 (1- (length base)))))
+      (expand-file-name (concat prefix base ext) undo-fu-session-directory)))
   (setq undo-fu-session-make-file-name-function #'ar/undo-fu-session-hash-path)
   (undo-fu-session-global-mode 1))
 
@@ -125,16 +151,16 @@
 
 (use-package evil-nerd-commenter
   :after evil
-  :commands (evilnc-comment-operator evilnc-comment-or-uncomment-lines)
+  :demand t
   :config
   (evilnc-default-hotkeys))
 
 (use-package evil-args
   :after evil
-  :commands (evil-inner-arg evil-outer-arg)
-  :config
-  (define-key evil-inner-text-objects-map "," #'evil-inner-arg)
-  (define-key evil-outer-text-objects-map "," #'evil-outer-arg))
+  :bind (:map evil-inner-text-objects-map
+              ("," . evil-inner-arg)
+         :map evil-outer-text-objects-map
+              ("," . evil-outer-arg)))
 
 (use-package evil-numbers
   :defer t
@@ -147,7 +173,9 @@
 
 (use-package evil-indent-plus
   :after evil
-  :demand t)
+  :demand t
+  :config
+  (evil-indent-plus-default-bindings))
 
 (use-package evil-goggles
   :after evil
@@ -180,11 +208,15 @@
     (embrace-add-pair ?_ "_" "_")
     (embrace-add-pair ?` "`" "`"))
   (add-hook 'markdown-mode-hook #'ar/embrace-markdown-setup)
+  (add-hook 'markdown-ts-mode-hook #'ar/embrace-markdown-setup)
   (add-hook 'gfm-mode-hook #'ar/embrace-markdown-setup))
 
 (use-package evil-textobj-anyblock
   :after evil
-  :demand t)
+  :bind (:map evil-inner-text-objects-map
+              ("b" . evil-textobj-anyblock-inner-block)
+         :map evil-outer-text-objects-map
+              ("b" . evil-textobj-anyblock-a-block)))
 
 (use-package evil-traces
   :after evil
@@ -194,13 +226,9 @@
 
 (use-package evil-visualstar
   :after evil
-  :commands (evil-visualstar/begin-search-forward
-             evil-visualstar/begin-search-backward)
-  :config
-  (define-key evil-visual-state-map "*"
-              #'evil-visualstar/begin-search-forward)
-  (define-key evil-visual-state-map "#"
-              #'evil-visualstar/begin-search-backward))
+  :bind (:map evil-visual-state-map
+              ("*" . evil-visualstar/begin-search-forward)
+              ("#" . evil-visualstar/begin-search-backward)))
 
 (use-package exato
   :after evil
@@ -542,15 +570,15 @@
   (evil-define-motion ar/evil-avy-goto-char-2 ()
     "Jump to 2-char target."
     :type exclusive :jump t
-    (avy-goto-char-2))
+    (call-interactively #'avy-goto-char-2))
   (evil-define-motion ar/evil-avy-goto-line ()
     "Jump to visible line."
     :type line :jump t
-    (avy-goto-line))
+    (call-interactively #'avy-goto-line))
   (evil-define-motion ar/evil-avy-goto-char-timer ()
     "Jump to string target via timer."
     :type exclusive :jump t
-    (avy-goto-char-timer))
+    (call-interactively #'avy-goto-char-timer))
   (evilem-default-keybindings "gs")
   (define-key evilem-map "s" #'ar/evil-avy-goto-char-2)
   (define-key evilem-map "l" #'ar/evil-avy-goto-line)
@@ -675,8 +703,8 @@
   "c v a" '(evil-multiedit-match-all :wk "Make all cursors")
   "c v q" '(evil-multiedit-abort :wk "Undo all cursors")
   "c v r" '(evil-multiedit-toggle-or-restrict-region :wk "Restrict region")
-  "c v I" '(evil-multiedit-match-symbol-and-prev :wk "Cursors in selection (beg)")
-  "c v A" '(evil-multiedit-match-symbol-and-next :wk "Cursors in selection (end)"))
+  "c v I" '(evil-multiedit-match-symbol-and-prev :wk "Match prev symbol")
+  "c v A" '(evil-multiedit-match-symbol-and-next :wk "Match next symbol"))
 
 ;; Enchant-based JIT spell checking (jinx-mod.so prebuilt by Nix).
 (use-package jinx
@@ -707,19 +735,20 @@
 lsp flymake minibuffer config corfu vertico orderless consult embark
 denote treemacs dirvish magit evil avy anzu jinx persp nixos nixpkgs
 tokyo night jetbrainsmono nerd font pgtk wayland ui
-tramp ssh json yaml toml lsp dap ast"
+tramp ssh json yaml toml dap ast"
     "Personal vocabulary injected as `jinx-local-words' in prose buffers.")
   (defvar ar/jinx-module-ok 'unknown
     "Whether jinx's native module loaded successfully.")
   (defun ar/jinx-mode-maybe ()
     "Enable `jinx-mode' once its native module is known to work."
-    (when (eq ar/jinx-module-ok 'unknown)
+    (cond
+     ((eq ar/jinx-module-ok 'unknown)
       (setq ar/jinx-module-ok
             (condition-case nil
-                (progn (jinx-mode 1) (jinx-mode -1) t)
+                (progn (jinx-mode 1) t)
               (error nil))))
-    (when (eq ar/jinx-module-ok t)
-      (jinx-mode 1)))
+     ((eq ar/jinx-module-ok t)
+      (jinx-mode 1))))
   (add-hook 'text-mode-hook #'ar/jinx-mode-maybe)
   (defun ar/jinx-personal-words-h ()
     "Inject the personal vocabulary into prose buffers."
@@ -749,9 +778,9 @@ tramp ssh json yaml toml lsp dap ast"
         (append (alist-get 'org-mode jinx-exclude-faces)
                 '(org-level-1 org-level-2 org-level-3 org-level-4
                               org-level-5 org-level-6 org-level-7 org-level-8
-                              org-document-title org-document-info org-priority)))
-  (define-advice jinx--on (:before-while () guard-disabled-modes)
-    (not (apply #'derived-mode-p ar/jinx-disabled-modes))))
+                              org-document-title org-document-info org-priority))))
+(define-advice jinx--on (:before-while () guard-disabled-modes)
+  (not (apply #'derived-mode-p ar/jinx-disabled-modes)))
 
 (ar/define-large-file-guard jinx-mode)
 

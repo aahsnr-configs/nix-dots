@@ -19,7 +19,14 @@
 (declare-function dashboard-open "dashboard")
 (declare-function dashboard-setup-startup-hook "dashboard")
 (declare-function dashboard-insert-startupify-lists "dashboard")
+(declare-function persp-load-state-from-file "persp-mode")
+(declare-function outline-cycle "outline")
+(declare-function outline-show-subtree "outline")
+(declare-function outline-hide-subtree "outline")
+(declare-function outline-show-all "outline")
+(declare-function outline-hide-body "outline")
 
+(defvar base16-theme-256-color-source)
 (defvar ar/config-dir)
 (defvar ar-modules)
 (defvar dashboard-mode-map)
@@ -102,13 +109,15 @@
 ;; Global typography (re-applied on daemon client frames).
 (defun ar/setup-fonts (&optional frame)
   "Apply typography, baseline faces, and fontset fallbacks on GUI frames."
-  (when (display-graphic-p frame)
-    (set-face-attribute 'default nil :font "JetBrains Mono" :height 125 :weight 'medium)
-    (set-face-attribute 'fixed-pitch nil :font "JetBrains Mono" :height 125 :weight 'medium)
-    (set-face-attribute 'variable-pitch nil :font "JetBrains Mono" :height 125 :weight 'medium)
-    (set-fontset-font t '(#x25A0 . #x25FF) "Noto Sans")
-    (set-fontset-font t '(#x2600 . #x26FF) "Noto Sans")
-    (set-fontset-font t '(#x2700 . #x27BF) "Noto Sans")))
+  (let ((target (or frame (selected-frame))))
+    (when (display-graphic-p target)
+      (with-selected-frame target
+        (set-face-attribute 'default nil :font "JetBrains Mono" :height 125 :weight 'medium)
+        (set-face-attribute 'fixed-pitch nil :font "JetBrains Mono" :height 125 :weight 'medium)
+        (set-face-attribute 'variable-pitch nil :font "JetBrains Mono" :height 125 :weight 'medium)
+        (set-fontset-font t '(#x25A0 . #x25FF) "Noto Sans" target)
+        (set-fontset-font t '(#x2600 . #x26FF) "Noto Sans" target)
+        (set-fontset-font t '(#x2700 . #x27BF) "Noto Sans" target)))))
 
 (when (display-graphic-p)
   (ar/setup-fonts))
@@ -212,8 +221,8 @@
   :custom
   (colorful-only-strings 'only-prog)
   (css-fontify-colors nil)
-  :hook ((css-mode scss-mode less-css-mode html-mode
-          org-mode markdown-mode gfm-mode prog-mode)
+  :hook ((css-mode scss-mode less-css-mode html-mode web-mode
+          org-mode markdown-mode markdown-ts-mode gfm-mode prog-mode)
          . colorful-mode))
 
 (use-package rainbow-delimiters
@@ -226,6 +235,15 @@
   :custom
   (indent-bars-treesit-scope '((python function_definition class_definition))))
 
+;; Skip `indent-bars-mode' in batch and low-color TTY frames where ANSI names
+;; like "brightgreen" have no RGB value for `indent-bars--blend-colors'.
+;; Assisted-by: Antigravity:gemini-4-argon (2026-12-08)
+(define-advice indent-bars-mode (:before-while (&optional arg) guard-display)
+  (or (and arg (< (prefix-numeric-value arg) 1))
+      (and (not noninteractive)
+           (or (display-graphic-p)
+               (and (daemonp) (not (frame-parameter nil 'client)))
+               (and (display-color-p) (>= (display-color-cells) 89))))))
 (ar/define-large-file-guard indent-bars-mode)
 
 (setq truncate-string-ellipsis " ↴ ")
@@ -580,7 +598,7 @@
 
 (defun ar/popup-close-on-quit (&rest _)
   "Close the topmost popup window on `C-g'."
-  (when (and (not (region-active-p)))
+  (unless (region-active-p)
     (let ((win (catch 'top
                  (dolist (w (window-list))
                    (when (ar/popup-p w)

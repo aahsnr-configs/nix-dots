@@ -9,11 +9,20 @@
 ;;; Code:
 
 (declare-function denote-directories "denote")
+(declare-function denote-rename-file-keywords "denote")
+(declare-function denote-dired "denote")
 (declare-function evil-org-agenda-set-keys "evil-org-agenda")
 (declare-function ar/denote-insert-atomic-note-template "org-config")
+(declare-function ar/org-babel-refresh-images "org-config")
+(declare-function ar/org--babel-lazy-load "org-config")
+(declare-function org-babel-exp-src-block@lazy-load-export "org-config")
+(declare-function org-src-get-lang-mode@lazy-load-syntax "org-config")
+(declare-function org-babel-confirm-evaluate@lazy-load-execute "org-config")
 (declare-function ar/var-file "early-init")
 (declare-function ar/icons-displayable-p "core-config")
 (defvar org-babel-default-header-args:jupyter-python)
+(defvar org-timegrid-org-capture-file)
+(defvar org-timegrid-org-tag-color-alist)
 (defvar denote-last-path nil)
 (defvar org-capture-templates)
 
@@ -73,13 +82,15 @@
       (with-temp-file dir-locals
         (insert ";;; Directory Local Variables.  For more information evaluate:\n")
         (insert ";;;     (info \"(emacs) Directory Variables\")\n")
-        (let ((front-matter (concat "#+title: %s\n"
-                                    "#+date: %s\n"
-                                    "#+filetags: %s\n"
-                                    "#+identifier: %s\n"
-                                    "#+signature: %s\n"
-                                    "#+bind: denote-directory \""
-                                    silo-dir "\"\n")))
+        (let* ((safe-silo (replace-regexp-in-string
+                           "%" "%%" (prin1-to-string silo-dir) t t))
+               (front-matter (concat "#+title: %s\n"
+                                     "#+date: %s\n"
+                                     "#+filetags: %s\n"
+                                     "#+identifier: %s\n"
+                                     "#+signature: %s\n"
+                                     "#+bind: denote-directory "
+                                     safe-silo "\n")))
           (pp `((nil . ((denote-directory . ,silo-dir)
                         (denote-org-front-matter . ,front-matter))))
               (current-buffer)))))

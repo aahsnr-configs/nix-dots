@@ -14,9 +14,11 @@
   "Advise minor-mode command MODE to refuse activation in huge buffers.
 A negative or zero prefix argument bypasses the guard so the mode can
 still be toggled deliberately."
-  `(define-advice ,mode (:before-while (&optional arg) guard-large-files)
-     (or (and arg (< (prefix-numeric-value arg) 1))
-         (not (too-long-file-p)))))
+  `(progn
+     (declare-function too-long-file-p "core-config")
+     (define-advice ,mode (:before-while (&optional arg) guard-large-files)
+       (or (and arg (< (prefix-numeric-value arg) 1))
+           (not (too-long-file-p))))))
 
 (defmacro with-eval-after-load-all (features &rest body)
   "Run BODY once every feature in FEATURES has loaded.

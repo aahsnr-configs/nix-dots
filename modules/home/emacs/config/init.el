@@ -8,6 +8,10 @@
 
 ;;; Code:
 
+;; Suppress the initial echo-area message (must be a literal username in init.el).
+(unless noninteractive
+  (setq inhibit-startup-echo-area-message "ahsan"))
+
 ;; Load writable user customizations immediately (including in batch runs).
 (load custom-file 'noerror 'nomessage)
 
@@ -37,7 +41,7 @@
     vc-projects-config
     llm-config
     keybinds-config)
-  "Ordered configuration features loaded from the Nix-compiled `ar-emacs-config' package.")
+  "Ordered config features loaded from Nix-compiled `ar-emacs-config'.")
 
 (dolist (mod ar-modules)
   (require mod))

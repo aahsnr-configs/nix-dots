@@ -33,6 +33,17 @@
 (declare-function projectile-project-root "projectile" (&optional dir))
 (declare-function projectile-project-cache-file "projectile" (&optional project-root))
 (declare-function ediff-scroll-vertically "ediff")
+(declare-function magit-run-git "magit-process")
+(declare-function persp-switch "persp-mode")
+(declare-function persp-get-current "persp-mode")
+(declare-function persp-kill "persp-mode")
+(declare-function persp-name "persp-mode")
+(declare-function persp-names "persp-mode")
+(declare-function persp-next "persp-mode")
+(declare-function persp-prev "persp-mode")
+(declare-function ar/dired--no-revert-in-virtual-buffers-p "vc-projects-config")
+(declare-function ar/dired-strip-unsupported-ls-flags "vc-projects-config")
+(declare-function ar/ghostel-strip-direnv-h "vc-projects-config")
 (declare-function ediff-toggle-help "ediff")
 (declare-function ar/git-timemachine-setup "vc-projects-config")
 (declare-function ar/git-timemachine-teardown "vc-projects-config")
@@ -86,16 +97,6 @@
   (add-hook 'magit-log-wash-summary-hook #'hl-todo-search-and-highlight t)
   (add-hook 'magit-revision-wash-message-hook #'hl-todo-search-and-highlight t))
 
-(use-package code-review
-  :after (magit forge)
-  :init
-  (require 'eieio-core)
-  (unless (find-class 'emacsql-sqlite-connection nil)
-    (require 'emacsql-sqlite-builtin)
-    (defclass emacsql-sqlite-connection (emacsql-sqlite-builtin-connection) ()))
-  :commands (code-review-forge-pr-at-point
-             code-review-start))
-
 (use-package orgit
   :after (magit org))
 
@@ -126,7 +127,7 @@
         (kill-local-variable 'ar/diff-hl-was-active))
       (read-only-mode -1)))
   (add-hook 'git-timemachine-mode-hook #'ar/git-timemachine-setup)
-  (advice-add #'git-timemachine-quit :after #'ar/git-timemachine-teardown))
+  (advice-add #'git-timemachine-quit :before #'ar/git-timemachine-teardown))
 
 (use-package git-link
   :defer t
@@ -153,9 +154,10 @@
 
 ;;; Version control dashboard transient and SPC g bindings
 (defun ar/magit-stage-all ()
-  "Stage all changes in the project (equivalent to `git add .')."
+  "Stage all changes in the repository (equivalent to `git add -A')."
   (interactive)
-  (magit-run-git "add" ".")
+  (require 'magit)
+  (magit-run-git "add" "-A")
   (message "Staged all changes."))
 
 (with-eval-after-load 'transient
@@ -250,11 +252,12 @@
   (defun ar/dired-strip-unsupported-ls-flags ()
     "Strip GNU-specific ls flags over TRAMP to prevent blank remote listings."
     (when (file-remote-p default-directory)
-      (let ((switches dired-actual-switches))
-        (setq switches (replace-regexp-in-string "--group-directories-first" "" switches))
-        (setq switches (replace-regexp-in-string "-v" "" switches))
-        (setq switches (replace-regexp-in-string "  +" " " (string-trim switches)))
-        (setq-local dired-actual-switches switches))))
+      (setq-local dired-actual-switches
+                  (mapconcat #'identity
+                             (seq-remove (lambda (tok)
+                                           (member tok '("--group-directories-first" "-v")))
+                                         (split-string dired-actual-switches))
+                             " "))))
   (add-hook 'dired-before-readin-hook #'ar/dired-strip-unsupported-ls-flags)
   (setq dired-guess-shell-alist-user
         '(("\\.pdf\\'" "xdg-open" "evince" "zathura")
@@ -440,6 +443,14 @@
   (wdired-create-parent-directories t))
 
 ;;; Treemacs
+(defcustom ar/treemacs-git-mode 'simple
+  "Type of git integration for `treemacs-git-mode'."
+  :type '(choice (const :tag "Only highlight files" simple)
+                 (const :tag "Highlight files and directories" extended)
+                 (const :tag "Same as extended, but async" deferred)
+                 (const :tag "Disabled" nil))
+  :group 'ar)
+
 (use-package treemacs
   :defer t
   :commands (treemacs treemacs-find-file treemacs-select-window)
@@ -451,21 +462,15 @@
         treemacs-last-error-persist-file (ar/var-file "treemacs/persist-error"))
   :config
   (treemacs-follow-mode -1)
-  (defcustom ar/treemacs-git-mode 'simple
-    "Type of git integration for `treemacs-git-mode'."
-    :type '(choice (const :tag "Only highlight files" simple)
-                   (const :tag "Highlight files and directories" extended)
-                   (const :tag "Same as extended, but async" deferred)
-                   (const :tag "Disabled" nil))
-    :group 'ar)
-  (when ar/treemacs-git-mode
-    (when (and (memq ar/treemacs-git-mode '(deferred extended))
-               (not treemacs-python-executable)
-               (not (executable-find "python3")))
-      (setq ar/treemacs-git-mode 'simple))
-    (treemacs-git-mode ar/treemacs-git-mode)
+  (when-let* ((effective-mode
+               (if (and (memq ar/treemacs-git-mode '(deferred extended))
+                        (not treemacs-python-executable)
+                        (not (executable-find "python3")))
+                   'simple
+                 ar/treemacs-git-mode)))
+    (treemacs-git-mode effective-mode)
     (setq treemacs-collapse-dirs
-          (if (memq ar/treemacs-git-mode '(extended deferred))
+          (if (memq effective-mode '(extended deferred))
               3
             0))))
 
@@ -527,7 +532,7 @@
   (project-vc-cache-timeout '((nil . 5)))
   (project-vc-non-essential-cache-timeout '((nil . 30)))
   (project-prune-zombie-projects
-   '((project-prompt-project-dir . file-directory-p)))
+   '((prompt . project-prune-zombies-default)))
   (project-list-exclude '("/tmp/" "/dev/shm/"))
   :config
   (with-eval-after-load 'consult
@@ -539,7 +544,7 @@
     (setq consult-dir-project-list-function #'project-known-project-roots)))
 
 (defun ar/projectile-project-root-from-project (dir)
-  "Return the project.el root for DIR without recursing through `project-projectile'."
+  "Return the project.el root for DIR without recursing via Projectile."
   (let ((project-find-functions (remq #'project-projectile
                                       project-find-functions)))
     (when-let* ((project (project-current nil dir)))
@@ -610,10 +615,10 @@
   "Show recently opened files scoped to the current project."
   (interactive)
   (if-let* ((proj (project-current)))
-      (let* ((root (project-root proj))
+      (let* ((root (file-name-as-directory (expand-file-name (project-root proj))))
              (files (seq-filter
-                     (lambda (f) (string-prefix-p root f))
-                     recentf-list)))
+                     (lambda (f) (string-prefix-p root (expand-file-name f)))
+                     (bound-and-true-p recentf-list))))
         (if files
             (find-file (completing-read "Recent in project: " files nil t))
           (message "No recent files in this project.")))
@@ -913,7 +918,7 @@
                  (window-parameters (no-delete-other-windows . t))))
   (add-to-list 'ghostel-eval-cmds '("magit-status-setup-buffer" magit-status-setup-buffer))
   (defun ar/ghostel-strip-direnv-h ()
-    "Drop DIRENV_* from buffer-local `process-environment' before ghostel spawns a shell."
+    "Drop DIRENV_* from `process-environment' before spawning a ghostel shell."
     (setq-local process-environment
                 (seq-remove (lambda (env) (string-prefix-p "DIRENV_" env))
                             process-environment)))
@@ -933,7 +938,8 @@
 (defun ar/ghostel-compile-setup-h ()
   "Route compilation buffers through ghostel when it is available."
   (when (require 'ghostel-compile nil t)
-    (ghostel-compile-global-mode 1)))
+    (ghostel-compile-global-mode 1)
+    (remove-hook 'compilation-mode-hook #'ar/ghostel-compile-setup-h)))
 
 (add-hook 'compilation-mode-hook #'ar/ghostel-compile-setup-h)
 

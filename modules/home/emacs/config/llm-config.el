@@ -58,7 +58,7 @@ Does not inspect login state, credentials, or network availability."
                    (cond
                     ((let ((k (getenv "GEMINI_API_KEY"))) (and k (not (string-empty-p k))))
                      "SET (env)")
-                    ((file-readable-p "/run/agenix/gemini-api-key")
+                    ((ar/llm-read-secret-file "/run/agenix/gemini-api-key")
                      "SET (/run/agenix/gemini-api-key)")
                     (t "unset (auth-source/OAuth)"))))
     (princ "\nGemini CLI (ACP): run `gemini' once to authenticate with Google OAuth.\n")
@@ -66,7 +66,7 @@ Does not inspect login state, credentials, or network availability."
     (princ "gptel (Gemini API): set GEMINI_API_KEY, enable nixDots.secrets.geminiApiKey, or use ~/.authinfo.gpg.\n")))
 
 (defun ar/llm-gemini-key ()
-  "Resolve Gemini API key from GEMINI_API_KEY, agenix secret file, or `auth-source'."
+  "Resolve Gemini API key from env, agenix secret file, or `auth-source'."
   (or (let ((env-key (getenv "GEMINI_API_KEY")))
         (and env-key (not (string-empty-p env-key)) env-key))
       (ar/llm-read-secret-file "/run/agenix/gemini-api-key")

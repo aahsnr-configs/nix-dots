@@ -83,8 +83,7 @@
 ;; lookup: dumb-jump ripgrep fallback for xref.
 (use-package dumb-jump
   :defer t
-  :commands (dumb-jump-xref-activate
-             dumb-jump-go-prefer-external)
+  :commands (dumb-jump-xref-activate)
   :init
   (add-hook 'xref-backend-functions #'dumb-jump-xref-activate)
   :custom
@@ -95,7 +94,7 @@
   :defer t)
 
 (ar/global-leader
-  "c g x" '(dumb-jump-go-prefer-external :wk "Definition (external)"))
+  "c g x" '(xref-find-definitions-other-window :wk "Definition (other window)"))
 
 ;; gptel companions (use the Gemini backend configured in llm-config).
 (use-package gptel-quick
@@ -148,7 +147,8 @@
 
 (use-package org-pdftools
   :after org
-  :commands (org-pdftools-get-link org-pdftools-open))
+  :config
+  (org-pdftools-setup-link))
 
 (provide 'tools-config)
 ;;; tools-config.el ends here

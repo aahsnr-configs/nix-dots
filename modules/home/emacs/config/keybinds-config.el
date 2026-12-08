@@ -12,6 +12,11 @@
 
 (defvar ar/config-dir)
 
+(declare-function ar/escape-key "core-config")
+(declare-function ar/global-zoom-in "ui-config")
+(declare-function ar/global-zoom-out "ui-config")
+(declare-function ar/global-zoom-reset "ui-config")
+
 ;; Unified escape and minibuffer history binding.
 (defvar ar/minibuffer-escape-maps
   '(minibuffer-local-map
@@ -27,7 +32,8 @@
 (dolist (map-sym ar/minibuffer-escape-maps)
   (when (boundp map-sym)
     (define-key (symbol-value map-sym) (kbd "<escape>") #'ar/escape-key)
-    (define-key (symbol-value map-sym) (kbd "C-s") #'consult-history)))
+    (unless (eq map-sym 'minibuffer-local-isearch-map)
+      (define-key (symbol-value map-sym) (kbd "C-s") #'consult-history))))
 
 (general-define-key
  :states '(normal visual motion)
@@ -39,9 +45,10 @@
   (find-file ar/config-dir))
 
 (defun ar/open-init-file ()
-  "Open user init.el."
+  "Open editable `init.el' from `ar/config-dir', falling back to `user-init-file'."
   (interactive)
-  (find-file user-init-file))
+  (let ((repo-init (expand-file-name "config/init.el" ar/config-dir)))
+    (find-file (if (file-exists-p repo-init) repo-init user-init-file))))
 
 (ar/global-leader
   ;; File operations (SPC f).

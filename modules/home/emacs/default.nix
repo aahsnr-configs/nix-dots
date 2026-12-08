@@ -14,7 +14,7 @@
     lib.concatStringsSep "\n"
     (lib.mapAttrsToList
       (name: hex: ''(defconst ar/color-${name} ${builtins.toJSON hex} "Stylix palette color `${name}'.")'')
-      (lib.filterAttrs (name: val: builtins.isString val && lib.hasPrefix "base" name)
+      (lib.filterAttrs (name: val: builtins.isString val && builtins.match "base[0-9A-Fa-f]{2}" name != null)
         config.lib.stylix.colors.withHashtag));
 
   nixEnvEl = ''
@@ -109,7 +109,7 @@ in {
       (emacsPackagesLib.mkCustomPackages final prev)
       // (emacsOverrides final prev)
       // {
-        ar-emacs-config = prev.trivialBuild {
+        ar-emacs-config = final.trivialBuild {
           pname = "ar-emacs-config";
           version = "1.0.0";
           src = configSrc;
@@ -131,7 +131,7 @@ in {
 
   stylix.targets.emacs = {
     enable = true;
-    # Keep ar/setup-fonts (JetBrainsMono Nerd Font + Noto Sans symbol fallbacks)
+    # Keep ar/setup-fonts (JetBrains Mono + Symbols Nerd Font Mono + Noto Sans symbol fallbacks)
     fonts.enable = false;
   };
 
