@@ -6,6 +6,10 @@
   overrides = import ./overrides.nix {inherit pkgs;};
   lock = builtins.fromJSON (builtins.readFile ./lock.json);
 
+  missingScriptOverrides = lib.filter (
+    name: (lock.packages or {}) ? ${name} && !(overrides ? ${name})
+  ) (manifest.scriptPackages or []);
+
   mkTlnetPkg = name: meta: let
     tarName = "${name}.r${toString meta.revision}.tar.xz";
     src = pkgs.fetchurl {
@@ -23,20 +27,19 @@
       preHook = ''
         export out="''${out:-$tex}"
       '';
+      dontUnpack = true;
       dontConfigure = true;
       dontBuild = true;
-      sourceRoot = ".";
       installPhase = ''
         runHook preInstall
         mkdir -p "$tex"
-        if [ -d texmf-dist ]; then
-          cp -r texmf-dist/. "$tex/"
-        else
-          for dir in tex fonts dvips metapost metafont bibtex makeindex scripts omega asymptote source; do
-            if [ -d "$dir" ]; then
-              cp -r "$dir" "$tex/"
-            fi
-          done
+        tar -xf "$src" -C "$tex" \
+          --exclude='./tlpkg' --exclude='tlpkg' \
+          --exclude='./source' --exclude='source' \
+          --keep-old-files
+        if [ -d "$tex/texmf-dist" ]; then
+          cp -r "$tex/texmf-dist/." "$tex/"
+          rm -rf "$tex/texmf-dist"
         fi
         runHook postInstall
       '';
@@ -54,6 +57,7 @@
       meta = {
         description = meta.shortdesc or "Upstream TeX Live package ${name}";
         homepage = "https://ctan.org/pkg/${name}";
+        outputsToInstall = [];
         platforms = lib.platforms.all;
       };
     };
@@ -68,10 +72,13 @@
         pkgs.fetchFromGitHub {
           inherit (meta) owner repo rev hash;
         }
-      else
+      else if meta.fetcher == "git"
+      then
         pkgs.fetchgit {
           inherit (meta) url rev hash;
-        };
+        }
+      else
+        throw "modules/home/texlive/upstream: unsupported customSources fetcher '${toString meta.fetcher}' for '${name}'";
     subdir = meta.subdir or ".";
     base = pkgs.stdenvNoCC.mkDerivation {
       pname = name;
@@ -89,8 +96,15 @@
         if [ -d "${subdir}/tex" ]; then
           cp -r "${subdir}/tex" "$tex/"
         else
-          find "${subdir}" -maxdepth 2 \( -name '*.sty' -o -name '*.cls' -o -name '*.def' -o -name '*.cfg' -o -name '*.clo' \) \
-            -exec cp -t "$tex/tex/latex/${name}" {} +
+          found=0
+          while IFS= read -r -d "" f; do
+            cp "$f" "$tex/tex/latex/${name}/"
+            found=1
+          done < <(find "${subdir}" -maxdepth 2 \( -name '*.sty' -o -name '*.cls' -o -name '*.def' -o -name '*.cfg' -o -name '*.clo' \) -print0)
+          if [ "$found" -eq 0 ]; then
+            echo "error: no TeX files found under '${subdir}' for customSources.${name}" >&2
+            exit 1
+          fi
         fi
         runHook postInstall
       '';
@@ -100,6 +114,11 @@
             map (dep: upstreamPackages.${dep} or ps.${dep} or null) (meta.deps or [])
           );
       };
+      meta = {
+        description = meta.shortdesc or "Custom upstream TeX Live package ${name}";
+        outputsToInstall = [];
+        platforms = lib.platforms.all;
+      };
     };
     overrideFn = overrides.${name} or (p: p);
   in
@@ -108,10 +127,12 @@
   tlnetPackages = lib.mapAttrs mkTlnetPkg (lock.packages or {});
   customPackages = lib.mapAttrs mkCustomPkg (lock.customSources or {});
   upstreamPackages = tlnetPackages // customPackages;
-in {
-  packages = upstreamPackages;
-  selected =
-    (lib.attrValues tlnetPackages)
-    ++ (lib.attrValues customPackages);
-  inherit (manifest) baseScheme;
-}
+in
+  assert lib.assertMsg ((lock.schemaVersion or null) == 1)
+  "modules/home/texlive/upstream/lock.json: expected schemaVersion 1";
+  assert lib.assertMsg (missingScriptOverrides == [])
+  "modules/home/texlive/upstream: scriptPackages missing entries in overrides.nix: ${lib.concatStringsSep ", " missingScriptOverrides}"; {
+    packages = upstreamPackages;
+    selected = lib.attrValues upstreamPackages;
+    inherit (manifest) baseScheme;
+  }
