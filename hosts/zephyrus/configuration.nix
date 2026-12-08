@@ -1,11 +1,10 @@
-# Host-specific NixOS configuration for `zephyrus` (ASUS ROG Zephyrus G14 GA401, RTX 3050).
+# Host-specific NixOS configuration for `zephyrus` (ASUS ROG Zephyrus G14 GA401, AMD + RTX 3050 Ti).
 {...}: {
   boot = {
-    initrd.luks.devices."luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8".device = "/dev/disk/by-uuid/f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
-    resumeDevice = "/dev/mapper/luks-f3d8460b-b00c-4eba-ac46-e1b8478a46c8";
     extraModprobeConfig = ''
       options kvm_amd nested=1
     '';
+    loader.systemd-boot.configurationLimit = 30;
   };
 
   hardware.nvidia.powerManagement.finegrained = true;
@@ -56,6 +55,16 @@
     SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", ENV{DEVTYPE}=="drm_minor", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x1002", SYMLINK+="dri/amd-igpu"
     SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", ENV{DEVTYPE}=="drm_minor", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x10de", SYMLINK+="dri/nvidia-dgpu"
   '';
+
+  # Bazzite-inspired gaming stack tuned for Optimus laptop (`zephyrus`).
+  # Keep LACT disabled so `lactd` does not hold the RTX 3050 Ti awake in D0 (LACT#828).
+  nixDots.gaming = {
+    enable = true;
+    scx.enable = true;
+    lact.enable = false;
+    inputRemapper.enable = true;
+    peripherals.openRgb = false;
+  };
 
   # Never trigger heavy nightly nixos-rebuild catch-up builds on battery power.
   # Note: with Persistent=true, a run skipped on battery does not retry later that day on AC.

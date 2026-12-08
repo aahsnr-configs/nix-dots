@@ -267,7 +267,10 @@
     };
     overlays.default = import ./overlays;
     packages.${system} = upstreamPackages;
-    diskoConfigurations.aevora = import ./hosts/aevora/disko.nix;
+    diskoConfigurations = {
+      aevora = import ./hosts/aevora/disko.nix;
+      zephyrus = import ./hosts/zephyrus/disko.nix;
+    };
     checks.${system} = import ./nix/checks {
       inherit inputs self;
       pkgs = pkgsUnfree;

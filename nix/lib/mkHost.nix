@@ -43,11 +43,16 @@
 
   aevoraModules = aevoraCommonModules ++ [../../hosts/aevora/disko.nix];
 
-  zephyrusModules = [
+  zephyrusCommonModules = [
     ../../hosts/zephyrus/hardware-configuration.nix
+    inputs.disko.nixosModules.disko
     nixos-hardware.nixosModules.asus-zephyrus-ga401
+    ../../hosts/zephyrus/storage.nix
+    ../../hosts/zephyrus/preservation.nix
     ../../hosts/zephyrus/configuration.nix
   ];
+
+  zephyrusModules = zephyrusCommonModules ++ [../../hosts/zephyrus/disko.nix];
 
   mkHost = {
     hostName,
@@ -85,6 +90,7 @@ in {
     sharedBaseModules
     aevoraCommonModules
     aevoraModules
+    zephyrusCommonModules
     zephyrusModules
     mkHost
     mkAevoraUsb

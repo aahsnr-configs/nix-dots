@@ -1,5 +1,5 @@
 # User-space Bazzite-inspired gaming tools and launchers.
-# Automatically enabled only on hosts where nixDots.gaming.enable = true (aevora).
+# Automatically enabled on hosts where nixDots.gaming.enable = true (`aevora` and `zephyrus`).
 {
   lib,
   pkgs,
