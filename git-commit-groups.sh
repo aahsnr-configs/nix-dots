@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Commit the current nix-dots working tree in logical groups.
-# Generated 2026-12-06 for repo: ~/Git/configs/nix-dots (branch: master)
+# Generated 2026-12-08 for repo: ~/Git/configs/nix-dots (branch: master)
 #
 # Usage:
 #   git-commit-groups.sh [--dry-run] [--no-push]
@@ -50,57 +50,45 @@ commit_group() {
   git commit -m "$msg"
 }
 
-# 1. Flake input pins and lockfile (agent-skills, SHA-pinned skill repos incl. ponytail-skills)
-commit_group "chore(flake): update skill inputs and pin ponytail-skills" \
+# 1. Single-list upstream tracker (`pkgs/manifest.nix` + `pkgs/lock.json` + `pkgs/update.py`), overlay, flake wiring & contract check
+commit_group "refactor(pkgs): replace pkgs/by-name with single-list manifest.nix, lock.json, and pkgs/update.py" \
+  pkgs/manifest.nix \
+  pkgs/lock.json \
+  pkgs/lib.nix \
+  pkgs/default.nix \
+  pkgs/update.py \
+  pkgs/by-name/brave/package.nix \
+  pkgs/by-name/brave-origin/package.nix \
+  scripts/update-upstream-packages.py \
+  overlays/default.nix \
   flake.nix \
-  flake.lock
+  nix/checks/contracts/upstream-packages.nix
 
-# 2. Declarative strict-allowlist Agent Skills and OpenCode v2 Home Manager modules
-commit_group "feat(skills): add declarative allowlisted skills and OpenCode v2 modules" \
-  modules/home/default.nix \
-  modules/home/skills/default.nix \
-  modules/home/skills/approved.nix \
-  modules/home/skills/local/README.md \
-  modules/home/opencode/default.nix
+# 2. Scheduled & manifest-triggered GitHub Actions updater workflow with auto-merge fallback
+commit_group "ci(pkgs): trigger upstream updates on manifest changes with auto-merge" \
+  .github/workflows/upstream-packages-update.yml
 
-# 3. Remove legacy vendored repo-local .agents/skills copies (replaced by declarative bundle)
-commit_group "chore(skills): remove vendored repo-local .agents/skills directory" \
-  .agents/skills
+# 3. TeX Live upstream tracker fixes (archive-first tlpdb, tar extraction, texlua/perl overrides, git customSources)
+commit_group "fix(texlive): harden archive-first tlpdb updates, extraction, and script overrides" \
+  modules/home/texlive/upstream/builder.nix \
+  modules/home/texlive/upstream/overrides.nix \
+  modules/home/texlive/upstream/update.py
 
-# 4. Antigravity plugin stack scoping (disable context-mode by default, scope lean-ctx MCP-only,
-#    add rtk/lean-ctx/billion-context configs, and plain-English concise AGENTS.md)
-commit_group "feat(antigravity): scope plugin stack, add bili config, and tighten AGENTS.md" \
-  modules/home/antigravity/AGENTS.md \
-  modules/home/antigravity/app.nix \
-  modules/home/antigravity/default.nix \
-  modules/home/antigravity/plugins.nix
-
-# 5. VS Code: symlink Nix-packaged agy CLI for Google.google-antigravity extension
-commit_group "feat(vscode): symlink Nix-packaged agy CLI and update contract check" \
+# 4. Simplified VS Code module (native programs.vscode, flake-first extensions, targeted keybindings & contract check)
+commit_group "refactor(vscode): simplify module, use flake-first extensions, and fix keybindings" \
   modules/home/vscode/default.nix \
+  modules/home/vscode/extensions.nix \
+  modules/home/vscode/settings.nix \
+  modules/home/vscode/keybindings.nix \
+  modules/home/vscode/default-unbinds.nix \
+  modules/home/vscode/defaults-linux.json \
+  modules/home/vscode/extension-unbinds.nix \
   nix/checks/contracts/vscode-home-eval.nix
 
-# 6. Contract evaluation suites, Nix lint paths, and CI workflow wiring
-commit_group "test(agents): add skills contract suite, update agent checks, and wire CI" \
-  nix/checks/contracts/agent-home-eval.nix \
-  nix/checks/contracts/skills-home-eval.nix \
-  nix/checks/default.nix \
-  nix/checks/artifacts/toolchains.nix \
-  .github/workflows/ci.yml
-
-# 7. Core docs synced for declarative skills, OpenCode, and updated Antigravity stack
-commit_group "docs: sync Instructions, AGENTS.md, and antigravity-skills guide" \
-  AGENTS.md \
-  docs/Instructions.md \
-  docs/antigravity-skills.md
-
-# 8. Reference notes, architecture diagram, skills comparison, and RTK sample plugin
-commit_group "docs: add Antigravity plugin notes, RTK reference bundle, and skills comparison" \
-  docs/.agents/plugins/rtk \
-  docs/antigravity-plugins-architecture.png \
-  docs/how_to_make_them_equal_or_measure_the_exact_gap.md \
-  docs/plugins.md \
-  skills.md
+# 5. Documentation synced with single-list pkgs tracker, TeX Live CLI, and simplified VS Code module
+commit_group "docs: sync pkgs/README.md and docs/Instructions.md" \
+  pkgs/README.md \
+  docs/Instructions.md
 
 [[ $DRY_RUN -eq 1 ]] && exit 0
 
