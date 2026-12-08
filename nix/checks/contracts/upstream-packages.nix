@@ -175,7 +175,14 @@
         };
       };
     };
-  synthFinal = synthPrev // (upstreamLib.mkOverlay {manifest = synthManifest; lock = synthLock;} synthFinal synthPrev);
+  synthFinal =
+    synthPrev
+    // (upstreamLib.mkOverlay {
+        manifest = synthManifest;
+        lock = synthLock;
+      }
+      synthFinal
+      synthPrev);
 
   # Dynamic overlay check over all real active locked entries (zero hardcoded package names).
   activeTopNames = builtins.filter (
@@ -183,10 +190,18 @@
   ) (builtins.attrNames locked);
   stubOlderPrev =
     pkgs
-    // builtins.listToAttrs (map (n: {name = n; value = pkgs.${n} // {version = "0.0.1";};}) activeTopNames);
+    // builtins.listToAttrs (map (n: {
+        name = n;
+        value = pkgs.${n} // {version = "0.0.1";};
+      })
+      activeTopNames);
   stubNewerPrev =
     pkgs
-    // builtins.listToAttrs (map (n: {name = n; value = pkgs.${n} // {version = "9999.0.0";};}) activeTopNames);
+    // builtins.listToAttrs (map (n: {
+        name = n;
+        value = pkgs.${n} // {version = "9999.0.0";};
+      })
+      activeTopNames);
   appliedOlder = overlay pkgs stubOlderPrev;
   appliedNewer = overlay pkgs stubNewerPrev;
 
@@ -205,15 +220,18 @@
     guardPrefersNixpkgsOnEqual = guardEqual.tag == "nixpkgs";
     overlayTopLevelWorks = synthFinal.topPkg.version == "2.0.0";
     overlayPythonPackageOverridesWorks =
-      synthFinal.python3.pkgs.pyPkg.version == "3.0.0"
+      synthFinal.python3.pkgs.pyPkg.version
+      == "3.0.0"
       && synthFinal.python3.pkgs.pyPkg.tag == "py-overridden"
       && synthFinal.python3Packages.pyPkg.version == "3.0.0"
       && synthFinal.python3Packages.pySibling.version == "1.0.0";
     overlayOverrideScopeWorks =
-      synthFinal.scopedSet.scPkg.version == "4.0.0"
+      synthFinal.scopedSet.scPkg.version
+      == "4.0.0"
       && synthFinal.scopedSet.scSibling.version == "1.0.0";
     overlayNestedAttrsetWorks =
-      synthFinal.nestedSet.deep.leaf.version == "5.0.0"
+      synthFinal.nestedSet.deep.leaf.version
+      == "5.0.0"
       && synthFinal.nestedSet.deep.sibling.version == "1.0.0";
     overlayIgnoresRemovedManifestEntry = synthFinal.removedPkg.version == "1.0.0";
     overlayUpgradesAllRealOlder =

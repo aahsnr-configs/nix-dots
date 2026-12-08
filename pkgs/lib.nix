@@ -237,12 +237,14 @@ let
   }: final: prev: let
     inherit (prev) lib;
     active = activeEntries {inherit lib manifest lock;};
-    items = lib.mapAttrsToList (
-      attrPath: entry: {
-        inherit attrPath entry;
-        parts = lib.splitString "." attrPath;
-      }
-    ) active;
+    items =
+      lib.mapAttrsToList (
+        attrPath: entry: {
+          inherit attrPath entry;
+          parts = lib.splitString "." attrPath;
+        }
+      )
+      active;
     topItems = builtins.filter (i: builtins.length i.parts == 1) items;
     nestedItems = builtins.filter (i: builtins.length i.parts > 1) items;
     nestedByHead = lib.groupBy (i: builtins.head i.parts) nestedItems;
@@ -291,40 +293,42 @@ let
         group
       );
 
-    nestedAttrsList = lib.mapAttrsToList (
-      head: group: let
-        allDepthTwo = lib.all (i: builtins.length i.parts == 2) group;
-        pyMatch = builtins.match "^(python3[0-9]*)Packages$" head;
-        pyAttr =
-          if pyMatch != null
-          then builtins.head pyMatch
-          else null;
-        subItems = map (i: i // {parts = builtins.tail i.parts;}) group;
-      in
-        if !(prev ? ${head})
-        then {}
-        else if pyAttr != null && allDepthTwo && (prev ? ${pyAttr}) && (prev.${pyAttr} ? override)
-        then {
-          ${pyAttr} = prev.${pyAttr}.override (old: {
-            packageOverrides =
-              lib.composeExtensions
-              (old.packageOverrides or (_: _: {}))
-              (mkLeafOverlay group);
-          });
-          ${head} = final.${pyAttr}.pkgs;
-        }
-        else if allDepthTwo && (prev.${head} ? overrideScope)
-        then {
-          ${head} = prev.${head}.overrideScope (mkLeafOverlay group);
-        }
-        else {
-          ${head} = applyNested {
-            inherit lib final;
-            container = prev.${head};
-            items = subItems;
-          };
-        }
-    ) nestedByHead;
+    nestedAttrsList =
+      lib.mapAttrsToList (
+        head: group: let
+          allDepthTwo = lib.all (i: builtins.length i.parts == 2) group;
+          pyMatch = builtins.match "^(python3[0-9]*)Packages$" head;
+          pyAttr =
+            if pyMatch != null
+            then builtins.head pyMatch
+            else null;
+          subItems = map (i: i // {parts = builtins.tail i.parts;}) group;
+        in
+          if !(prev ? ${head})
+          then {}
+          else if pyAttr != null && allDepthTwo && (prev ? ${pyAttr}) && (prev.${pyAttr} ? override)
+          then {
+            ${pyAttr} = prev.${pyAttr}.override (old: {
+              packageOverrides =
+                lib.composeExtensions
+                (old.packageOverrides or (_: _: {}))
+                (mkLeafOverlay group);
+            });
+            ${head} = final.${pyAttr}.pkgs;
+          }
+          else if allDepthTwo && (prev.${head} ? overrideScope)
+          then {
+            ${head} = prev.${head}.overrideScope (mkLeafOverlay group);
+          }
+          else {
+            ${head} = applyNested {
+              inherit lib final;
+              container = prev.${head};
+              items = subItems;
+            };
+          }
+      )
+      nestedByHead;
   in
     lib.foldl' (acc: set: acc // set) topAttrs nestedAttrsList;
 
