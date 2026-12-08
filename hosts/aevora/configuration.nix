@@ -29,7 +29,7 @@
     loader.systemd-boot.configurationLimit = 30;
   };
 
-  # Bazzite-inspired desktop gaming stack (aevora only).
+  # Bazzite-inspired desktop gaming stack (`aevora` desktop enables LACT + OpenRGB).
   nixDots.gaming = {
     enable = true;
     scx.enable = true;
@@ -37,7 +37,4 @@
     inputRemapper.enable = true;
     peripherals.openRgb = true;
   };
-
-  # Btrfs bees handles block-level deduplication across /nix on aevora.
-  nix.settings.auto-optimise-store = false;
 }
