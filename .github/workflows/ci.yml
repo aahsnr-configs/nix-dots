@@ -69,8 +69,8 @@ jobs:
           # writing builtins.path/cleanSourceWith copies (such as Hyprland's source
           # tree) that upstream flakes read at eval time.
           nix eval --no-write-lock-file --json \
-            --apply 'cfgs: { aevora = cfgs.aevora.config.system.build.toplevel.drvPath; zephyrus = cfgs.zephyrus.config.system.build.toplevel.drvPath; }' \
-            .#nixosConfigurations >/dev/null
+            --apply 'f: { aevora = f.nixosConfigurations.aevora.config.system.build.toplevel.drvPath; zephyrus = f.nixosConfigurations.zephyrus.config.system.build.toplevel.drvPath; skills = f.checks.x86_64-linux.eval-skills-home.drvPath; }' \
+            .# >/dev/null
           nix flake check --no-build
 
       - name: Closure Intelligence & CachyOS Kernel Cache-Hit Guard
