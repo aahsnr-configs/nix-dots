@@ -212,7 +212,7 @@ def main() -> int:
             print(f"  would compile: {km}", file=sys.stderr)
         print(
             "Aborting fast instead of burning hours compiling the kernel. "
-            "Wait for lantian cache propagation or run via Topology B (hetzner-burst).",
+            "Wait for lantian cache propagation or re-run with fail_on_kernel_miss=false.",
             file=sys.stderr,
         )
         return 3

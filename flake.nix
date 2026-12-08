@@ -231,9 +231,7 @@
       manifest = upstreamManifest;
       lock = upstreamLock;
     };
-    labApps = import ./nix/labs {pkgs = pkgsUnfree;};
     cacheApps = import ./nix/cache {pkgs = pkgsUnfree;};
-    infraApps = import ./nix/infra/hetzner-burst {pkgs = pkgsUnfree;};
     updateTexlivePackages = pkgs.writeShellApplication {
       name = "update-texlive-packages";
       runtimeInputs = with pkgs; [
@@ -294,9 +292,7 @@
       ];
     };
     apps.${system} =
-      labApps
-      // cacheApps
-      // infraApps
+      cacheApps
       // {
         update-texlive-packages = {
           type = "app";

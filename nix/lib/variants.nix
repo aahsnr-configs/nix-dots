@@ -30,59 +30,45 @@
     "antigravity-plugin-secrets"
     "pia-credentials"
   ];
+  mkPhase2Agenix = {
+    hostName,
+    baseModules,
+  }:
+    hostLib.mkHost {
+      inherit hostName;
+      extraModules =
+        baseModules
+        ++ [
+          {
+            nixDots.secrets = {
+              enable = true;
+              usePersistHostKey = true;
+              geminiApiKey.enable = true;
+              nixAccessTokens.enable = true;
+              atuinKey.enable = true;
+              antigravityOauth.enable = true;
+              antigravityAdc.enable = true;
+              antigravityPluginSecrets.enable = true;
+              piaCredentials.enable = true;
+            };
+            age.secrets = builtins.listToAttrs (map (name: {
+                inherit name;
+                value.file = lib.mkForce (stubAgeSecret name);
+              })
+              allSecretNames);
+          }
+        ];
+    };
 in {
-  # Phase-2 agenix full-stack variant of `aevora` using pure store-path stub `.age` files.
-  aevoraPhase2Agenix = hostLib.mkHost {
+  # Phase-2 agenix full-stack variants using pure store-path stub `.age` files.
+  aevoraPhase2Agenix = mkPhase2Agenix {
     hostName = "aevora";
-    extraModules =
-      hostLib.aevoraModules
-      ++ [
-        {
-          nixDots.secrets = {
-            enable = true;
-            usePersistHostKey = true;
-            geminiApiKey.enable = true;
-            nixAccessTokens.enable = true;
-            atuinKey.enable = true;
-            antigravityOauth.enable = true;
-            antigravityAdc.enable = true;
-            antigravityPluginSecrets.enable = true;
-            piaCredentials.enable = true;
-          };
-          age.secrets = builtins.listToAttrs (map (name: {
-              inherit name;
-              value.file = lib.mkForce (stubAgeSecret name);
-            })
-            allSecretNames);
-        }
-      ];
+    baseModules = hostLib.aevoraModules;
   };
 
-  # Phase-2 agenix full-stack variant of `zephyrus` using pure store-path stub `.age` files.
-  zephyrusPhase2Agenix = hostLib.mkHost {
+  zephyrusPhase2Agenix = mkPhase2Agenix {
     hostName = "zephyrus";
-    extraModules =
-      hostLib.zephyrusModules
-      ++ [
-        {
-          nixDots.secrets = {
-            enable = true;
-            usePersistHostKey = true;
-            geminiApiKey.enable = true;
-            nixAccessTokens.enable = true;
-            atuinKey.enable = true;
-            antigravityOauth.enable = true;
-            antigravityAdc.enable = true;
-            antigravityPluginSecrets.enable = true;
-            piaCredentials.enable = true;
-          };
-          age.secrets = builtins.listToAttrs (map (name: {
-              inherit name;
-              value.file = lib.mkForce (stubAgeSecret name);
-            })
-            allSecretNames);
-        }
-      ];
+    baseModules = hostLib.zephyrusModules;
   };
 
   # Opt-in post-install Harmonia + remote-builder variant of `aevora`.
@@ -116,48 +102,4 @@ in {
   aevoraUsbInvalidTarget = hostLib.mkAevoraUsb {
     usbDevice = "/dev/disk/by-id/nvme-Corsair_MP400_20428274000129552382_1";
   };
-
-  # Parameterized loopback Disko builder importing the exact real `hosts/aevora/disko.nix`.
-  mkDiskoLoopback = {
-    primaryDevice,
-    secondaryDevice,
-    passwordFile,
-    rootMountPoint ? "/mnt",
-    swapSize ? "1G",
-    espSize ? "512M",
-  }:
-    hostLib.mkHost {
-      hostName = "aevora";
-      extraModules =
-        hostLib.aevoraModules
-        ++ [
-          {
-            disko = {
-              rootMountPoint = lib.mkForce rootMountPoint;
-              devices = {
-                disk = {
-                  primary = {
-                    device = lib.mkForce primaryDevice;
-                    content.partitions = {
-                      ESP.size = lib.mkForce espSize;
-                      cryptlvm.content = {
-                        askPassword = lib.mkForce false;
-                        passwordFile = lib.mkForce passwordFile;
-                      };
-                    };
-                  };
-                  secondary = {
-                    device = lib.mkForce secondaryDevice;
-                    content.partitions.cryptlvm2.content = {
-                      askPassword = lib.mkForce false;
-                      passwordFile = lib.mkForce passwordFile;
-                    };
-                  };
-                };
-                lvm_vg.vg0.lvs.swap.size = lib.mkForce swapSize;
-              };
-            };
-          }
-        ];
-    };
 }

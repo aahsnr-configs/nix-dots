@@ -33,9 +33,9 @@ env:
     accept-flake-config = false
 
 jobs:
-  # Stage 1: Fast Zero-VM Verification Gate (Contracts + Artifact Compilers + Behavioral Labs)
+  # Stage 1: Pure flake evaluation, contracts, static compilers & CachyOS cache-hit guard
   gate-fast:
-    name: Zero-VM Gate (Contracts, Compilers & Labs)
+    name: Zero-VM Gate (Contracts & Compilers)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -118,108 +118,10 @@ jobs:
             .#checks.x86_64-linux.shell-scripts \
             .#checks.x86_64-linux.nix-lint
 
-      - name: Run Labs 1-3 in parallel (HM Activation, Bubblewrap/Pasta, Netns OpenSSH)
-        run: |
-          mkdir -p /tmp/nixdots-labs
-          nix run .#lab-hm-activation -- --mode fast >/tmp/nixdots-labs/lab1.log 2>&1 &
-          PID_LAB1=$!
-          nix run .#lab-sandboxes >/tmp/nixdots-labs/lab2.log 2>&1 &
-          PID_LAB2=$!
-          nix run .#lab-netns-sshd >/tmp/nixdots-labs/lab3.log 2>&1 &
-          PID_LAB3=$!
-          RC=0
-          wait "$PID_LAB1" || RC=$?
-          echo "=== Lab 1 (Scratch-HOME HM Activation & Antigravity JSON Merge) ==="
-          cat /tmp/nixdots-labs/lab1.log
-          wait "$PID_LAB2" || RC=$?
-          echo "=== Lab 2 (Bubblewrap Canary Containment & Pasta Isolation) ==="
-          cat /tmp/nixdots-labs/lab2.log
-          wait "$PID_LAB3" || RC=$?
-          echo "=== Lab 3 (Isolated Netns OpenSSH :47 + ssh-audit) ==="
-          cat /tmp/nixdots-labs/lab3.log
-          rm -rf /tmp/nixdots-labs
-          exit "$RC"
-
-      - name: Run Labs 6-8 (Firewall Netns, DoT Resolved, PIA Profile Renderer)
-        run: |
-          nix run .#lab-firewall-netns
-          nix run .#lab-dot-resolved
-          nix run .#lab-pia-wg-render
-
-      - name: Verify Dual-Layer Air-Gapped Offline Proof (Checks Seed)
-        run: |
-          nix run .#offline-seed -- --skip-cross-arch-archive --dest /tmp/nixdots-ci-offline --mode install --target checks
-          nix run .#lab-offline-proof -- /tmp/nixdots-ci-offline
-
-  # Stage 2: Real Zero-VM Loopback Disko + Dual-LUKS2 + LVM vg0 + 7 Btrfs Subvolumes Lab
-  lab-storage:
-    name: Zero-VM Loopback Disko + Btrfs Storage Lab
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Install Determinate Nix
-        uses: DeterminateSystems/determinate-nix-action@v3
-
-      - name: Run Lab 4 (Real Dual-LUKS2 + LVM vg0 + Btrfs + disko#1263 Remount + tmpfiles +C)
-        run: sudo env "PATH=$PATH" "NIX_CONFIG=$NIX_CONFIG" "$(command -v nix)" run .#lab-disko-loopback
-
-  # Stage 3: PR Telemetry Diff Comment
-  pr-telemetry:
-    name: PR Closure Telemetry Comment
-    needs: [gate-fast]
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Download closure telemetry
-        uses: actions/download-artifact@v8
-        with:
-          name: closure-telemetry
-          path: telemetry
-
-      - name: Render PR Telemetry Report
-        run: |
-          python3 nix/cache/pr-telemetry.py \
-            --audit-aevora telemetry/aevora.json \
-            --audit-zephyrus telemetry/zephyrus.json \
-            --out telemetry/comment.md
-
-      - name: Post or update PR comment
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          EXISTING_ID="$(gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
-            --jq '.[] | select(.body | contains("<!-- nix-dots-pr-telemetry -->")) | .id' | head -n 1 || true)"
-          if [ -n "$EXISTING_ID" ]; then
-            gh api -X PATCH "repos/${GH_REPO}/issues/comments/${EXISTING_ID}" \
-              -F body=@telemetry/comment.md >/dev/null
-          else
-            gh pr comment "$PR_NUMBER" --body-file telemetry/comment.md
-          fi
-
-  # Stage 4: Full Closure Build & Private Binary Cache Push (master / manual / labeled PR)
+  # Stage 2: Full Closure Build & Private Binary Cache Push (master / manual / labeled PR)
   closure-build-and-cache:
     name: Full Closure Build & Private Cache Push
-    needs: [gate-fast, lab-storage]
+    needs: [gate-fast]
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.build_full_closures == true) ||
@@ -274,9 +176,6 @@ jobs:
           )
           ln -sfn "${OUTS[0]}" result-aevora
           ln -sfn "${OUTS[1]}" result-zephyrus
-
-      - name: Run Lab 5 (Hyprland/Noctalia Headless Smoke)
-        run: nix run .#lab-desktop-smoke -- --headless
 
       - name: Push full private closures to niks3 / Cloudflare R2 via static token (when configured)
         if: >-

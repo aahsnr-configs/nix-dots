@@ -19,9 +19,9 @@ Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake
 
 ### Key Directories
 
-- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.{aevora,zephyrus}`, `lib.{mkHost,mkAevoraUsb,upstream,upstreamMeta,upstreamIntrospect}`, `checks`, `devShells`, and `apps` (`lab-*`, `closure-audit`, `pr-telemetry`, `offline-seed`, `hetzner-burst`, `update-*`).
+- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.{aevora,zephyrus}`, `lib.{mkHost,mkAevoraUsb,upstream,upstreamMeta,upstreamIntrospect}`, `checks`, `devShells`, and `apps` (`closure-audit`, `update-*`).
 - [`hosts/default.nix`](../hosts/default.nix) — Authoritative host definitions built via [`nix/lib/mkHost.nix`](../nix/lib/mkHost.nix) with integrated Home Manager wiring.
-- [`nix/`](../nix/checks/default.nix) — Zero-VM 6-Pillar verification, simulation & distribution engine (`lib/`, `checks/contracts/`, `checks/artifacts/`, `labs/`, `cache/`, `infra/hetzner-burst/`).
+- [`nix/`](../nix/checks/default.nix) — Host factory, pure Nix verification checks, and closure cache audit (`lib/`, `checks/contracts/`, `checks/artifacts/`, `cache/`).
 - [`modules/system/default.nix`](../modules/system/default.nix) — Active NixOS system module import list.
 - [`modules/home/default.nix`](../modules/home/default.nix) — Active Home Manager module import list.
 - [`pkgs/manifest.nix`](../pkgs/manifest.nix), [`pkgs/lock.json`](../pkgs/lock.json), [`pkgs/lib.nix`](../pkgs/lib.nix) & [`overlays/default.nix`](../overlays/default.nix) — Single-list upstream package override manifest + auto-generated lockfile (supports top-level & dotted paths, auto-detects latest stable upstream releases from `nixpkgs` metadata, clears caught-up entries automatically, and enforces a `lib.versionOlder` no-downgrade guard; see [`pkgs/README.md`](../pkgs/README.md)).
@@ -516,7 +516,7 @@ Run `topgrade` to update non-Nix tools (Flatpaks, Podman images, language-local 
 
 | Workflow                                                                                              | Trigger / Schedule (UTC / Asia/Dhaka) | Action                                                                                                                                                                     |
 | :---------------------------------------------------------------------------------------------------- | :------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)                                             | PRs, pushes to `master`, manual       | 4-stage Zero-VM DAG: `gate-fast` (Pillars 1 & 2 including `eval-vscode-home`, Labs 1–3 & 6–8, offline proof + `Mic92/hestia@v3`), `lab-storage` (`lab-disko-loopback`), `pr-telemetry`, and `closure-build-and-cache` (`aevora` + `zephyrus` toplevels & `diskoScript`s, `nothing-but-nix@v12`, pluggable private cache push) |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)                                             | PRs, pushes to `master`, manual       | 2-stage Zero-VM DAG: `gate-fast` (pure flake eval, `closure-audit` CachyOS cache-hit guard, Pillar 1 & fast Pillar 2 checks including `eval-vscode-home` + `Mic92/hestia@v3`) and `closure-build-and-cache` (`aevora` + `zephyrus` toplevels & `diskoScript`s, `emacs`/`nixvim`/`texlive` checks, `nothing-but-nix@v12`, pluggable private cache push) |
 | [`.github/workflows/hestia-gc.yml`](../.github/workflows/hestia-gc.yml)                               | Daily 01:30 UTC / 07:30, manual       | Prunes unused Hestia cache entries (`Mic92/hestia@v3` + `hestia gc`) within GitHub's 10 GB repository GHA cache quota                                                                          |
 | [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) | Daily 21:00 UTC / 03:00, push to `pkgs/manifest.nix`, manual | Updates `pkgs/lock.json` from `pkgs/manifest.nix` (with `Mic92/hestia@v3` cache), batch-builds bumped packages, runs `contract-upstream-packages`, evaluates both hosts, opens a PR, and automatically squash-merges it |
 | [`.github/workflows/texlive-packages-update.yml`](../.github/workflows/texlive-packages-update.yml)   | Sat 21:00 UTC / Sun 03:00, push to `modules/home/texlive/upstream/{manifest,builder,overrides}.nix` or `update.py`, manual | Updates `modules/home/texlive/upstream/lock.json` from verified CTAN `tlnet` (SHA-512 + TUG GPG), verifies `texlive-compile` + dual-host eval, and opens an auto-merged PR gated on CI |
@@ -567,7 +567,7 @@ nix run .#update-upstream-packages -- brave brave-origin
 
 ## 12. Local Validation & Editing Hygiene
 
-Before committing edits (full host toplevel builds are best left to CI / target hosts; see [`docs/TESTING.md`](TESTING.md) for the everyday non-VM testing ladder and [`docs/EXTENDED_VERIFICATION.md`](EXTENDED_VERIFICATION.md) for `sudo` loopback Disko, online heavy checks/CI/Hetzner burst, full offline USB seeding, and bare-metal hardware verification):
+Before committing edits (full host toplevel builds are best left to CI / target hosts):
 
 ```bash
 # Full flake evaluation (hosts, checks, devShells, apps) without building host toplevels
@@ -590,14 +590,6 @@ nix build --no-link \
   .#checks.x86_64-linux.desktop-and-json-integrity \
   .#checks.x86_64-linux.shell-scripts \
   .#checks.x86_64-linux.nix-lint
-
-# Zero-VM behavioral labs (unprivileged)
-nix run .#lab-hm-activation -- --mode fast
-nix run .#lab-sandboxes
-nix run .#lab-netns-sshd
-nix run .#lab-firewall-netns
-nix run .#lab-dot-resolved
-nix run .#lab-pia-wg-render
 
 # Parse, format & lint changed Nix files (ignore Statix's `{...}:` -> `_:` style warning)
 nix-instantiate --parse <changed-file.nix>
@@ -821,7 +813,7 @@ Implemented by [`modules/system/network/vpn-pia.nix`](../modules/system/network/
   pia-connect hongkong openvpn             # OpenVPN fallback path
   pia-disconnect
   ```
-- **Tests (zero VM):** `nix run .#lab-pia-wg-render` (profile renderer + libnm validation), `nix run .#lab-firewall-netns` (rulesets incl. killswitch), `nix run .#lab-dot-resolved` (real `systemd-resolved`); see [`EXTENDED_VERIFICATION.md`](EXTENDED_VERIFICATION.md#labs-6-8-firewall-dot--pia-behavioural-labs-zero-vm).
+- **Static verification:** `nix build --no-link .#checks.x86_64-linux.nftables-aevora .#checks.x86_64-linux.nftables-zephyrus .#checks.x86_64-linux.eval-security-hardening`.
 
 **Emergency Boot Recovery (`no-apparmor` specialisation):**
 
