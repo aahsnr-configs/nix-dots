@@ -15,11 +15,11 @@ Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake
 | Host           | Role & Hardware                                               | Root & Storage                                                                                                                                                              | Host-Specific Modules                                                                                                                                                                 |
 | :------------- | :------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **`aevora`**   | Desktop — Intel 13th gen (Raptor Lake) + RTX 2080 Ti (Turing) | Ephemeral `tmpfs` `/` (`4G`) + dual-NVMe LUKS2 → LVM (`vg0`) → `16G` swap LV + Btrfs (`@persist`, `@home`, `@nix`, `@log`, `@tmp`, `@persist-snapshots`, `@home-snapshots`) | [`hosts/aevora/configuration.nix`](../hosts/aevora/configuration.nix), [`hosts/aevora/disko.nix`](../hosts/aevora/disko.nix), [`hosts/aevora/storage.nix`](../hosts/aevora/storage.nix), [`hosts/aevora/preservation.nix`](../hosts/aevora/preservation.nix) |
-| **`zephyrus`** | Laptop — ASUS ROG Zephyrus GA401 (AMD + NVIDIA RTX 3050 Optimus, same CachyOS kernel & NVIDIA open `latest` driver as `aevora`) | Standard persistent root on LUKS + `hardware.nvidia.powerManagement.finegrained = true`, `power-profiles-daemon` + `asusd`, `AQ_DRM_DEVICES` AMD-first session env + udev pin, closed/loopback-only SSH `:47`, AC-only `nixos-upgrade` | `nixos-hardware.nixosModules.asus-zephyrus-ga401`, [`hosts/zephyrus/configuration.nix`](../hosts/zephyrus/configuration.nix), [`hosts/zephyrus/hardware-configuration.nix`](../hosts/zephyrus/hardware-configuration.nix) |
+| **`zephyrus`** | Laptop — ASUS ROG Zephyrus GA401 (AMD + NVIDIA RTX 3050 Ti Optimus, same CachyOS kernel & NVIDIA open `latest` driver as `aevora`) | Ephemeral `tmpfs` `/` (`4G`) + single-NVMe LUKS2 → LVM (`vg0`) → `16G` swap LV + Btrfs (`@persist`, `@home`, `@nix`, `@log`, `@tmp`, `@persist-snapshots`, `@home-snapshots`), `finegrained = true`, `power-profiles-daemon`, `AQ_DRM_DEVICES` AMD-first pin, closed/loopback-only SSH `:47`, AC-only `nixos-upgrade` & `beesd@root` | `nixos-hardware.nixosModules.asus-zephyrus-ga401`, [`hosts/zephyrus/configuration.nix`](../hosts/zephyrus/configuration.nix), [`hosts/zephyrus/disko.nix`](../hosts/zephyrus/disko.nix), [`hosts/zephyrus/storage.nix`](../hosts/zephyrus/storage.nix), [`hosts/zephyrus/preservation.nix`](../hosts/zephyrus/preservation.nix) |
 
 ### Key Directories
 
-- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.aevora`, `lib.{mkHost,mkAevoraUsb,upstream,upstreamMeta,upstreamIntrospect}`, `checks`, `devShells`, and `apps` (`lab-*`, `closure-audit`, `pr-telemetry`, `offline-seed`, `hetzner-burst`, `update-*`).
+- [`flake.nix`](../flake.nix) / [`flake.lock`](../flake.lock) — Flake inputs, overlays, `nixosConfigurations`, `diskoConfigurations.{aevora,zephyrus}`, `lib.{mkHost,mkAevoraUsb,upstream,upstreamMeta,upstreamIntrospect}`, `checks`, `devShells`, and `apps` (`lab-*`, `closure-audit`, `pr-telemetry`, `offline-seed`, `hetzner-burst`, `update-*`).
 - [`hosts/default.nix`](../hosts/default.nix) — Authoritative host definitions built via [`nix/lib/mkHost.nix`](../nix/lib/mkHost.nix) with integrated Home Manager wiring.
 - [`nix/`](../nix/checks/default.nix) — Zero-VM 6-Pillar verification, simulation & distribution engine (`lib/`, `checks/contracts/`, `checks/artifacts/`, `labs/`, `cache/`, `infra/hetzner-burst/`).
 - [`modules/system/default.nix`](../modules/system/default.nix) — Active NixOS system module import list.
@@ -60,13 +60,13 @@ Configured in [`modules/system/nix/default.nix`](../modules/system/nix/default.n
 - **Binary caches:** `cache.nixos.org`, Determinate FlakeHub, `nix-community`, `nixpkgs-unfree`, `cache.numtide.com`, and `cache.lantian.pub/lantian` (for `nix-cachyos-kernel`). *(Note: `cuda-maintainers.cachix.org` and unused `yazi.cachix.org` were removed.)*
 - **Opt-in LAN/Tailscale Harmonia Cache & Remote Builder ([`modules/system/nix/cache-server.nix`](../modules/system/nix/cache-server.nix)):** Disabled by default (`nixDots.nixCacheServer.enable = false`). Once `aevora` is installed on bare metal, enabling it serves a signed Harmonia cache (`services.harmonia.cache`) and an optional `ssh-ng://nix-builder` remote builder to `zephyrus` and Live ISOs with zero cloud cost and full private unfree-package safety.
 - **Garbage collection:** Automatic daily `nix.gc` deletes generations older than `14d`; store auto-frees up to `1GiB` if `< 100MiB` remains.
-- **Deduplication:** `aevora` disables `nix.settings.auto-optimise-store` because Btrfs `beesd` deduplicates across `/nix` at the block level; `zephyrus` uses `auto-optimise-store = true`.
+- **Deduplication:** Both `aevora` and `zephyrus` disable `nix.settings.auto-optimise-store` (via [`modules/system/storage/btrfs.nix`](../modules/system/storage/btrfs.nix)) because Btrfs `beesd` deduplicates across `/nix` at the block level (gated by `ConditionACPower = true` on `zephyrus`).
 
 ---
 
 ## 3. Impermanence & `agenix` Secrets Activation (Phase 2)
 
-`aevora` mounts `/` as an ephemeral `tmpfs` (`4G`) and preserves state via `preservation` ([`hosts/aevora/preservation.nix`](../hosts/aevora/preservation.nix)), while `@home` remains persistent on Btrfs. `agenix` ([`modules/system/secrets/default.nix`](../modules/system/secrets/default.nix)) is wired with `nixDots.secrets.enable = false` initially because Nix flakes require every referenced `.age` file to exist and be Git-tracked.
+Both `aevora` and `zephyrus` mount `/` as an ephemeral `tmpfs` (`4G`) and preserve state via `preservation` ([`modules/system/storage/preservation.nix`](../modules/system/storage/preservation.nix) + [`hosts/aevora/preservation.nix`](../hosts/aevora/preservation.nix) / [`hosts/zephyrus/preservation.nix`](../hosts/zephyrus/preservation.nix)), while `@home` remains persistent on Btrfs. `agenix` ([`modules/system/secrets/default.nix`](../modules/system/secrets/default.nix)) is wired with `nixDots.secrets.enable = false` initially because Nix flakes require every referenced `.age` file to exist and be Git-tracked.
 
 Complete the steps below **once** to encrypt your secrets and activate Phase 2.
 
@@ -79,11 +79,8 @@ Complete the steps below **once** to encrypt your secrets and activate Phase 2.
    ```
 2. **Read each host's SSH host public key**:
    ```bash
-   # On aevora (persisted on @persist):
+   # On aevora and zephyrus (persisted on @persist):
    cat /persist/etc/ssh/ssh_host_ed25519_key.pub
-
-   # On zephyrus:
-   cat /etc/ssh/ssh_host_ed25519_key.pub
    ```
 3. **Paste all 3 public keys into [`secrets.nix`](../secrets.nix)** replacing the `REPLACE_WITH_*` placeholders (`admin`, `aevora`, `zephyrus`).
 
@@ -838,11 +835,13 @@ Implemented by [`modules/system/network/vpn-pia.nix`](../modules/system/network/
 
 ---
 
-## 14. Gaming Stack (Bazzite-Inspired, `aevora`)
+## 14. Gaming Stack (Bazzite-Inspired, `aevora` & `zephyrus`)
 
-Configured via [`modules/system/gaming/default.nix`](../modules/system/gaming/default.nix) (NixOS) and [`modules/home/gaming/default.nix`](../modules/home/gaming/default.nix) (Home Manager, gated automatically on `osConfig.nixDots.gaming.enable`). Enabled on **`aevora`** in [`hosts/default.nix`](../hosts/default.nix); disabled on `zephyrus`.
+Configured via [`modules/system/gaming/default.nix`](../modules/system/gaming/default.nix) (NixOS) and [`modules/home/gaming/default.nix`](../modules/home/gaming/default.nix) (Home Manager, gated automatically on `osConfig.nixDots.gaming.enable`). Enabled on both **`aevora`** ([`hosts/aevora/configuration.nix`](../hosts/aevora/configuration.nix)) and **`zephyrus`** ([`hosts/zephyrus/configuration.nix`](../hosts/zephyrus/configuration.nix)):
+- `aevora` enables `scx`, `lact`, `inputRemapper`, and `peripherals.openRgb`.
+- `zephyrus` enables `scx` and `inputRemapper`, while keeping `lact = false` (prevents `lactd` from holding the Optimus RTX 3050 Ti awake in D0 per `LACT#828`) and `peripherals.openRgb = false`.
 
-### Included Features on `aevora`
+### Included Features
 
 - **Steam & Proton:** `programs.steam` with Wayland Steam Input (`extest`), `protontricks`, `proton-ge-bin`, `proton-cachyos-bin`, `programs.gamescope.enableWsi = true`, `mangohud`, `vkbasalt`, and `obs-vkcapture` (both 64-bit and 32-bit Vulkan layers).
 - **Launchers & Wine Tooling:** `lutris`, `heroic`, `umu-launcher`, `protonup-qt`, `winetricks`, `goverlay`, `vkbasalt`, and `dualsensectl`.

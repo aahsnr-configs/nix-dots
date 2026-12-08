@@ -82,10 +82,13 @@
   - [ ] npx -y skills add https://github.com/captainflasmr/ollama-buddy --skill emacs-configuration-assistant
 
 - [ ] Re-review the following modules in home:
-  - [ ] vscode
+  - [x] vscode
   - [x] texlive
   - [x] antigravity
   - [x] emacs
+
+- [ ] Re-review the following modules in system:
+  - [ ] network
 
 ## CURATED REGULAR SKILLS
 
