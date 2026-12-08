@@ -14,14 +14,26 @@
       "deps": {}
     },
     "brave-origin": {
-      "version": "1.100.59",
+      "version": "1.100.62",
       "src": {
         "kind": "urls",
-        "name": "brave-origin_1.100.59_amd64.deb",
         "urls": [
-          "https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-origin_1.100.59_amd64.deb"
+          "https://github.com/brave/brave-browser/releases/download/v1.100.62/brave-origin_1.100.62_amd64.deb"
         ],
-        "hash": "sha256-zjilCvw0Sa6cMFEAYIxqurGjDIX3UZFRh718Y0src28="
+        "hash": "sha256-hs7qTvVEJ+PIVDyhsN/XWYdPAunZrzGL+sHabE8zMDs=",
+        "name": "brave-origin_1.100.62_amd64.deb"
+      },
+      "deps": {}
+    },
+    "vscode": {
+      "version": "1.149.1",
+      "src": {
+        "kind": "urls",
+        "urls": [
+          "https://update.code.visualstudio.com/1.149.1/linux-x64/stable"
+        ],
+        "hash": "sha256-sRFaerqplXCV1d9eg1yr01hTymC38UKwZ7MyoMnCICg=",
+        "name": "VSCode_1.149.1_linux-x64.tar.gz"
       },
       "deps": {}
     }
