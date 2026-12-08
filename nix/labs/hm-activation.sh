@@ -200,8 +200,9 @@ done
 
 jq -e '.trustedWorkspaces | index("/tmp/simulated-runtime-workspace") != null' "$SETTINGS" >/dev/null
 jq -e '.customUserRuntimeFlag == true' "$SETTINGS" >/dev/null
-jq -e '.editorMode == "vim" and .enableTerminalSandbox == true' "$SETTINGS" >/dev/null
+jq -e '.editorMode == "vim" and .enableTerminalSandbox == true and .allowNonWorkspaceAccess == false' "$SETTINGS" >/dev/null
 jq -e '.runtimeUiState == "preserved-across-rebuild"' "$CONFIG_JSON" >/dev/null
+jq -e '.plugins["agy-fast"].enabled == true and .plugins.rtk.enabled == false' "$CONFIG_JSON" >/dev/null
 jq -e '.mcpServers["local-user-server"].command == "echo"' "$MCP_JSON" >/dev/null
 jq -e '.mcpServers.consensus.serverUrl == "https://mcp.consensus.app/mcp"' "$MCP_JSON" >/dev/null
 echo "  [OK] Antigravity 0600 JSON deep-merges & idempotency verified"

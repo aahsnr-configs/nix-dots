@@ -21,8 +21,17 @@
   leanCtx = llmPackages.lean-ctx;
 
   pluginsDir = ".gemini/config/plugins";
+  jsonFormat = pkgs.formats.json {};
+  tomlFormat = pkgs.formats.toml {};
 
-  mkJsonFile = name: data: pkgs.writeText name (builtins.toJSON data);
+  mkJsonFile = name: data:
+    (jsonFormat.generate name data).overrideAttrs (old: {
+      passthru = (old.passthru or {}) // {inherit data;};
+    });
+  mkTomlFile = name: data:
+    (tomlFormat.generate name data).overrideAttrs (old: {
+      passthru = (old.passthru or {}) // {inherit data;};
+    });
 
   # Native RTK Antigravity plugin: PreToolUse command rewriter + awareness rule.
   rtkPlugin = pkgs.linkFarm "antigravity-plugin-rtk" [
@@ -30,7 +39,7 @@
       name = "plugin.json";
       path = mkJsonFile "rtk-plugin.json" {
         name = "rtk";
-        version = "1.0.0";
+        version = rtk.version or "1.0.0";
         description = "Antigravity plugin for transparent command rewriting and token optimization using rtk";
       };
     }
@@ -66,6 +75,7 @@
       name = "plugin.json";
       path = mkJsonFile "pdfvision-plugin.json" {
         name = "pdfvision";
+        version = pdfvision.version or "0.0.0";
         description = "PDF text, layout, search, and page image extraction MCP server for AI agents";
       };
     }
@@ -81,19 +91,39 @@
   ];
 
   # Workaround for mksglu/context-mode#1410 (spawn-cwd): Antigravity launches plugin MCP servers
-  # with cwd set to the plugin directory, causing `context-mode` to reject the workspace root.
-  contextModeLauncher = pkgs.writeShellScript "context-mode-plugin-launch" ''
-    set -euo pipefail
+  # with cwd set to `~/.gemini/config/plugins/context-mode`. Avoid leaving cwd inside the plugin
+  # directory by moving to `CONTEXT_MODE_FALLBACK_CWD`, `OLDPWD`, or `$HOME` when needed.
+  contextModeLauncher = pkgs.writeShellApplication {
+    name = "context-mode-plugin-launch";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.nodejs
+    ];
+    text = ''
+      plugin_dir="$HOME/.gemini/config/plugins/context-mode"
+      plugin_real="$(readlink -f -- "$plugin_dir" 2>/dev/null || printf '%s' "$plugin_dir")"
+      pkg_real="$(readlink -f -- "${inputs.context-mode}" 2>/dev/null || printf '%s' "${inputs.context-mode}")"
 
-    PLUGIN_DIR="$HOME/.gemini/config/plugins/context-mode"
-    if [ -n "''${PWD:-}" ] && [ "$PWD" != "$PLUGIN_DIR" ] && [ -d "$PWD" ]; then
-      cd "$PWD"
-    elif [ -n "''${CONTEXT_MODE_FALLBACK_CWD:-}" ] && [ -d "$CONTEXT_MODE_FALLBACK_CWD" ]; then
-      cd "$CONTEXT_MODE_FALLBACK_CWD"
-    fi
+      is_plugin_dir() {
+        local candidate="$1"
+        local real
+        real="$(readlink -f -- "$candidate" 2>/dev/null || printf '%s' "$candidate")"
+        [ "$candidate" = "$plugin_dir" ] || [ "$real" = "$plugin_real" ] || [ "$real" = "$pkg_real" ]
+      }
 
-    exec ${pkgs.nodejs}/bin/node ${inputs.context-mode}/server.mjs --agent gemini "$@"
-  '';
+      if [ -n "''${PWD:-}" ] && [ -d "$PWD" ] && ! is_plugin_dir "$PWD"; then
+        cd -- "$PWD"
+      elif [ -n "''${CONTEXT_MODE_FALLBACK_CWD:-}" ] && [ -d "$CONTEXT_MODE_FALLBACK_CWD" ] && ! is_plugin_dir "$CONTEXT_MODE_FALLBACK_CWD"; then
+        cd -- "$CONTEXT_MODE_FALLBACK_CWD"
+      elif [ -n "''${OLDPWD:-}" ] && [ -d "$OLDPWD" ] && ! is_plugin_dir "$OLDPWD"; then
+        cd -- "$OLDPWD"
+      else
+        cd -- "$HOME"
+      fi
+
+      exec node "${inputs.context-mode}/server.mjs" --agent gemini "$@"
+    '';
+  };
 
   contextModeSkill = pkgs.writeText "context-mode-SKILL.md" ''
     ---
@@ -103,7 +133,7 @@
 
     # Context Mode Routing Rules (Antigravity CLI)
 
-    - **Large files, logs, or reference docs (for analysis, not editing):** Use `ctx_search(queries: [...], path: "...")` to auto-index and retrieve focused snippets without dumping whole files into context.
+    - **Large files, logs, or reference docs (for analysis, not editing):** Index first with `ctx_index(path: "...")` (or `content:` / `url:`, optional `source:`), then query with `ctx_search(queries: [...])` (optional `scope`, `source`, `offset`, `sort`, `after`) to retrieve focused snippets without dumping whole files into context.
     - **Batching queries:** Combine related questions into a single `ctx_search(queries: [...])` call instead of making separate calls.
     - **Diagnostics & maintenance:** Use `ctx_stats` to inspect token savings, `ctx_doctor` to verify runtime health, and `ctx_purge` to clear stale indexes.
     - **Files you intend to edit:** Use native file reads or `agy-fast` rather than `ctx_search`.
@@ -122,13 +152,12 @@
     {
       name = "mcp_config.json";
       path = mkJsonFile "context-mode-mcp-config.json" {
-        mcpServers."context-mode" = {
-          command = "${contextModeLauncher}";
+        mcpServers.context-mode = {
+          command = "${contextModeLauncher}/bin/context-mode-plugin-launch";
           args = [];
           disabledTools = [
             "ctx_execute"
-            "ctx_execute_file"
-            "ctx_batch_execute"
+            "ctx_batch"
           ];
         };
       };
@@ -154,19 +183,21 @@
       name = "plugin.json";
       path = mkJsonFile "lean-ctx-plugin.json" {
         name = "lean-ctx";
+        version = leanCtx.version or "0.0.0";
         description = "Scoped symbol search, callgraph, and ranked code-bundle MCP server";
       };
     }
     {
       name = "mcp_config.json";
       path = mkJsonFile "lean-ctx-mcp-config.json" {
-        mcpServers."lean-ctx" = {
+        mcpServers.lean-ctx = {
           command = "${leanCtx}/bin/lean-ctx";
           env = {
             LEAN_CTX_HOOK_MODE = "mcp";
             LEAN_CTX_SHADOW_MODE = "false";
             LEAN_CTX_RULES_INJECTION = "off";
             LEAN_CTX_COMPRESSION = "off";
+            LEAN_CTX_NO_UPDATE_CHECK = "1";
           };
           enabledTools = [
             "ctx_compose"
@@ -183,51 +214,74 @@
   ];
 
   # Declarative RTK defaults: lowest awareness verbosity (hook rewrites transparently), telemetry off.
-  rtkConfigToml = ''
-    [awareness]
-    level = "default"
-
-    [telemetry]
-    enabled = false
-
-    [retriever]
-    mode = "sqlite"
-
-    [hooks]
-    exclude_commands = []
-  '';
+  rtkConfig = {
+    awareness.level = "default";
+    telemetry.enabled = false;
+    retriever.mode = "sqlite";
+    hooks.exclude_commands = [];
+  };
 
   # Declarative lean-ctx defaults: MCP-only, disable overlapping tools and automatic rule/hook mutation.
-  leanCtxConfigToml = ''
-    hook_mode = "mcp"
-    shadow_mode = false
-    rules_injection = "off"
-    compression_level = "off"
-    prefer_native_editor = true
+  leanCtxConfig = {
+    hook_mode = "mcp";
+    shadow_mode = false;
+    rules_injection = "off";
+    compression_level = "off";
+    prefer_native_editor = true;
     disabled_tools = [
-      "ctx_call",
-      "ctx_shell",
-      "shell",
-      "ctx_read",
-      "ctx_expand",
-      "ctx_glob",
-      "ctx_tree",
-      "ctx_session",
-      "ctx_execute",
-      "ctx_edit",
-      "ctx_patch",
-    ]
+      "ctx_call"
+      "ctx_shell"
+      "shell"
+      "ctx_read"
+      "ctx_expand"
+      "ctx_glob"
+      "ctx_tree"
+      "ctx_session"
+      "ctx_execute"
+      "ctx_edit"
+      "ctx_patch"
+    ];
+    setup = {
+      auto_inject_rules = false;
+      auto_inject_skills = false;
+      auto_update_mcp = false;
+      manage_hooks = false;
+    };
+    telemetry = {
+      enabled = false;
+      preference = "explicitly_disabled";
+    };
+  };
 
-    [setup]
-    auto_inject_rules = false
-    auto_inject_skills = false
-    auto_update_mcp = false
-    manage_hooks = false
+  # Warn if effective permissions (`cli.permissions` or `cli.settings.permissions`) define
+  # `command(...)` rules without `rtk` twins (upstream rtk#4916).
+  cliPermissionsClean = lib.optionalAttrs (cfg.cli.permissions != null) (
+    lib.filterAttrs (_: v: v != null) cfg.cli.permissions
+  );
+  settingsPermissions =
+    if (cfg.cli.settings ? permissions) && builtins.isAttrs cfg.cli.settings.permissions
+    then cfg.cli.settings.permissions
+    else {};
+  effectivePermissions = lib.recursiveUpdate cliPermissionsClean settingsPermissions;
 
-    [telemetry]
-    enabled = false
-    preference = "explicitly_disabled"
-  '';
+  missingRtkPermissionTwins = listName: rules: let
+    cmdRules =
+      builtins.filter (
+        r: lib.hasPrefix "command(" r && !(lib.hasPrefix "command(rtk " r) && r != "command(rtk)"
+      )
+      rules;
+    twinOf = r: "command(rtk " + lib.removePrefix "command(" r;
+    missing = builtins.filter (r: !(builtins.elem (twinOf r) rules)) cmdRules;
+  in
+    lib.optional (missing != []) ''
+      nixDots.antigravity: effective `permissions.${listName}` contains command rules without `rtk` twins while `plugins.rtk = true` (Antigravity evaluates permissions after `rtk hook antigravity` rewrites `CommandLine`; upstream rtk#4916). Missing twins: ${lib.concatStringsSep ", " (map twinOf missing)}.
+    '';
+
+  rtkPermissionWarnings = lib.optionals (pcfg.rtk && cfg.cli.enable && effectivePermissions != {}) (
+    (lib.optionals (builtins.isList (effectivePermissions.allow or null)) (missingRtkPermissionTwins "allow" effectivePermissions.allow))
+    ++ (lib.optionals (builtins.isList (effectivePermissions.ask or null)) (missingRtkPermissionTwins "ask" effectivePermissions.ask))
+    ++ (lib.optionals (builtins.isList (effectivePermissions.deny or null)) (missingRtkPermissionTwins "deny" effectivePermissions.deny))
+  );
 
   toolPluginFiles =
     lib.optionalAttrs pcfg.agyFast {
@@ -256,8 +310,13 @@
     };
 in {
   config = lib.mkIf (cfg.enable && pcfg.enable) {
+    warnings = rtkPermissionWarnings;
+
     home = {
-      packages = lib.optional pcfg.leanCtx leanCtx;
+      packages =
+        lib.optional pcfg.leanCtx leanCtx
+        ++ lib.optional pcfg.pdfvision pdfvision
+        ++ lib.optional pcfg.rtk rtk;
       file = toolPluginFiles;
 
       activation.antigravityCleanPluginBackups = lib.mkIf pcfg.cleanHmBackups (
@@ -275,10 +334,10 @@ in {
 
     xdg.configFile =
       lib.optionalAttrs pcfg.rtk {
-        "rtk/config.toml".text = rtkConfigToml;
+        "rtk/config.toml".source = mkTomlFile "rtk-config.toml" rtkConfig;
       }
       // lib.optionalAttrs pcfg.leanCtx {
-        "lean-ctx/config.toml".text = leanCtxConfigToml;
+        "lean-ctx/config.toml".source = mkTomlFile "lean-ctx-config.toml" leanCtxConfig;
       };
   };
 }

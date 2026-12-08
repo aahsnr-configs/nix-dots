@@ -84,6 +84,17 @@ in {
       default = ["Git" "bin" "go"];
       description = "Non-dot top-level directories under $HOME excluded from Obsidian's dynamic sandbox mount.";
     };
+
+    packages.brave = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      internal = true;
+      default =
+        if cfg.enable
+        then browsers.brave
+        else pkgs.brave;
+      description = "Resolved Brave package (NixPak-sandboxed when `nixDots.sandbox.enable = true`).";
+    };
   };
 
   config = {

@@ -2,17 +2,23 @@
 # Plain-English summary:
 # - Everything that configures Antigravity CLI (`agy`) and Antigravity 2.0 Desktop App lives here
 #   under `nixDots.antigravity.*`, backed by Home Manager's native `programs.antigravity-cli`.
-# - Mutable JSON files (`settings.json`, `config.json`, `mcp_config.json`) default to `0600` deep
-#   merges (`mutableSettings = true`) so in-app `/model`, `trustedWorkspaces`, and UI toggles keep
-#   working while Nix defaults are re-enforced on every rebuild.
+# - Mutable JSON files (`settings.json`, `keybindings.json`, `config.json`, `mcp_config.json`)
+#   default to `0600` deep merges (`mutableSettings = true`) so in-app `/model`, `trustedWorkspaces`,
+#   and UI toggles keep working while Nix defaults are re-enforced on every rebuild.
 {
   config,
   lib,
+  options,
   pkgs,
   ...
 }: let
   cfg = config.nixDots.antigravity;
   jsonFormat = pkgs.formats.json {};
+
+  sandboxActive =
+    (options ? nixDots)
+    && (options.nixDots ? sandbox)
+    && config.nixDots.sandbox.enable;
 
   # Antigravity Cloud Code model IDs missing from billion-context's built-in table (#6963).
   biliModelIds = [
@@ -42,6 +48,7 @@
 
   biliConfig = {
     autoUpdate = false;
+    advisoryCheck = false;
     providers."https://daily-cloudcode-pa.googleapis.com" = {
       protocol = "google";
       models =
@@ -59,25 +66,47 @@
     };
   };
 
-  # Shared NixOS-safe environment guards exported to both login shells and Wayland/systemd GUI sessions.
+  biliConfigFile = (jsonFormat.generate "billion-context.json" biliConfig).overrideAttrs (old: {
+    passthru = (old.passthru or {}) // {data = biliConfig;};
+  });
+
+  # Shared NixOS-safe environment guards scoped to enabled sub-features.
   commonSessionVars =
-    {
+    lib.optionalAttrs cfg.cli.enable {
       # Stop `agy`'s built-in self-updater from failing against read-only /nix/store.
       AGY_CLI_DISABLE_AUTO_UPDATE = "true";
+    }
+    // lib.optionalAttrs (cfg.cli.enable && cfg.cli.autoCompactOverride != null && cfg.cli.autoCompactOverride != "") {
+      # Applies to interactive CLI v1.5.15+ (ignored by `agy acp` per upstream #1812 and Desktop App).
+      AGY_CLI_AUTO_COMPACT_OVERRIDE = cfg.cli.autoCompactOverride;
+    }
+    // lib.optionalAttrs (cfg.plugins.enable && cfg.plugins.agyFast) {
       # Stop agy-fast from attempting in-place self-updates on /nix/store symlinks.
       AGY_FAST_AUTO_UPDATE = "off";
       # Persist full truncated agy-fast outputs to disk for lossless follow-up reads.
       AGY_FAST_SPILL = "1";
+    }
+    // lib.optionalAttrs (cfg.plugins.enable && cfg.plugins.rtk) {
       # Disable anonymous RTK telemetry.
       RTK_TELEMETRY_DISABLED = "1";
     }
-    // lib.optionalAttrs cfg.bili.enable {
-      # Keep billion-context updates manual until PR #6969 merges (avoid surprise mutators).
-      ACP_AUTO_UPDATE = "false";
+    // lib.optionalAttrs (cfg.plugins.enable && cfg.plugins.leanCtx) {
+      # Disable lean-ctx update checks against immutable /nix/store packages.
+      LEAN_CTX_NO_UPDATE_CHECK = "1";
     }
-    // lib.optionalAttrs (cfg.cli.autoCompactOverride != null && cfg.cli.autoCompactOverride != "") {
-      AGY_CLI_AUTO_COMPACT_OVERRIDE = cfg.cli.autoCompactOverride;
+    // lib.optionalAttrs cfg.bili.enable {
+      # Keep billion-context updates and advisory force-installs manual (upstream checks `!== "0"`).
+      ACP_AUTO_UPDATE = "0";
+      BILI_ADVISORY_CHECK = "0";
     };
+
+  ratioType =
+    lib.types.addCheck lib.types.number (v: v > 0 && v <= 1)
+    // {
+      description = "number strictly between 0 and 1 (inclusive)";
+    };
+  percentType =
+    lib.types.strMatching "^(100(\\.0+)?|[1-9][0-9]?(\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)%$";
 in {
   imports = [
     ./auth.nix
@@ -99,9 +128,9 @@ in {
       type = lib.types.bool;
       default = true;
       description = ''
-        Merge declarative Antigravity JSON configs (`settings.json`, `config.json`, `mcp_config.json`)
-        into writable `0600` files on Home Manager activation so runtime `/model`, `trustedWorkspaces`,
-        and Desktop App UI toggles keep working cleanly.
+        Merge declarative Antigravity JSON configs (`settings.json`, `keybindings.json`,
+        `config.json`, `mcp_config.json`) into writable `0600` files on Home Manager activation so
+        runtime `/model`, `trustedWorkspaces`, and Desktop App UI toggles keep working cleanly.
       '';
     };
 
@@ -115,7 +144,10 @@ in {
       autoCompactOverride = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = "500K";
-        description = "Value exported as `AGY_CLI_AUTO_COMPACT_OVERRIDE` (null disables).";
+        description = ''
+          Value exported as `AGY_CLI_AUTO_COMPACT_OVERRIDE` when `cli.enable = true` (null disables).
+          Applies only to interactive CLI v1.5.15+ (ignored by `agy acp` and Desktop App `language_server`).
+        '';
       };
 
       settings = lib.mkOption {
@@ -145,13 +177,21 @@ in {
           };
         });
         default = null;
-        description = "Optional fine-grained permission rules merged into `settings.json`.";
+        description = ''
+          Optional fine-grained permission rules merged into `settings.json`.
+          When `plugins.rtk = true`, mirror each `command(<cmd>)` rule with a `command(rtk <cmd>)`
+          twin in the same list (`allow`/`ask`/`deny`) because Antigravity evaluates permissions
+          after `rtk hook antigravity` rewrites `CommandLine` (upstream `rtk#4916`).
+        '';
       };
 
       keybindings = lib.mkOption {
-        inherit (jsonFormat) type;
+        type = lib.types.attrsOf (lib.types.listOf lib.types.str);
         default = {};
-        description = "Optional keybindings written to `~/.gemini/antigravity-cli/keybindings.json`.";
+        description = ''
+          Optional keybindings written to `~/.gemini/antigravity-cli/keybindings.json`, mapping
+          command action names to lists of hotkey strings (e.g. `{ "cli.clear_screen" = ["ctrl+l"]; }`).
+        '';
       };
     };
 
@@ -170,8 +210,16 @@ in {
 
       browserPkg = lib.mkOption {
         type = lib.types.package;
-        default = pkgs.brave;
-        description = "Browser package wired into `antigravity-nix` (defaults to Brave to match nix-dots).";
+        default =
+          if sandboxActive
+          then config.nixDots.sandbox.packages.brave
+          else pkgs.brave;
+        defaultText = lib.literalExpression "config.nixDots.sandbox.packages.brave or pkgs.brave";
+        description = ''
+          Browser package wired into `antigravity-nix`. Uses NixPak-sandboxed Brave when
+          `nixDots.sandbox.enable = true` so Antigravity does not launch an unsandboxed Brave;
+          falls back to `pkgs.brave` in standalone evaluations without `modules/home/nixpak`.
+        '';
       };
 
       useUserProfile = lib.mkOption {
@@ -228,7 +276,7 @@ in {
         oauthToken = lib.mkOption {
           type = lib.types.str;
           default = "/run/agenix/antigravity-oauth-token";
-          description = "Path to the agenix-decrypted OAuth token JSON (or `go-keyring-base64:` string) for keyring seeding.";
+          description = "Path to the agenix-decrypted raw OAuth token JSON stored verbatim in GNOME Keyring's `login` collection.";
         };
 
         geminiApiKey = lib.mkOption {
@@ -349,15 +397,20 @@ in {
         default = true;
         description = ''
           Declaratively manage `~/.config/billion-context/billion-context.json` (`autoUpdate = false`,
-          1M Gemini 4 / Antigravity context windows for upstream `#6963`, and `maxContextLimit`).
+          `advisoryCheck = false`, 1M Gemini 4 / Antigravity context windows for upstream `#6963`,
+          and `maxContextLimit`).
           Install/update the `bili` CLI via `npm install -g billion-context --prefix=~/.local` until PR `#6969` merges.
         '';
       };
 
       maxContextLimit = lib.mkOption {
-        type = lib.types.int;
-        default = 100000;
-        description = "Token threshold where `billion-context` begins folding completed turns.";
+        type = lib.types.either ratioType percentType;
+        default = "10%";
+        description = ''
+          Normalized context usage threshold where `billion-context` triggers forced folding,
+          specified as a ratio in `(0, 1]` (e.g. `0.1`) or percent string (e.g. `"10%"`, `"75%"`).
+          Defaults to `"10%"` (~105K tokens on the 1M `1048576` Gemini 4 / Antigravity window).
+        '';
       };
 
       extraModels = lib.mkOption {
@@ -370,7 +423,7 @@ in {
 
   config = lib.mkIf cfg.enable {
     home = {
-      packages = lib.mkIf cfg.plugins.enable [
+      packages = lib.mkIf (cfg.plugins.enable && (cfg.plugins.agyFast || cfg.plugins.agyMemory || cfg.plugins.contextMode)) [
         # Node 24 runtime required by agy-fast, agy-memory, and optional context-mode (node:sqlite).
         pkgs.nodejs
       ];
@@ -378,7 +431,7 @@ in {
     };
 
     xdg.configFile = lib.mkIf cfg.bili.enable {
-      "billion-context/billion-context.json".text = builtins.toJSON biliConfig;
+      "billion-context/billion-context.json".source = biliConfigFile;
     };
 
     systemd.user.sessionVariables = commonSessionVars;

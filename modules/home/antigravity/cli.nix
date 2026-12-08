@@ -21,23 +21,27 @@
     editorMode = "vim";
     enableTerminalSandbox = true;
     toolPermission = "proceed-in-sandbox";
-    allowNonWorkspaceAccess = true;
+    allowNonWorkspaceAccess = false;
     notifications = true;
-    voice = {
-      voice = "Olin";
-    };
   };
 
   mergedCliSettings = lib.recursiveUpdate defaultCliSettings cfg.cli.settings;
 
   hasKeybindings = cfg.cli.keybindings != {};
-  keybindingsFile = jsonFormat.generate "antigravity-cli-keybindings.json" cfg.cli.keybindings;
+  keybindingsPath = "${config.home.homeDirectory}/.gemini/antigravity-cli/keybindings.json";
+  keybindingsFile = (jsonFormat.generate "antigravity-cli-keybindings.json" cfg.cli.keybindings).overrideAttrs (old: {
+    passthru = (old.passthru or {}) // {data = cfg.cli.keybindings;};
+  });
 
   # Enable Home Manager's native module whenever CLI, global rules, or shared MCP servers are active.
   enableHmModule = cfg.cli.enable || cfg.rules.enable || (cfg.mcp.servers != {});
 in {
   config = lib.mkIf cfg.enable (lib.mkMerge [
     {
+      warnings = lib.optional (cfg.cli.enable && cfg.cli.permissions != null && (cfg.cli.settings ? permissions)) ''
+        nixDots.antigravity: both `cli.permissions` and `cli.settings.permissions` are set; Home Manager merges `settings.permissions` over `permissions`, shadowing overlapping lists.
+      '';
+
       programs.antigravity-cli = {
         enable = enableHmModule;
         package =
@@ -51,21 +55,35 @@ in {
     }
 
     (lib.mkIf (cfg.cli.enable && hasKeybindings && cfg.mutableSettings) {
-      home.activation.antigravityKeybindings = lib.hm.dag.entryAfter ["linkGeneration"] (
-        lib.hm.generators.mkImpureConfigMerger {
+      home.activation.antigravityKeybindings = lib.hm.dag.entryAfter ["linkGeneration"] ''
+        if [[ ! -v DRY_RUN && -L ${lib.escapeShellArg keybindingsPath} ]]; then
+          resolved_target="$(${lib.getExe' pkgs.coreutils "readlink"} -f -- ${lib.escapeShellArg keybindingsPath} 2>/dev/null || true)"
+          case "$resolved_target" in
+            ${lib.escapeShellArg builtins.storeDir}/*-antigravity-cli-keybindings.json)
+              verboseEcho "Removing stale declarative symlink at ${keybindingsPath} before mutable merge"
+              run rm -- ${lib.escapeShellArg keybindingsPath}
+              ;;
+          esac
+        fi
+        ${lib.hm.generators.mkImpureConfigMerger {
           inherit pkgs;
           format = "json";
           empty = "{}";
           jqOperation = "$dynamic * $static";
-          path = "${config.home.homeDirectory}/.gemini/antigravity-cli/keybindings.json";
+          path = keybindingsPath;
           staticSettings = keybindingsFile;
           mode = "600";
-        }
-      );
+        }}
+      '';
     })
 
     (lib.mkIf (cfg.cli.enable && hasKeybindings && !cfg.mutableSettings) {
       home.file.".gemini/antigravity-cli/keybindings.json".source = keybindingsFile;
+      home.activation.antigravityImmutableKeybindings = lib.hm.dag.entryBetween ["linkGeneration"] ["writeBoundary"] (
+        lib.hm.generators.mkImpureConfigCleanup {
+          file = config.home.file.".gemini/antigravity-cli/keybindings.json";
+        }
+      );
     })
   ]);
 }

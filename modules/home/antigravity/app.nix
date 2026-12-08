@@ -8,6 +8,7 @@
   config,
   inputs,
   lib,
+  options,
   pkgs,
   ...
 }: let
@@ -16,34 +17,50 @@
   antigravityPkgs = inputs.antigravity-nix.packages.${system};
   jsonFormat = pkgs.formats.json {};
 
-  packageOverrides = {
-    inherit (cfg.app) useFHS browserPkg useUserProfile;
-  };
+  sandboxActive =
+    (options ? nixDots)
+    && (options.nixDots ? sandbox)
+    && config.nixDots.sandbox.enable;
+
+  isSandboxedBrave =
+    sandboxActive && cfg.app.browserPkg.outPath == config.nixDots.sandbox.packages.brave.outPath;
+
+  packageOverrides =
+    {
+      inherit (cfg.app) useFHS browserPkg useUserProfile;
+    }
+    // lib.optionalAttrs (cfg.app.useUserProfile && isSandboxedBrave) {
+      browserProfileDir = "$HOME/.config/BraveSoftware/Brave-Browser";
+    };
 
   appPackage = antigravityPkgs.google-antigravity.override packageOverrides;
   idePackage = antigravityPkgs.google-antigravity-ide.override packageOverrides;
 
-  # Keep `~/.gemini/config/config.json`'s `plugins` map in sync with declarative plugin toggles.
-  # Emit explicit false booleans too so disabling a previously enabled plugin reverts cleanly.
+  # Keep `~/.gemini/config/config.json`'s `plugins` map in sync with declarative plugin toggles
+  # using Antigravity's `{ "enabled": bool }` object schema so `$dynamic * $static` preserves
+  # runtime metadata (e.g. `installedFrom`). Only emitted when `plugins.enable = true`.
+  mkPluginEntry = enabled: {inherit enabled;};
   managedPlugins = {
-    agy-fast = cfg.plugins.enable && cfg.plugins.agyFast;
-    agy-memory = cfg.plugins.enable && cfg.plugins.agyMemory;
-    context-mode = cfg.plugins.enable && cfg.plugins.contextMode;
-    keenable = cfg.plugins.enable && cfg.plugins.keenable;
-    keenable-select = cfg.plugins.enable && cfg.plugins.keenableSelect;
-    lean-ctx = cfg.plugins.enable && cfg.plugins.leanCtx;
-    pdfvision = cfg.plugins.enable && cfg.plugins.pdfvision;
-    rtk = cfg.plugins.enable && cfg.plugins.rtk;
+    agy-fast = mkPluginEntry cfg.plugins.agyFast;
+    agy-memory = mkPluginEntry cfg.plugins.agyMemory;
+    context-mode = mkPluginEntry cfg.plugins.contextMode;
+    keenable = mkPluginEntry cfg.plugins.keenable;
+    keenable-select = mkPluginEntry cfg.plugins.keenableSelect;
+    lean-ctx = mkPluginEntry cfg.plugins.leanCtx;
+    pdfvision = mkPluginEntry cfg.plugins.pdfvision;
+    rtk = mkPluginEntry cfg.plugins.rtk;
   };
 
   sharedConfig =
-    lib.recursiveUpdate {
-      plugins = managedPlugins;
-    }
+    lib.recursiveUpdate
+    (lib.optionalAttrs cfg.plugins.enable {plugins = managedPlugins;})
     cfg.app.config;
 
   hasSharedConfig = sharedConfig != {};
-  sharedConfigFile = jsonFormat.generate "antigravity-shared-config.json" sharedConfig;
+  sharedConfigPath = "${config.home.homeDirectory}/.gemini/config/config.json";
+  sharedConfigFile = (jsonFormat.generate "antigravity-shared-config.json" sharedConfig).overrideAttrs (old: {
+    passthru = (old.passthru or {}) // {data = sharedConfig;};
+  });
 in {
   config = lib.mkIf cfg.enable (lib.mkMerge [
     {
@@ -53,21 +70,35 @@ in {
     }
 
     (lib.mkIf (hasSharedConfig && cfg.mutableSettings) {
-      home.activation.antigravitySharedConfig = lib.hm.dag.entryAfter ["linkGeneration"] (
-        lib.hm.generators.mkImpureConfigMerger {
+      home.activation.antigravitySharedConfig = lib.hm.dag.entryAfter ["linkGeneration"] ''
+        if [[ ! -v DRY_RUN && -L ${lib.escapeShellArg sharedConfigPath} ]]; then
+          resolved_target="$(${lib.getExe' pkgs.coreutils "readlink"} -f -- ${lib.escapeShellArg sharedConfigPath} 2>/dev/null || true)"
+          case "$resolved_target" in
+            ${lib.escapeShellArg builtins.storeDir}/*-antigravity-shared-config.json)
+              verboseEcho "Removing stale declarative symlink at ${sharedConfigPath} before mutable merge"
+              run rm -- ${lib.escapeShellArg sharedConfigPath}
+              ;;
+          esac
+        fi
+        ${lib.hm.generators.mkImpureConfigMerger {
           inherit pkgs;
           format = "json";
           empty = "{}";
           jqOperation = "$dynamic * $static";
-          path = "${config.home.homeDirectory}/.gemini/config/config.json";
+          path = sharedConfigPath;
           staticSettings = sharedConfigFile;
           mode = "600";
-        }
-      );
+        }}
+      '';
     })
 
     (lib.mkIf (hasSharedConfig && !cfg.mutableSettings) {
       home.file.".gemini/config/config.json".source = sharedConfigFile;
+      home.activation.antigravityImmutableSharedConfig = lib.hm.dag.entryBetween ["linkGeneration"] ["writeBoundary"] (
+        lib.hm.generators.mkImpureConfigCleanup {
+          file = config.home.file.".gemini/config/config.json";
+        }
+      );
     })
   ]);
 }

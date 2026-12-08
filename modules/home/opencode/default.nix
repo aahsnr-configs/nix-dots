@@ -5,7 +5,8 @@
 # - Reads global skills natively from `~/.agents/skills` (managed by `modules/home/skills/`)
 #   and enforces OpenCode v2 `permissions` rules so only skills explicitly approved for
 #   `"opencode"` in `modules/home/skills/approved.nix` are auto-allowed.
-# - Shares global `AGENTS.md` instructions with Antigravity (`~/.config/opencode/AGENTS.md`).
+# - Deploys OpenCode-specific global `AGENTS.md` instructions (`~/.config/opencode/AGENTS.md`),
+#   avoiding Antigravity-only MCP/tool references.
 {
   config,
   inputs,
@@ -99,12 +100,12 @@ in {
     shareGlobalAgentsMd = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Deploy shared global `AGENTS.md` to `~/.config/opencode/AGENTS.md`.";
+      description = "Deploy global `AGENTS.md` to `~/.config/opencode/AGENTS.md`.";
     };
 
     agentsMd = lib.mkOption {
       type = lib.types.either lib.types.path lib.types.lines;
-      default = ../antigravity/AGENTS.md;
+      default = ./AGENTS.md;
       description = "Path or inline Markdown written to `~/.config/opencode/AGENTS.md`.";
     };
 
