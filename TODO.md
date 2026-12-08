@@ -75,6 +75,18 @@
 
 - [ ] Find all the electron based apps in nix-dots and add `--ozone-platform=wayland` to their desktop launcher
 
+- [ ] Add rules from https://github.com/asoji/AntigravityRules using the command `agy plugin install https://github.com/asoji/AntigravityRules`
+
+- [ ] Determine if there is a way to add skills using
+      npx co mmands like:
+  - [ ] npx -y skills add https://github.com/captainflasmr/ollama-buddy --skill emacs-configuration-assistant
+
+- [ ] Re-review the following modules in home:
+  - [ ] vscode
+  - [x] texlive
+  - [x] antigravity
+  - [x] emacs
+
 ## CURATED REGULAR SKILLS
 
 ---

@@ -20,13 +20,15 @@ For the #6963 workaround, put this in `~/.config/billion-context/billion-context
       }
     }
   },
-  "compress": { "maxContextLimit": 100000 }
+  "autoUpdate": false,
+  "advisoryCheck": false,
+  "compress": { "maxContextLimit": "10%" }
 }
 ```
 
 - **Model list:** add every `model=` ID that shows up in `bili.log`. The IDs in the issue are exact, and I'm not sure wildcards work.
 - **Window:** setting the real 1M window stops bili from clamping output to 4096, which is what led to the HTTP 400 errors in #6963.
-- **Threshold:** the `maxContextLimit` of 100K makes bili fold at about 100K tokens instead of 75% of 1M. That also covers Google's reported silent truncation near 128K, if it's still happening. This is my reading of the config docs, so confirm it in `/acp`.
+- **Threshold:** `compress.maxContextLimit` expects a normalized ratio (`0.1`) or percent string (`"10%"`), not a raw token count (`100000` silently disables folding). `"10%"` folds at ~105K tokens on a `1048576` window instead of 75% of 1M, covering Google's reported silent truncation near 128K if it is still happening. Confirm in `/acp`.
 - **Fallback:** if you still see "continuation token" 400s, set `compress.injectNudge` to `false`. I haven't verified how much that helps.
 - **Launching:** run `bili start` once so the port stays 8787 (lane-spawned proxies use 18787), then `bili antigravity`. I couldn't confirm whether #6963 is fixed in the latest bili, so check your version against the issue.
 
