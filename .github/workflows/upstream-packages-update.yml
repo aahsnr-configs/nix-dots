@@ -2,17 +2,17 @@ name: Update upstream packages
 
 on:
   schedule:
-    - cron: "0 21 * * 6" # Weekly on Saturday 21:00 UTC (Sunday 03:00 Asia/Dhaka)
+    - cron: "0 21 * * *" # Daily at 21:00 UTC (03:00 Asia/Dhaka, 1h before 04:00 autoUpgrade)
+  push:
+    branches: [master]
+    paths:
+      - "pkgs/manifest.nix"
   workflow_dispatch:
     inputs:
       packages:
-        description: "Optional space-separated package names (empty = all under pkgs/by-name/)"
+        description: "Optional space-separated nixpkgs attribute paths (empty = all in pkgs/manifest.nix)"
         type: string
         default: ""
-      prune_retired:
-        description: "Auto-remove policy='bridge' overrides superseded by nixpkgs"
-        type: boolean
-        default: true
 
 permissions:
   contents: write
@@ -46,16 +46,12 @@ jobs:
       - name: Configure Hestia CI cache (free 10 GB chunked GHA cache)
         uses: Mic92/hestia@v3
 
-      - name: Update and retire upstream packages
+      - name: Update pkgs/lock.json from pkgs/manifest.nix
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_PACKAGES: ${{ inputs.packages || '' }}
-          PRUNE_RETIRED: ${{ github.event_name != 'workflow_dispatch' || inputs.prune_retired == true }}
         run: |
           ARGS=(--summary-file /tmp/upstream-update-summary.md)
-          if [ "$PRUNE_RETIRED" = "true" ]; then
-            ARGS+=(--prune-retired)
-          fi
           if [ -n "$TARGET_PACKAGES" ]; then
             # shellcheck disable=SC2206
             PKG_LIST=($TARGET_PACKAGES)
@@ -66,7 +62,7 @@ jobs:
             cat /tmp/upstream-update-summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Evaluate NixOS configurations & upstream package contract
+      - name: Verify contract & evaluate NixOS configurations
         run: |
           nix build --no-link --no-write-lock-file .#checks.x86_64-linux.contract-upstream-packages
           nix eval --no-write-lock-file .#nixosConfigurations.aevora.config.system.build.toplevel.drvPath &
@@ -79,9 +75,9 @@ jobs:
       - name: Build PR body
         run: |
           {
-            echo "Automated weekly update/retirement of upstream-tracked packages under \`pkgs/by-name/\`."
+            echo "Automated update of \`pkgs/lock.json\` from \`pkgs/manifest.nix\`."
             echo ""
-            echo "Both \`aevora\` and \`zephyrus\` evaluated cleanly, and \`contract-upstream-packages\` passed. Any package that failed to update or build was automatically reverted and is listed below."
+            echo "Every updated package was test-built cleanly, \`contract-upstream-packages\` passed, and both \`aevora\` and \`zephyrus\` evaluated cleanly. Any package that failed to update or build kept its previous working pin (or remained on \`nixpkgs\`) and is listed below."
             echo ""
             if [ -s /tmp/upstream-update-summary.md ]; then
               cat /tmp/upstream-update-summary.md
@@ -93,8 +89,8 @@ jobs:
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
-          commit-message: "chore(pkgs): update upstream packages"
-          title: "chore(pkgs): update upstream packages"
+          commit-message: "chore(pkgs): update upstream lockfile"
+          title: "chore(pkgs): update upstream lockfile"
           body-path: /tmp/pr-body.md
           branch: chore/update-upstream-packages
           delete-branch: true
@@ -102,7 +98,7 @@ jobs:
             dependencies
             automated
 
-      - name: Enable Auto-Merge (gated on Zero-VM Verification CI)
+      - name: Enable Auto-Merge (or immediate squash-merge if branch has no required checks)
         if: >-
           steps.cpr.outputs.pull-request-url != '' &&
           (steps.cpr.outputs.pull-request-operation == 'created' ||
@@ -111,5 +107,22 @@ jobs:
           GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
           PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
         run: |
-          gh pr merge "$PR_URL" --auto --squash --delete-branch \
-            || echo "Auto-merge not enabled on repo; PR awaits CI and manual merge."
+          set -euo pipefail
+          ERR_FILE="$(mktemp)"
+          trap 'rm -f "$ERR_FILE"' EXIT
+          if gh pr merge "$PR_URL" --auto --squash --delete-branch 2>"$ERR_FILE"; then
+            echo "Auto-merge enabled on $PR_URL (will squash-merge automatically once required checks pass)."
+            exit 0
+          fi
+          cat "$ERR_FILE" >&2
+          if grep -qiE "clean status|protected branch|not enabled|auto-merge is not allowed|unstable status" "$ERR_FILE"; then
+            echo "Auto-merge flag unavailable; attempting direct squash-merge (GitHub branch protection still blocks this if required checks are configured)..."
+            if gh pr merge "$PR_URL" --squash --delete-branch; then
+              echo "Merged $PR_URL immediately (all inline build, contract, and host eval gates passed)."
+              exit 0
+            fi
+            echo "ERROR: Direct merge was blocked (likely branch protection requires status checks while repository 'Allow auto-merge' is disabled or AUTO_MERGE_TOKEN is missing). See docs/Instructions.md section 11." >&2
+            exit 1
+          fi
+          echo "ERROR: Failed to enable auto-merge on $PR_URL. See docs/Instructions.md section 11." >&2
+          exit 1
