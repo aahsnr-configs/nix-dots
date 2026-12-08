@@ -27,7 +27,6 @@
     piper
     poppler-utils
     resvg
-    python313
     gcc
     tree
     typescript
