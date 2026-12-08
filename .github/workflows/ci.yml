@@ -26,8 +26,8 @@ permissions: {}
 # can silently erase /etc/nix/nix.conf (fixes the cachix-action NIX_USER_CONF_FILES wipe bug).
 env:
   NIX_CONFIG: |
-    extra-substituters = https://cache.nixos.org https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://yazi.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian
-    extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
+    extra-substituters = https://cache.nixos.org https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian
+    extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
     sandbox = true
     sandbox-fallback = false
     accept-flake-config = false
@@ -101,6 +101,7 @@ jobs:
             .#checks.x86_64-linux.contract-upstream-packages \
             .#checks.x86_64-linux.eval-agent-home \
             .#checks.x86_64-linux.eval-skills-home \
+            .#checks.x86_64-linux.eval-vscode-home \
             .#checks.x86_64-linux.eval-apparmor \
             .#checks.x86_64-linux.eval-security-hardening \
             .#checks.x86_64-linux.eval-gaming \
@@ -138,6 +139,12 @@ jobs:
           cat /tmp/nixdots-labs/lab3.log
           rm -rf /tmp/nixdots-labs
           exit "$RC"
+
+      - name: Run Labs 6-8 (Firewall Netns, DoT Resolved, PIA Profile Renderer)
+        run: |
+          nix run .#lab-firewall-netns
+          nix run .#lab-dot-resolved
+          nix run .#lab-pia-wg-render
 
       - name: Verify Dual-Layer Air-Gapped Offline Proof (Checks Seed)
         run: |
@@ -260,6 +267,7 @@ jobs:
               .#nixosConfigurations.aevora.config.system.build.toplevel \
               .#nixosConfigurations.zephyrus.config.system.build.toplevel \
               .#nixosConfigurations.aevora.config.system.build.diskoScript \
+              .#nixosConfigurations.zephyrus.config.system.build.diskoScript \
               .#checks.x86_64-linux.emacs-batch-load \
               .#checks.x86_64-linux.nixvim-headless \
               .#checks.x86_64-linux.texlive-compile

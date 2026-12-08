@@ -1,0 +1,82 @@
+# Assisted-by: Antigravity:gemini-4-neon (2026-12-09)
+name: Update TeX Live packages
+
+on:
+  schedule:
+    - cron: "0 21 * * 6" # Weekly on Saturday 21:00 UTC (Sunday 03:00 Asia/Dhaka)
+  push:
+    branches: [master]
+    paths:
+      - "modules/home/texlive/upstream/manifest.nix"
+      - "modules/home/texlive/upstream/builder.nix"
+      - "modules/home/texlive/upstream/overrides.nix"
+      - "modules/home/texlive/upstream/update.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: update-texlive-packages
+  cancel-in-progress: false
+
+jobs:
+  update-texlive-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NIX_CONFIG: |
+        extra-substituters = https://cache.nixos.org https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian
+        extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
+        sandbox = true
+        sandbox-fallback = false
+        accept-flake-config = false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@v3
+
+      - name: Configure Hestia CI cache (free 10 GB chunked GHA cache)
+        uses: Mic92/hestia@v3
+
+      - name: Update modules/home/texlive/upstream/lock.json from CTAN
+        run: nix run .#update-texlive-packages
+
+      - name: Verify TeX Live check & evaluate NixOS configurations
+        run: |
+          nix eval --no-write-lock-file --raw .#checks.x86_64-linux.texlive-compile.drvPath >/dev/null
+          nix eval --no-write-lock-file --json \
+            --apply 'cfgs: { aevora = cfgs.aevora.config.system.build.toplevel.drvPath; zephyrus = cfgs.zephyrus.config.system.build.toplevel.drvPath; }' \
+            .#nixosConfigurations >/dev/null
+
+      - name: Create Pull Request
+        id: cpr
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          commit-message: "chore(texlive): update upstream lockfile"
+          title: "chore(texlive): update upstream lockfile"
+          body: "Automated update of `modules/home/texlive/upstream/lock.json` from verified CTAN `tlnet` (SHA-512 + TUG GPG verified). `texlive-compile` and both `aevora` and `zephyrus` evaluated cleanly."
+          branch: chore/update-texlive-packages
+          delete-branch: true
+          labels: |
+            dependencies
+            automated
+
+      - name: Enable Auto-Merge (gated on Zero-VM Verification CI)
+        if: >-
+          steps.cpr.outputs.pull-request-url != '' &&
+          (steps.cpr.outputs.pull-request-operation == 'created' ||
+           steps.cpr.outputs.pull-request-operation == 'updated')
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
+        run: |
+          gh pr merge "$PR_URL" --auto --squash --delete-branch \
+            || echo "Auto-merge not enabled on repo; PR awaits CI and manual merge."
