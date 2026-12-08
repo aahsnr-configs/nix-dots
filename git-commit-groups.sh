@@ -47,48 +47,60 @@ commit_group() {
     echo "    (nothing to commit, skipping)"
     return
   fi
-  git commit -m "$msg"
+  git commit -m "$msg" -m "Assisted-by: Antigravity:gemini-4-neon"
 }
 
-# 1. Single-list upstream tracker (`pkgs/manifest.nix` + `pkgs/lock.json` + `pkgs/update.py`), overlay, flake wiring & contract check
-commit_group "refactor(pkgs): replace pkgs/by-name with single-list manifest.nix, lock.json, and pkgs/update.py" \
-  pkgs/manifest.nix \
-  pkgs/lock.json \
-  pkgs/lib.nix \
-  pkgs/default.nix \
-  pkgs/update.py \
-  pkgs/by-name/brave/package.nix \
-  pkgs/by-name/brave-origin/package.nix \
-  scripts/update-upstream-packages.py \
-  overlays/default.nix \
+# 1. TeX Live module & upstream CTAN tracker hardening (GPG verification, lock/builder/override fixes, patch-scripts.sed)
+commit_group "fix(texlive): harden upstream tracker and build" \
   flake.nix \
-  nix/checks/contracts/upstream-packages.nix
-
-# 2. Scheduled & manifest-triggered GitHub Actions updater workflow with auto-merge fallback
-commit_group "ci(pkgs): trigger upstream updates on manifest changes with auto-merge" \
-  .github/workflows/upstream-packages-update.yml
-
-# 3. TeX Live upstream tracker fixes (archive-first tlpdb, tar extraction, texlua/perl overrides, git customSources)
-commit_group "fix(texlive): harden archive-first tlpdb updates, extraction, and script overrides" \
+  modules/home/texlive/default.nix \
   modules/home/texlive/upstream/builder.nix \
+  modules/home/texlive/upstream/manifest.nix \
   modules/home/texlive/upstream/overrides.nix \
+  modules/home/texlive/upstream/patch-scripts.sed \
   modules/home/texlive/upstream/update.py
 
-# 4. Simplified VS Code module (native programs.vscode, flake-first extensions, targeted keybindings & contract check)
-commit_group "refactor(vscode): simplify module, use flake-first extensions, and fix keybindings" \
-  modules/home/vscode/default.nix \
-  modules/home/vscode/extensions.nix \
-  modules/home/vscode/settings.nix \
-  modules/home/vscode/keybindings.nix \
-  modules/home/vscode/default-unbinds.nix \
-  modules/home/vscode/defaults-linux.json \
-  modules/home/vscode/extension-unbinds.nix \
-  nix/checks/contracts/vscode-home-eval.nix
+# 2. Antigravity module audit fixes, NixPak Brave export, OpenCode AGENTS.md decoupling & agent contract/lab checks
+commit_group "fix(antigravity): harden auth, plugins, opencode" \
+  modules/home/antigravity/app.nix \
+  modules/home/antigravity/auth.nix \
+  modules/home/antigravity/cli.nix \
+  modules/home/antigravity/default.nix \
+  modules/home/antigravity/plugins.nix \
+  modules/home/nixpak/default.nix \
+  modules/home/opencode/AGENTS.md \
+  modules/home/opencode/default.nix \
+  nix/checks/contracts/agent-home-eval.nix \
+  nix/labs/hm-activation.sh
 
-# 5. Documentation synced with single-list pkgs tracker, TeX Live CLI, and simplified VS Code module
-commit_group "docs: sync pkgs/README.md and docs/Instructions.md" \
-  pkgs/README.md \
-  docs/Instructions.md
+# 3. Emacs Home Manager module & Elisp config audit fixes (doom-snippets .nosearch, 0 byte-compile warnings, runtime fixes)
+commit_group "fix(emacs): resolve config, load-path, lint bugs" \
+  modules/home/emacs/default.nix \
+  modules/home/emacs/packages.nix \
+  modules/home/emacs/config/ar-macros.el \
+  modules/home/emacs/config/completion-config.el \
+  modules/home/emacs/config/core-config.el \
+  modules/home/emacs/config/dev-config.el \
+  modules/home/emacs/config/early-init.el \
+  modules/home/emacs/config/editor-config.el \
+  modules/home/emacs/config/init.el \
+  modules/home/emacs/config/keybinds-config.el \
+  modules/home/emacs/config/lang-config.el \
+  modules/home/emacs/config/llm-config.el \
+  modules/home/emacs/config/org-config.el \
+  modules/home/emacs/config/tools-config.el \
+  modules/home/emacs/config/ui-config.el \
+  modules/home/emacs/config/vc-projects-config.el
+
+# 4. Artifact checks updated for TeX Live compile verification and Emacs nix-lint coverage
+commit_group "test(checks): expand texlive and emacs coverage" \
+  nix/checks/artifacts/toolchains.nix
+
+# 5. Documentation and TODO updates synced with TeX Live, Antigravity, and module reviews
+commit_group "docs: sync Instructions.md, rtk docs, and TODO" \
+  docs/Instructions.md \
+  docs/rtk+agy-fast+billion-context.md \
+  TODO.md
 
 [[ $DRY_RUN -eq 1 ]] && exit 0
 
