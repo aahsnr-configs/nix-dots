@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Commit the current nix-dots working tree in logical groups.
-# Generated 2026-12-08 for repo: ~/Git/configs/nix-dots (branch: master)
+# Generated 2026-12-09 for repo: ~/Git/configs/nix-dots (branch: master)
 #
 # Usage:
 #   git-commit-groups.sh [--dry-run] [--no-push]
@@ -50,57 +50,50 @@ commit_group() {
   git commit -m "$msg" -m "Assisted-by: Antigravity:gemini-4-neon"
 }
 
-# 1. TeX Live module & upstream CTAN tracker hardening (GPG verification, lock/builder/override fixes, patch-scripts.sed)
-commit_group "fix(texlive): harden upstream tracker and build" \
+# 1. Shared Btrfs storage maintenance and preservation modules + aevora refactor
+commit_group "feat(storage): share btrfs and preservation" \
+  modules/system/storage/btrfs.nix \
+  modules/system/storage/preservation.nix \
+  hosts/aevora/storage.nix \
+  hosts/aevora/preservation.nix \
+  hosts/aevora/configuration.nix
+
+# 2. zephyrus host parity: single-NVMe Disko, storage/preservation, Optimus-tuned gaming, flake/mkHost wiring
+commit_group "feat(zephyrus): align storage, disko, and gaming" \
   flake.nix \
-  modules/home/texlive/default.nix \
-  modules/home/texlive/upstream/builder.nix \
-  modules/home/texlive/upstream/manifest.nix \
-  modules/home/texlive/upstream/overrides.nix \
-  modules/home/texlive/upstream/patch-scripts.sed \
-  modules/home/texlive/upstream/update.py
+  nix/lib/mkHost.nix \
+  hosts/zephyrus/disko.nix \
+  hosts/zephyrus/storage.nix \
+  hosts/zephyrus/preservation.nix \
+  hosts/zephyrus/hardware-configuration.nix \
+  hosts/zephyrus/configuration.nix \
+  modules/home/gaming/default.nix
 
-# 2. Antigravity module audit fixes, NixPak Brave export, OpenCode AGENTS.md decoupling & agent contract/lab checks
-commit_group "fix(antigravity): harden auth, plugins, opencode" \
-  modules/home/antigravity/app.nix \
-  modules/home/antigravity/auth.nix \
-  modules/home/antigravity/cli.nix \
-  modules/home/antigravity/default.nix \
-  modules/home/antigravity/plugins.nix \
-  modules/home/nixpak/default.nix \
-  modules/home/opencode/AGENTS.md \
-  modules/home/opencode/default.nix \
-  nix/checks/contracts/agent-home-eval.nix \
-  nix/labs/hm-activation.sh
+# 3. Extend pure contract provers, artifact checks, variants, and gaming test for zephyrus parity
+commit_group "test(checks): add zephyrus parity coverage" \
+  nix/lib/variants.nix \
+  nix/checks/default.nix \
+  nix/checks/contracts/preservation.nix \
+  nix/checks/contracts/phase2-agenix.nix \
+  nix/checks/contracts/system-invariants.nix \
+  nix/checks/artifacts/configs-and-policies.nix \
+  nix/checks/artifacts/systemd-graph.nix \
+  tests/gaming.nix
 
-# 3. Emacs Home Manager module & Elisp config audit fixes (doom-snippets .nosearch, 0 byte-compile warnings, runtime fixes)
-commit_group "fix(emacs): resolve config, load-path, lint bugs" \
-  modules/home/emacs/default.nix \
-  modules/home/emacs/packages.nix \
-  modules/home/emacs/config/ar-macros.el \
-  modules/home/emacs/config/completion-config.el \
-  modules/home/emacs/config/core-config.el \
-  modules/home/emacs/config/dev-config.el \
-  modules/home/emacs/config/early-init.el \
-  modules/home/emacs/config/editor-config.el \
-  modules/home/emacs/config/init.el \
-  modules/home/emacs/config/keybinds-config.el \
-  modules/home/emacs/config/lang-config.el \
-  modules/home/emacs/config/llm-config.el \
-  modules/home/emacs/config/org-config.el \
-  modules/home/emacs/config/tools-config.el \
-  modules/home/emacs/config/ui-config.el \
-  modules/home/emacs/config/vc-projects-config.el
+# 4. Regenerate upstream TeX Live lockfile to schemaVersion 2
+commit_group "fix(texlive): update lock.json to schema v2" \
+  modules/home/texlive/upstream/lock.json
 
-# 4. Artifact checks updated for TeX Live compile verification and Emacs nix-lint coverage
-commit_group "test(checks): expand texlive and emacs coverage" \
-  nix/checks/artifacts/toolchains.nix
+# 5. Remove python313 from shared system packages
+commit_group "chore(pkgs): drop python313 from system pkgs" \
+  modules/system/pkgs/default.nix
 
-# 5. Documentation and TODO updates synced with TeX Live, Antigravity, and module reviews
-commit_group "docs: sync Instructions.md, rtk docs, and TODO" \
+# 6. Sync docs/Instructions.md, AGENTS.md, TODO.md, and remove skills.md
+commit_group "docs: sync host parity and clean up notes" \
+  AGENTS.md \
   docs/Instructions.md \
-  docs/rtk+agy-fast+billion-context.md \
-  TODO.md
+  TODO.md \
+  skills.md
 
 [[ $DRY_RUN -eq 1 ]] && exit 0
 
