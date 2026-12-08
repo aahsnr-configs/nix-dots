@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "packages": {
+    "brave": {
+      "version": "1.100.62",
+      "src": {
+        "kind": "urls",
+        "name": "brave-browser_1.100.62_amd64.deb",
+        "urls": [
+          "https://github.com/brave/brave-browser/releases/download/v1.100.62/brave-browser_1.100.62_amd64.deb"
+        ],
+        "hash": "sha256-4nkzEZy96h7/5VsDF3u4OQmkFKl3YUS9LdSi6MoTcVU="
+      },
+      "deps": {}
+    },
+    "brave-origin": {
+      "version": "1.100.59",
+      "src": {
+        "kind": "urls",
+        "name": "brave-origin_1.100.59_amd64.deb",
+        "urls": [
+          "https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-origin_1.100.59_amd64.deb"
+        ],
+        "hash": "sha256-zjilCvw0Sa6cMFEAYIxqurGjDIX3UZFRh718Y0src28="
+      },
+      "deps": {}
+    }
+  }
+}

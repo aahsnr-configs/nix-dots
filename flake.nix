@@ -214,13 +214,22 @@
     };
     hostLib = import ./nix/lib/mkHost.nix {inherit inputs self;};
     upstreamLib = import ./pkgs/lib.nix;
+    upstreamManifest = import ./pkgs/manifest.nix;
+    upstreamLock = builtins.fromJSON (builtins.readFile ./pkgs/lock.json);
     upstreamPackages = upstreamLib.mkPackages {
       pkgs = pkgsUnfree;
-      dir = ./pkgs/by-name;
+      manifest = upstreamManifest;
+      lock = upstreamLock;
     };
     upstreamMeta = upstreamLib.inspectPackages {
       pkgs = pkgsUnfree;
-      dir = ./pkgs/by-name;
+      manifest = upstreamManifest;
+      lock = upstreamLock;
+    };
+    upstreamIntrospect = upstreamLib.introspectManifest {
+      pkgs = pkgsUnfree;
+      manifest = upstreamManifest;
+      lock = upstreamLock;
     };
     labApps = import ./nix/labs {pkgs = pkgsUnfree;};
     cacheApps = import ./nix/cache {pkgs = pkgsUnfree;};
@@ -241,11 +250,10 @@
       runtimeInputs = with pkgs; [
         git
         nix
-        nix-update
         python3
       ];
       text = ''
-        exec python3 ${./scripts/update-upstream-packages.py} "$@"
+        exec python3 ${./pkgs/update.py} "$@"
       '';
     };
   in {
@@ -254,6 +262,7 @@
       inherit (hostLib) mkHost mkAevoraUsb;
       upstream = upstreamLib;
       upstreamMeta.${system} = upstreamMeta;
+      upstreamIntrospect.${system} = upstreamIntrospect;
     };
     overlays.default = import ./overlays;
     packages.${system} = upstreamPackages;
@@ -293,7 +302,7 @@
         update-upstream-packages = {
           type = "app";
           program = "${updateUpstreamPackages}/bin/update-upstream-packages";
-          meta.description = "Audit, update, and safely retire upstream-tracked packages under pkgs/by-name/";
+          meta.description = "Update pkgs/lock.json automatically from the single-list pkgs/manifest.nix";
         };
       };
   };

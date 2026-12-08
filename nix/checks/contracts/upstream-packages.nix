@@ -1,121 +1,225 @@
-# Pillar 1: Upstream Package Architecture, Schema, and Overlay Guard Contract.
-# Verifies every directory under `pkgs/by-name/`, validates `passthru.upstream`
-# metadata, and unit-tests `pkgs/lib.nix` guard semantics without hardcoding
-# specific package names.
+# Pillar 1: Single-List Upstream Package Manifest, Lockfile & Overlay Contract.
+# Validates `pkgs/manifest.nix` and `pkgs/lock.json` schemas, verifies every
+# listed attribute exists in nixpkgs, and unit-tests `pkgs/lib.nix` guard,
+# fetcher, dependency override, and dotted-path scoping logic without
+# hardcoding package names.
 {
   self,
   pkgs,
 }: let
   inherit (pkgs) lib;
   upstreamLib = import ../../../pkgs/lib.nix;
+  manifest = import ../../../pkgs/manifest.nix;
+  lock = builtins.fromJSON (builtins.readFile ../../../pkgs/lock.json);
   overlay = import ../../../overlays;
-  byNameDir = ../../../pkgs/by-name;
 
-  rawEntries =
-    if builtins.pathExists byNameDir
-    then builtins.readDir byNameDir
-    else {};
-  subDirs = lib.filterAttrs (_: type: type == "directory") rawEntries;
-  discovered = upstreamLib.discoverDir lib byNameDir;
+  wanted = manifest.packages or [];
+  hints = manifest.hints or {};
+  locked = lock.packages or {};
+  system = pkgs.stdenv.hostPlatform.system;
+  flakePkgs = self.packages.${system};
 
-  localPkgs = self.packages.${pkgs.stdenv.hostPlatform.system};
-  metaMap = self.lib.upstreamMeta.${pkgs.stdenv.hostPlatform.system};
+  isNonEmptyStr = v: builtins.isString v && v != "";
+  isSriHash = v: builtins.isString v && (lib.hasPrefix "sha256-" v || lib.hasPrefix "sha512-" v || lib.hasPrefix "sha1-" v);
 
-  # Validate declarative `passthru.upstream` metadata for every discovered package.
-  metaValid = _: meta: let
-    updater = meta.updater;
-    updaterValid =
-      builtins.elem updater.type upstreamLib.validUpdaterTypes
-      && (updater.type != "url-text" || (updater ? url && builtins.isString updater.url && updater.url != ""))
-      && (
-        updater.type != "http-redirect"
-        || (
-          updater ? url
-          && builtins.isString updater.url
-          && updater.url != ""
-          && updater ? regex
-          && builtins.isString updater.regex
-          && updater.regex != ""
-        )
-      );
+  hintValid = name: h:
+    builtins.elem name wanted
+    && builtins.isAttrs h
+    && lib.all (k: builtins.elem k upstreamLib.validHintKeys) (builtins.attrNames h)
+    && (!(h ? redirectUrl) || ((h ? regex) && isNonEmptyStr h.regex));
+
+  srcValid = s: let
+    kind = s.kind or "";
   in
-    builtins.elem meta.policy upstreamLib.validPolicies
-    && updaterValid
-    && builtins.isString meta.file
-    && builtins.isBool meta.retirable
-    && builtins.isBool meta.forceOverride;
+    builtins.isAttrs s
+    && builtins.elem kind upstreamLib.validSrcKinds
+    && isSriHash (s.hash or null)
+    && (
+      if kind == "github"
+      then isNonEmptyStr (s.owner or null) && isNonEmptyStr (s.repo or null) && (isNonEmptyStr (s.tag or null) || isNonEmptyStr (s.rev or null))
+      else if kind == "git"
+      then isNonEmptyStr (s.url or null) && isNonEmptyStr (s.rev or null)
+      else builtins.isList (s.urls or null) && (s.urls != []) && lib.all isNonEmptyStr s.urls
+    );
 
-  # Generic synthetic tests for `applyGuard` (independent of active packages).
-  mkStub = version: tag: upstream:
-    pkgs.hello
-    // {
-      inherit version tag;
-      passthru = {inherit upstream;};
+  lockEntryValid = _: e:
+    builtins.isAttrs e
+    && isNonEmptyStr (e.version or null)
+    && srcValid (e.src or null)
+    && builtins.isAttrs (e.deps or {})
+    && lib.all (k: builtins.elem k upstreamLib.validDepKeys && isSriHash e.deps.${k}) (builtins.attrNames (e.deps or {}));
+
+  # Generic synthetic unit tests (independent of active packages in manifest.nix).
+  mkStub = version: tag: {
+    inherit version tag;
+    pname = "demo";
+    src = {
+      urls = ["https://example.invalid/demo-${version}.tar.gz"];
+      overrideAttrs = f:
+        {
+          urls = ["https://example.invalid/demo-${version}.tar.gz"];
+        }
+        // f {urls = ["https://example.invalid/demo-${version}.tar.gz"];};
     };
+    overrideAttrs = f: let
+      old = {
+        inherit version tag;
+        pname = "demo";
+        src = {
+          urls = ["https://example.invalid/demo-${version}.tar.gz"];
+          overrideAttrs = sf:
+            {
+              urls = ["https://example.invalid/demo-${version}.tar.gz"];
+            }
+            // sf {};
+        };
+      };
+    in
+      old // (f old) // {tag = "overridden";};
+  };
+
+  mkPyStub = version:
+    (mkStub version "nixpkgs")
+    // {
+      overridePythonAttrs = f: let
+        old = mkStub version "nixpkgs";
+      in
+        old // (f old) // {tag = "py-overridden";};
+    };
+
+  synthLockEntry = version: {
+    inherit version;
+    src = {
+      kind = "urls";
+      urls = ["https://example.invalid/demo-${version}.tar.gz"];
+      hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    };
+    deps = {};
+  };
 
   guardOlder = upstreamLib.applyGuard {
     inherit lib;
-    prev.demo = mkStub "1.0.0" "nixpkgs" {};
-    name = "demo";
-    pkg = mkStub "1.2.0" "local" {};
+    base = mkStub "1.0.0" "nixpkgs";
+    candidate = mkStub "1.2.0" "lock";
   };
   guardNewer = upstreamLib.applyGuard {
     inherit lib;
-    prev.demo = mkStub "2.0.0" "nixpkgs" {};
-    name = "demo";
-    pkg = mkStub "1.2.0" "local" {};
+    base = mkStub "2.0.0" "nixpkgs";
+    candidate = mkStub "1.2.0" "lock";
   };
-  guardEqualDefault = upstreamLib.applyGuard {
+  guardEqual = upstreamLib.applyGuard {
     inherit lib;
-    prev.demo = mkStub "1.2.0" "nixpkgs" {};
-    name = "demo";
-    pkg = mkStub "1.2.0" "local" {};
-  };
-  guardEqualForced = upstreamLib.applyGuard {
-    inherit lib;
-    prev.demo = mkStub "1.2.0" "nixpkgs" {};
-    name = "demo";
-    pkg = mkStub "1.2.0" "local" {forceOverride = true;};
-  };
-  guardNewerForcedStillSafe = upstreamLib.applyGuard {
-    inherit lib;
-    prev.demo = mkStub "2.0.0" "nixpkgs" {};
-    name = "demo";
-    pkg = mkStub "1.2.0" "local" {forceOverride = true;};
-  };
-  guardStandalone = upstreamLib.applyGuard {
-    inherit lib;
-    prev = {};
-    name = "only-local";
-    pkg = mkStub "0.5.0" "local" {policy = "standalone";};
+    base = mkStub "1.2.0" "nixpkgs";
+    candidate = mkStub "1.2.0" "lock";
   };
 
-  # Dynamic overlay check over all real packages in `pkgs/by-name/` (zero hardcoded names).
+  # Test dotted-path overlay (python3Packages, overrideScope, plain nested, removed entry ignored).
+  synthManifest = {
+    packages = [
+      "topPkg"
+      "python3Packages.pyPkg"
+      "scopedSet.scPkg"
+      "nestedSet.deep.leaf"
+    ];
+    hints = {};
+  };
+  synthLock = {
+    schemaVersion = 1;
+    packages = {
+      "topPkg" = synthLockEntry "2.0.0";
+      "python3Packages.pyPkg" = synthLockEntry "3.0.0";
+      "scopedSet.scPkg" = synthLockEntry "4.0.0";
+      "nestedSet.deep.leaf" = synthLockEntry "5.0.0";
+      "removedPkg" = synthLockEntry "9.0.0";
+    };
+  };
+  mkPyInterp = pyPkgs: let
+    selfInterp = {
+      pkgs = pyPkgs;
+      override = fn: let
+        args = fn {packageOverrides = _: _: {};};
+        newPkgs = pyPkgs // (args.packageOverrides newPkgs pyPkgs);
+      in
+        mkPyInterp newPkgs;
+    };
+  in
+    selfInterp;
+  synthPrev =
+    pkgs
+    // {
+      topPkg = mkStub "1.0.0" "nixpkgs";
+      removedPkg = mkStub "1.0.0" "nixpkgs";
+      python3 = mkPyInterp {
+        pyPkg = mkPyStub "1.0.0";
+        pySibling = mkPyStub "1.0.0";
+      };
+      python3Packages = {
+        pyPkg = mkPyStub "1.0.0";
+        pySibling = mkPyStub "1.0.0";
+      };
+      scopedSet = {
+        scPkg = mkStub "1.0.0" "nixpkgs";
+        scSibling = mkStub "1.0.0" "nixpkgs";
+        overrideScope = ext: let
+          base = {
+            scPkg = mkStub "1.0.0" "nixpkgs";
+            scSibling = mkStub "1.0.0" "nixpkgs";
+          };
+        in
+          base // (ext base base);
+      };
+      nestedSet = {
+        deep = {
+          leaf = mkStub "1.0.0" "nixpkgs";
+          sibling = mkStub "1.0.0" "nixpkgs";
+        };
+      };
+    };
+  synthFinal = synthPrev // (upstreamLib.mkOverlay {manifest = synthManifest; lock = synthLock;} synthFinal synthPrev);
+
+  # Dynamic overlay check over all real active locked entries (zero hardcoded package names).
+  activeTopNames = builtins.filter (
+    name: builtins.elem name wanted && !(lib.hasInfix "." name) && (pkgs ? ${name})
+  ) (builtins.attrNames locked);
   stubOlderPrev =
     pkgs
-    // lib.mapAttrs (name: _: (pkgs.${name} or pkgs.hello) // {version = "0.0.1";}) localPkgs;
+    // builtins.listToAttrs (map (n: {name = n; value = pkgs.${n} // {version = "0.0.1";};}) activeTopNames);
   stubNewerPrev =
     pkgs
-    // lib.mapAttrs (name: _: (pkgs.${name} or pkgs.hello) // {version = "9999.0.0";}) localPkgs;
-  overlayAppliedOlder = overlay pkgs stubOlderPrev;
-  overlayAppliedNewer = overlay pkgs stubNewerPrev;
+    // builtins.listToAttrs (map (n: {name = n; value = pkgs.${n} // {version = "9999.0.0";};}) activeTopNames);
+  appliedOlder = overlay pkgs stubOlderPrev;
+  appliedNewer = overlay pkgs stubNewerPrev;
 
   checks = {
-    allByNameDirsHavePackageNix = builtins.attrNames subDirs == builtins.attrNames discovered;
-    allPackagesAreDerivations = lib.all lib.isDerivation (builtins.attrValues localPkgs);
-    allPackagesHaveVersion =
-      lib.all (p: builtins.isString (p.version or null) && p.version != "") (builtins.attrValues localPkgs);
-    allMetadataValid = lib.all lib.id (builtins.attrValues (lib.mapAttrs metaValid metaMap));
-    guardUpgradesOlder = guardOlder.tag == "local" && guardOlder.version == "1.2.0";
+    manifestPackagesIsList = builtins.isList wanted;
+    manifestPackagesNonEmptyStrings = lib.all isNonEmptyStr wanted;
+    manifestPackagesUnique = builtins.length wanted == builtins.length (lib.unique wanted);
+    manifestHintsValid = lib.all lib.id (lib.mapAttrsToList hintValid hints);
+    allManifestPackagesExist = lib.all (p: lib.hasAttrByPath (lib.splitString "." p) pkgs) wanted;
+    allFlakePackagesAreDerivations = lib.all lib.isDerivation (builtins.attrValues flakePkgs);
+    allFlakePackagesHaveVersion = lib.all (p: isNonEmptyStr (p.version or null)) (builtins.attrValues flakePkgs);
+    lockSchemaVersionOne = (lock.schemaVersion or null) == 1;
+    lockEntriesValid = lib.all lib.id (lib.mapAttrsToList lockEntryValid locked);
+    guardUpgradesOlder = guardOlder.tag == "lock" && guardOlder.version == "1.2.0";
     guardNeverDowngradesNewer = guardNewer.tag == "nixpkgs" && guardNewer.version == "2.0.0";
-    guardPrefersNixpkgsOnEqual = guardEqualDefault.tag == "nixpkgs";
-    guardRespectsForceOverrideOnEqual = guardEqualForced.tag == "local";
-    guardForceOverrideNeverDowngrades = guardNewerForcedStillSafe.tag == "nixpkgs";
-    guardAllowsStandalone = guardStandalone.tag == "local" && guardStandalone.version == "0.5.0";
-    overlayUpgradesAllOlder =
-      lib.all (name: overlayAppliedOlder.${name}.version != "0.0.1") (builtins.attrNames localPkgs);
-    overlayNeverDowngradesAllNewer =
-      lib.all (name: overlayAppliedNewer.${name}.version == "9999.0.0") (builtins.attrNames localPkgs);
+    guardPrefersNixpkgsOnEqual = guardEqual.tag == "nixpkgs";
+    overlayTopLevelWorks = synthFinal.topPkg.version == "2.0.0";
+    overlayPythonPackageOverridesWorks =
+      synthFinal.python3.pkgs.pyPkg.version == "3.0.0"
+      && synthFinal.python3.pkgs.pyPkg.tag == "py-overridden"
+      && synthFinal.python3Packages.pyPkg.version == "3.0.0"
+      && synthFinal.python3Packages.pySibling.version == "1.0.0";
+    overlayOverrideScopeWorks =
+      synthFinal.scopedSet.scPkg.version == "4.0.0"
+      && synthFinal.scopedSet.scSibling.version == "1.0.0";
+    overlayNestedAttrsetWorks =
+      synthFinal.nestedSet.deep.leaf.version == "5.0.0"
+      && synthFinal.nestedSet.deep.sibling.version == "1.0.0";
+    overlayIgnoresRemovedManifestEntry = synthFinal.removedPkg.version == "1.0.0";
+    overlayUpgradesAllRealOlder =
+      lib.all (n: appliedOlder.${n}.version == locked.${n}.version) activeTopNames;
+    overlayNeverDowngradesAllRealNewer =
+      lib.all (n: appliedNewer.${n}.version == "9999.0.0") activeTopNames;
   };
 in
   assert lib.assertMsg (builtins.all lib.id (builtins.attrValues checks))
