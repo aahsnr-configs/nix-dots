@@ -3,7 +3,7 @@
 # - `emacs-batch-load`: Compiles upstream Elisp + `ar-emacs-config` and runs `emacs --batch`.
 # - `nixvim-headless`: Boots built Nixvim headlessly and checks clean Lua startup.
 # - `texlive-compile`: Compiles a real fixture `.tex` file with custom CTAN TeX Live.
-# - `nix-lint`: Validates Nix formatting (`alejandra`) and dead code (`deadnix`) on `nix/`.
+# - `nix-lint`: Validates Nix formatting (`alejandra`) and dead code (`deadnix`) across tracked flake modules.
 {
   self,
   pkgs,
@@ -14,18 +14,57 @@
   shellScriptPkgs =
     (import ../../../modules/home/scripts {inherit pkgs;}).home.packages;
 
-  # Pull the exact custom TeX Live env from `modules/home/texlive`.
-  texPkgs = (import ../../../modules/home/texlive {inherit lib pkgs;}).home.packages;
-  customTex = builtins.head texPkgs;
+  # Pull the exact custom TeX Live env from Home Manager's `programs.texlive`.
+  customTex = aevoraHm.programs.texlive.package;
+
+  sampleBib = pkgs.writeText "nixdots-smoke.bib" ''
+    @article{euler1748,
+      author  = {Leonhard Euler},
+      title   = {Introductio in analysin infinitorum},
+      year    = {1748},
+      journal = {M. M. Bousquet}
+    }
+  '';
 
   sampleTex = pkgs.writeText "nixdots-smoke.tex" ''
     \documentclass{article}
     \usepackage{amsmath}
+    \usepackage{array}
+    \usepackage{mathtools}
+    \usepackage{siunitx}
+    \usepackage{tcolorbox}
+    \usepackage[backend=biber]{biblatex}
+    \usepackage{glossaries}
     \usepackage{hyperref}
+    \addbibresource{refs.bib}
+    \makeglossaries
+    \newglossaryentry{nix}{name={Nix},description={Purely functional package manager}}
     \begin{document}
     \section{nix-dots TeX Live Smoke Test}
-    Inline math: $e^{i\pi} + 1 = 0$.
+    Inline math: $e^{i\pi} + 1 = 0$, quantity \qty{42}{\meter}, glossary \gls{nix}, cite \cite{euler1748}.
+    \begin{tabular}{>{\bfseries}l r}
+    Key & Value \\
+    \end{tabular}
+    \begin{tcolorbox}Box OK\end{tcolorbox}
+    \printglossary
+    \printbibliography
     \end{document}
+  '';
+
+  sampleUnicodeTex = pkgs.writeText "nixdots-unicode.tex" ''
+    \documentclass{article}
+    \usepackage{fontspec}
+    \usepackage{unicode-math}
+    \begin{document}
+    Unicode math: $\alpha + \beta = \gamma$.
+    \end{document}
+  '';
+
+  sampleEps = pkgs.writeText "nixdots-smoke.eps" ''
+    %!PS-Adobe-3.0 EPSF-3.0
+    %%BoundingBox: 0 0 10 10
+    newpath 0 0 moveto 10 10 lineto stroke showpage
+    %%EOF
   '';
 in {
   shell-scripts =
@@ -117,12 +156,56 @@ in {
     } ''
       set -euo pipefail
       export HOME="$TMPDIR/home"
+      export XDG_CACHE_HOME="$TMPDIR/cache"
+      export TEXMFHOME="$TMPDIR/texmf-home"
       export TEXMFVAR="$TMPDIR/texmf-var"
-      mkdir -p "$HOME" "$TEXMFVAR" work "$out"
+      export TEXMFCACHE="$TMPDIR/texmf-var"
+      export OSFONTDIR="${customTex.fonts}"
+      export FONTCONFIG_FILE="${customTex.fontconfigFile}"
+      mkdir -p "$HOME" "$XDG_CACHE_HOME" "$TEXMFHOME" "$TEXMFVAR" work "$out"
       cp "${sampleTex}" work/smoke.tex
+      cp "${sampleBib}" work/refs.bib
+      cp "${sampleUnicodeTex}" work/unicode.tex
+      cp "${sampleEps}" work/smoke.eps
       cd work
+
+      check_log_compat() {
+        local log_file="$1"
+        if grep -qE "You have requested release|Mismatched LaTeX support files" "$log_file"; then
+          echo "ERROR: LaTeX2e/expl3 format mismatch detected in $log_file" >&2
+          grep -n -C 1 -E "You have requested release|Mismatched LaTeX support files" "$log_file" >&2
+          exit 1
+        fi
+      }
+
+      pdflatex -interaction=nonstopmode -halt-on-error smoke.tex
+      check_log_compat smoke.log
+      biber smoke
+      test -s smoke.bbl
+      makeglossaries smoke
+      test -s smoke.gls
+      rm -f smoke.gls
+      makeglossaries-lite smoke
+      test -s smoke.gls
+      pdflatex -interaction=nonstopmode -halt-on-error smoke.tex
       pdflatex -interaction=nonstopmode -halt-on-error smoke.tex
       test -s smoke.pdf
+
+      latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=mk smoke.tex
+      test -s mk/smoke.pdf
+
+      epstopdf --outfile=eps1.pdf smoke.eps
+      repstopdf --outfile=eps2.pdf smoke.eps
+      test -s eps1.pdf
+      test -s eps2.pdf
+
+      xelatex -interaction=nonstopmode -halt-on-error -jobname=unicode-xe unicode.tex
+      check_log_compat unicode-xe.log
+      lualatex -interaction=nonstopmode -halt-on-error -jobname=unicode-lua unicode.tex
+      check_log_compat unicode-lua.log
+      test -s unicode-xe.pdf
+      test -s unicode-lua.pdf
+
       cp smoke.pdf "$out/smoke.pdf"
     '';
 
@@ -142,7 +225,9 @@ in {
         "${self}/modules/system/nix/cache-server.nix" \
         "${self}/modules/home/scripts/default.nix" \
         "${self}/modules/home/skills" \
-        "${self}/modules/home/opencode"
+        "${self}/modules/home/opencode" \
+        "${self}/modules/home/texlive" \
+        "${self}/modules/home/emacs"
       deadnix --fail \
         "${self}/flake.nix" \
         "${self}/nix" \
@@ -154,7 +239,9 @@ in {
         "${self}/modules/system/nix/cache-server.nix" \
         "${self}/modules/home/scripts/default.nix" \
         "${self}/modules/home/skills" \
-        "${self}/modules/home/opencode"
+        "${self}/modules/home/opencode" \
+        "${self}/modules/home/texlive" \
+        "${self}/modules/home/emacs"
       echo "NIX_LINT_OK" > "$out"
     '';
 }
