@@ -50,7 +50,7 @@ in [
   (pickMp "mkhl" "direnv")
   (pickMp "usernamehw" "errorlens")
   (pickMp "eamodio" "gitlens")
-  (pickMp "erancihan" "vscode-git-graph")
+  (pickMp "mhutchie" "git-graph")
   (pickMp "tamasfe" "even-better-toml")
 
   # --- Remote Development & Rootless Podman Dev Containers ---

@@ -104,10 +104,10 @@ in
   assert hasExt "ms-toolsai.datawrangler";
   assert hasExt "jnoortheen.nix-ide";
   assert hasExt "mkhl.direnv";
-  assert hasExt "erancihan.vscode-git-graph";
+  assert hasExt "mhutchie.git-graph";
   assert hasExt "ms-vscode-remote.remote-containers";
   assert !(hasExt "ms-toolsai.jupyter-keymap");
-  assert !(hasExt "mhutchie.git-graph");
+  assert !(hasExt "erancihan.vscode-git-graph");
   # Tool paths & keybinding invariants.
   assert lib.hasSuffix "/bin/podman" settings."dev.containers.dockerPath";
   assert lib.hasSuffix "/bin/docker-compose" settings."dev.containers.dockerComposePath";
