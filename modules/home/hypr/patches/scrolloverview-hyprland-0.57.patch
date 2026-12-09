@@ -248,3 +248,26 @@ diff --git a/main.cpp b/main.cpp
      ScrollOverview::Config::registerConfig();
  
      return {"scrolloverview", "A plugin for an overview", "Vaxry, yayuuu", SCROLLOVERVIEW_VERSION};
+--- a/scrollOverview.cpp
++++ b/scrollOverview.cpp
+@@ -99,7 +99,7 @@
+ 
+     const bool FOCUSED = Desktop::focusState()->monitor() == monitor;
+ 
+-    monitor->changeWorkspace(workspace, false, true, true);
++    monitor->changeWorkspace(workspace, static_cast<Monitor::eWorkspaceChangeProps>(Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE | Monitor::WORKSPACE_CHANGE_NO_FOCUS));
+ 
+     if (!FOCUSED || monitor->m_activeWorkspace != workspace)
+         return true;
+@@ -3497,9 +3497,9 @@
+     const auto DROPACTIVEWORKSPACEBEFOREDROP = DROPMONITOR ? DROPMONITOR->m_activeWorkspace : PHLWORKSPACE{};
+     const auto RESTOREACTIVEWORKSPACE = [&]() {
+         if (MONITOR && ACTIVEWORKSPACEBEFOREDROP && MONITOR->m_activeWorkspace != ACTIVEWORKSPACEBEFOREDROP)
+-            MONITOR->changeWorkspace(ACTIVEWORKSPACEBEFOREDROP, false, true, true);
++            MONITOR->changeWorkspace(ACTIVEWORKSPACEBEFOREDROP, static_cast<Monitor::eWorkspaceChangeProps>(Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE | Monitor::WORKSPACE_CHANGE_NO_FOCUS));
+         if (DROPMONITOR && DROPMONITOR != MONITOR && DROPACTIVEWORKSPACEBEFOREDROP && DROPMONITOR->m_activeWorkspace != DROPACTIVEWORKSPACEBEFOREDROP)
+-            DROPMONITOR->changeWorkspace(DROPACTIVEWORKSPACEBEFOREDROP, false, true, true);
++            DROPMONITOR->changeWorkspace(DROPACTIVEWORKSPACEBEFOREDROP, static_cast<Monitor::eWorkspaceChangeProps>(Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE | Monitor::WORKSPACE_CHANGE_NO_FOCUS));
+     };
+     const auto RESTOREVIEWPORTWORKSPACE = [&]() {
+         if (!ACTIVEWORKSPACEBEFOREDROP)
