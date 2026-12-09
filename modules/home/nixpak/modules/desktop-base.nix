@@ -52,11 +52,11 @@
                   extra += ["--setenv", key, val]
           sep = args.index("--")
           pre_sep = args[:sep]
-          wants_nvidia = (
-              bool(os.environ.get("__NV_PRIME_RENDER_OFFLOAD"))
-              or bool(os.environ.get("__VK_LAYER_NV_optimus"))
-              or os.environ.get("__GLX_VENDOR_LIBRARY_NAME") == "nvidia"
-          )
+          wants_nvidia = any((
+              os.environ.get("__NV_PRIME_RENDER_OFFLOAD"),
+              os.environ.get("__VK_LAYER_NV_optimus"),
+              os.environ.get("__GLX_VENDOR_LIBRARY_NAME") == "nvidia",
+          ))
           if wants_nvidia:
               for dev in NVIDIA_DEVS:
                   if dev not in pre_sep:
