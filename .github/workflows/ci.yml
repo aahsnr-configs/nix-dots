@@ -118,12 +118,11 @@ jobs:
             .#checks.x86_64-linux.shell-scripts \
             .#checks.x86_64-linux.nix-lint
 
-  # Stage 2a: Full Host Closure Build & Private Binary Cache Push (per-host matrix)
+  # Stage 2a: Full Host Closure Build & Private Binary Cache Push (opt-in per-host matrix)
   closure-build-and-cache:
     name: Full Closure Build (${{ matrix.host }})
     needs: [gate-fast]
     if: >-
-      github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.build_full_closures == true) ||
       (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build-full'))
     runs-on: ubuntu-24.04
