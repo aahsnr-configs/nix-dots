@@ -118,9 +118,9 @@ jobs:
             .#checks.x86_64-linux.shell-scripts \
             .#checks.x86_64-linux.nix-lint
 
-  # Stage 2: Full Closure Build & Private Binary Cache Push (master / manual / labeled PR)
+  # Stage 2a: Full Host Closure Build & Private Binary Cache Push (per-host matrix)
   closure-build-and-cache:
-    name: Full Closure Build & Private Cache Push
+    name: Full Closure Build (${{ matrix.host }})
     needs: [gate-fast]
     if: >-
       github.event_name == 'push' ||
@@ -128,6 +128,10 @@ jobs:
       (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build-full'))
     runs-on: ubuntu-24.04
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [aevora, zephyrus]
     permissions:
       contents: read
       id-token: write
@@ -148,6 +152,8 @@ jobs:
         with:
           extra-conf: |
             build-dir = /nix/build
+            max-jobs = 2
+            cores = 2
 
       - name: Enable niks3 OIDC streaming push (optional self-hosted cache)
         if: >-
@@ -162,22 +168,16 @@ jobs:
         if: github.ref == 'refs/heads/master' && vars.FLAKEHUB_CACHE_ENABLED == 'true'
         uses: DeterminateSystems/flakehub-cache-action@v3
 
-      - name: Build full closures & heavy headless toolchain checks (single batched build)
+      - name: Build ${{ matrix.host }} toplevel & diskoScript
         run: |
           mapfile -t OUTS < <(
             nix build --no-link --print-out-paths \
-              .#nixosConfigurations.aevora.config.system.build.toplevel \
-              .#nixosConfigurations.zephyrus.config.system.build.toplevel \
-              .#nixosConfigurations.aevora.config.system.build.diskoScript \
-              .#nixosConfigurations.zephyrus.config.system.build.diskoScript \
-              .#checks.x86_64-linux.emacs-batch-load \
-              .#checks.x86_64-linux.nixvim-headless \
-              .#checks.x86_64-linux.texlive-compile
+              .#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel \
+              .#nixosConfigurations.${{ matrix.host }}.config.system.build.diskoScript
           )
-          ln -sfn "${OUTS[0]}" result-aevora
-          ln -sfn "${OUTS[1]}" result-zephyrus
+          ln -sfn "${OUTS[0]}" "result-${{ matrix.host }}"
 
-      - name: Push full private closures to niks3 / Cloudflare R2 via static token (when configured)
+      - name: Push ${{ matrix.host }} closure to niks3 / Cloudflare R2 via static token (when configured)
         if: >-
           github.ref == 'refs/heads/master' &&
           vars.NIKS3_SERVER_URL != '' &&
@@ -197,4 +197,43 @@ jobs:
           nix run github:Mic92/niks3 -- push \
             --server-url "$NIKS3_SERVER_URL" \
             --auth-token-path "$TOKEN_FILE" \
-            ./result-aevora ./result-zephyrus
+            "./result-${{ matrix.host }}"
+
+  # Stage 2b: Heavy Headless Toolchain Checks (Emacs, Nixvim, TeX Live)
+  toolchain-checks:
+    name: Heavy Headless Toolchain Checks
+    needs: [gate-fast]
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.build_full_closures == true) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build-full'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Expand /nix to 75-129 GiB compressed Btrfs pool (nothing-but-nix)
+        uses: wimpysworld/nothing-but-nix@v12
+        with:
+          hatchet-protocol: cleave
+          witness-carnage: true
+
+      - name: Install Determinate Nix with /nix/build
+        uses: DeterminateSystems/determinate-nix-action@v3
+        with:
+          extra-conf: |
+            build-dir = /nix/build
+            max-jobs = 2
+            cores = 2
+
+      - name: Build Emacs, Nixvim, and TeX Live headless checks
+        run: |
+          nix build --no-link \
+            .#checks.x86_64-linux.emacs-batch-load \
+            .#checks.x86_64-linux.nixvim-headless \
+            .#checks.x86_64-linux.texlive-compile
