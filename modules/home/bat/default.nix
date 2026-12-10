@@ -7,7 +7,6 @@
   programs.bat = {
     enable = true;
     extraPackages = with pkgs.bat-extras; [
-      core
       batdiff
       batgrep
       batman
