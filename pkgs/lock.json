@@ -2,38 +2,38 @@
   "schemaVersion": 1,
   "packages": {
     "brave": {
-      "version": "1.100.62",
+      "version": "1.101.63",
       "src": {
         "kind": "urls",
-        "name": "brave-browser_1.100.62_amd64.deb",
         "urls": [
-          "https://github.com/brave/brave-browser/releases/download/v1.100.62/brave-browser_1.100.62_amd64.deb"
+          "https://github.com/brave/brave-browser/releases/download/v1.101.63/brave-browser_1.101.63_amd64.deb"
         ],
-        "hash": "sha256-4nkzEZy96h7/5VsDF3u4OQmkFKl3YUS9LdSi6MoTcVU="
+        "hash": "sha256-jbM7GhDiKXbR9f1fEN5DybnI3EWi3n/NJx4g5t5lA5Y=",
+        "name": "brave-browser_1.101.63_amd64.deb"
       },
       "deps": {}
     },
     "brave-origin": {
-      "version": "1.100.62",
+      "version": "1.101.63",
       "src": {
         "kind": "urls",
         "urls": [
-          "https://github.com/brave/brave-browser/releases/download/v1.100.62/brave-origin_1.100.62_amd64.deb"
+          "https://github.com/brave/brave-browser/releases/download/v1.101.63/brave-origin_1.101.63_amd64.deb"
         ],
-        "hash": "sha256-hs7qTvVEJ+PIVDyhsN/XWYdPAunZrzGL+sHabE8zMDs=",
-        "name": "brave-origin_1.100.62_amd64.deb"
+        "hash": "sha256-xLr7QrwVnuSV4TQlmzKdY3wvvS5dLPWGG4YxfrX59kg=",
+        "name": "brave-origin_1.101.63_amd64.deb"
       },
       "deps": {}
     },
     "vscode": {
-      "version": "1.149.1",
+      "version": "1.150.0",
       "src": {
         "kind": "urls",
         "urls": [
-          "https://update.code.visualstudio.com/1.149.1/linux-x64/stable"
+          "https://update.code.visualstudio.com/1.150.0/linux-x64/stable"
         ],
-        "hash": "sha256-sRFaerqplXCV1d9eg1yr01hTymC38UKwZ7MyoMnCICg=",
-        "name": "VSCode_1.149.1_linux-x64.tar.gz"
+        "hash": "sha256-7smy/vfyAuqWTCn0rSegkl9ZgOS5kyIHplVc2HVmEQU=",
+        "name": "VSCode_1.150.0_linux-x64.tar.gz"
       },
       "deps": {}
     }
