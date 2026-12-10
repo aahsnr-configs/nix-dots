@@ -88,8 +88,8 @@
       io.stderr:write("HYPRLAND_LUA_ERROR: expected >0 hl.config() calls in hyprland.lua\n")
       os.exit(1)
     end
-    if counts.plugins < 2 then
-      io.stderr:write("HYPRLAND_LUA_ERROR: expected >=2 hl.plugin.load() calls (hy3 + scrolloverview)\n")
+    if counts.plugins < 1 then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected >=1 hl.plugin.load() calls (hy3)\n")
       os.exit(1)
     end
 

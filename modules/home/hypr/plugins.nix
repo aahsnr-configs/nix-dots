@@ -6,7 +6,7 @@
   ...
 }: let
   system = pkgs.stdenv.hostPlatform.system;
-  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod;
+  inherit (import ./vars.nix {inherit lib;}) inline lua; # bind mainMod (used by scrolloverview)
   pluginSettings = {
     hy3 = {
       tabs = {
@@ -30,18 +30,18 @@
       node_collapse_policy = 2;
       tab_first_window = false;
     };
-    scrolloverview = {
-      gesture_distance = 300;
-      scale = 0.5;
-      workspace_gap = 100;
-      layout = "vertical";
-      wallpaper = 2;
-      blur = true;
-      shadow = {
-        enabled = true;
-        range = 50;
-      };
-    };
+    # scrolloverview = {
+    #   gesture_distance = 300;
+    #   scale = 0.5;
+    #   workspace_gap = 100;
+    #   layout = "vertical";
+    #   wallpaper = 2;
+    #   blur = true;
+    #   shadow = {
+    #     enabled = true;
+    #     range = 50;
+    #   };
+    # };
   };
   applyPluginSettings = name: settings: ''
     if hl.plugin.${name} ~= nil then
@@ -59,29 +59,29 @@
         fi
       '';
   });
-  scrolloverviewPkg = inputs.hyprland-scroll-overview.packages.${system}.scrolloverview.overrideAttrs (old: {
-    # Hyprland 0.57 removed hyprlang and changed rounding() to Math::SCornerRadii (upstream PR #103).
-    # Conditionally applied so weekly flake updates stay clean once PR #103 merges.
-    postPatch =
-      (old.postPatch or "")
-      + ''
-        if grep -q 'Hyprlang::' Config.hpp 2>/dev/null; then
-          patch -p1 < ${./patches/scrolloverview-hyprland-0.57.patch}
-        fi
-      '';
-  });
+  # scrolloverviewPkg = inputs.hyprland-scroll-overview.packages.${system}.scrolloverview.overrideAttrs (old: {
+  #   # Hyprland 0.57 removed hyprlang and changed rounding() to Math::SCornerRadii (upstream PR #103).
+  #   # Conditionally applied so weekly flake updates stay clean once PR #103 merges.
+  #   postPatch =
+  #     (old.postPatch or "")
+  #     + ''
+  #       if grep -q 'Hyprlang::' Config.hpp 2>/dev/null; then
+  #         patch -p1 < ${./patches/scrolloverview-hyprland-0.57.patch}
+  #       fi
+  #     '';
+  # });
 in {
   wayland.windowManager.hyprland = {
     plugins = [
       hy3Pkg
-      scrolloverviewPkg
+      # scrolloverviewPkg
     ];
     settings = {
       # Home Manager loads the plugins before evaluating Lua locals.
       _plugin_settings._var = inline "(function() ${lib.concatStrings (lib.mapAttrsToList applyPluginSettings pluginSettings)} end)()";
-      bind = [
-        (bind "${mainMod} + Tab" (inline ''function() if hl.plugin.scrolloverview ~= nil then hl.plugin.scrolloverview.overview("toggle all") end end''))
-      ];
+      # bind = [
+      #   (bind "${mainMod} + Tab" (inline ''function() if hl.plugin.scrolloverview ~= nil then hl.plugin.scrolloverview.overview("toggle all") end end''))
+      # ];
     };
   };
 }
