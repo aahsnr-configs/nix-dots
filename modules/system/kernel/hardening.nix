@@ -4,6 +4,42 @@
 # Podman/NixPak/Bubblewrap user namespaces, and Windows NTFS USB drives.
 {lib, ...}: let
   inherit (lib) mkDefault mkForce mkOverride;
+
+  blacklistedModules = [
+    # Obscure / unused network protocols (ProtonVPN/PIA use WireGuard/OpenVPN, not kernel ESP/RXRPC)
+    "ax25"
+    "netrom"
+    "rose"
+    "esp4"
+    "esp6"
+    "rxrpc"
+    "dccp"
+    "sctp"
+    "rds"
+    "tipc"
+    "appletalk"
+    "atm"
+
+    # Old or rare filesystems (ntfs/ntfs3 intentionally NOT blacklisted so Windows USB drives mount)
+    "adfs"
+    "affs"
+    "bfs"
+    "befs"
+    "cramfs"
+    "efs"
+    "exofs"
+    "freevxfs"
+    "hfs"
+    "hpfs"
+    "jfs"
+    "minix"
+    "nilfs2"
+    "omfs"
+    "qnx4"
+    "qnx6"
+    "sysv"
+    "ufs"
+  ];
 in {
   boot = {
     kernelParams = [
@@ -85,40 +121,8 @@ in {
       "vm.max_map_count" = mkForce 2147483642;
     };
 
-    blacklistedKernelModules = [
-      # Obscure / unused network protocols (ProtonVPN/PIA use WireGuard/OpenVPN, not kernel ESP/RXRPC)
-      "ax25"
-      "netrom"
-      "rose"
-      "esp4"
-      "esp6"
-      "rxrpc"
-      "dccp"
-      "sctp"
-      "rds"
-      "tipc"
-      "appletalk"
-      "atm"
-
-      # Old or rare filesystems (ntfs/ntfs3 intentionally NOT blacklisted so Windows USB drives mount)
-      "adfs"
-      "affs"
-      "bfs"
-      "befs"
-      "cramfs"
-      "efs"
-      "exofs"
-      "freevxfs"
-      "hfs"
-      "hpfs"
-      "jfs"
-      "minix"
-      "nilfs2"
-      "omfs"
-      "qnx4"
-      "qnx6"
-      "sysv"
-      "ufs"
-    ];
+    blacklistedKernelModules = blacklistedModules;
+    # Enforce hard module-load blocking even when explicitly requested or pulled in as a dependency.
+    extraModprobeConfig = lib.concatMapStringsSep "\n" (m: "install ${m} /bin/false") blacklistedModules;
   };
 }

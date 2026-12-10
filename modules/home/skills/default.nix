@@ -13,6 +13,7 @@
   config,
   inputs,
   lib,
+  pkgs,
   ...
 }: let
   cfg = config.nixDots.skills;
@@ -117,7 +118,41 @@
     cfg.approved
   );
 
-  bundleSource = config.programs.agent-skills.bundlePath;
+  # Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+  # Build the read-only bundle directly via agent-skills-nix's library in
+  # `atomic-link` mode so `programs.agent-skills.enable` stays false there and
+  # never emits the upstream "no install targets are enabled" warning.
+  agentLib = inputs.agent-skills.lib.agent-skills;
+
+  explicitSkills =
+    lib.mapAttrs (_id: entry: {
+      from = entry.source;
+      inherit (entry) path;
+    })
+    validApproved;
+
+  atomicCatalog = agentLib.discoverCatalog allSources;
+  atomicAllowlist = agentLib.allowlistFor {
+    catalog = atomicCatalog;
+    sources = allSources;
+    enableAll = false;
+    enable = [];
+  };
+  atomicSelection = agentLib.selectSkills {
+    catalog = atomicCatalog;
+    allowlist = atomicAllowlist;
+    skills = explicitSkills;
+    sources = allSources;
+  };
+  atomicBundle = agentLib.mkBundle {
+    inherit pkgs;
+    selection = atomicSelection;
+  };
+
+  bundleSource =
+    if cfg.deploymentMode == "atomic-link"
+    then atomicBundle
+    else config.programs.agent-skills.bundlePath;
 
   atomicTargetFiles = lib.optionalAttrs (cfg.deploymentMode == "atomic-link") (
     lib.listToAttrs (
@@ -323,41 +358,33 @@ in {
           }
         ];
 
-      programs.agent-skills = {
+      programs.agent-skills = lib.mkIf (cfg.deploymentMode != "atomic-link") {
         enable = true;
         sources = allSources;
 
         skills = {
           enableAll = false;
           enable = [];
-          explicit =
-            lib.mapAttrs (_id: entry: {
-              from = entry.source;
-              inherit (entry) path;
-            })
-            validApproved;
+          explicit = explicitSkills;
         };
 
-        targets =
-          if cfg.deploymentMode == "atomic-link"
-          then {}
-          else {
-            agents = {
-              enable = cfg.targets.agents.enable;
-              dest = ".agents/skills";
-              structure = cfg.deploymentMode;
-            };
-            kilo = {
-              enable = cfg.targets.kilo.enable;
-              dest = ".kilo/skills";
-              structure = cfg.deploymentMode;
-            };
-            claude = {
-              enable = cfg.targets.claude.enable;
-              dest = ".claude/skills";
-              structure = cfg.deploymentMode;
-            };
+        targets = {
+          agents = {
+            enable = cfg.targets.agents.enable;
+            dest = ".agents/skills";
+            structure = cfg.deploymentMode;
           };
+          kilo = {
+            enable = cfg.targets.kilo.enable;
+            dest = ".kilo/skills";
+            structure = cfg.deploymentMode;
+          };
+          claude = {
+            enable = cfg.targets.claude.enable;
+            dest = ".claude/skills";
+            structure = cfg.deploymentMode;
+          };
+        };
       };
 
       home = {

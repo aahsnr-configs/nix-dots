@@ -236,8 +236,8 @@ the buffer directory as a workspace folder and call `lsp' directly."
 
 (general-define-key
  :states 'motion
- "] e" #'flymake-goto-next-error
- "[ e" #'flymake-goto-prev-error)
+ "]e" #'flymake-goto-next-error
+ "[e" #'flymake-goto-prev-error)
 
 (general-define-key
  :states 'normal

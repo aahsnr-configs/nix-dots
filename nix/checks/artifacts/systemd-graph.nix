@@ -7,28 +7,25 @@
   aevoraCfg,
   zephyrusCfg,
 }: let
-  inherit (pkgs) lib;
-
   # Render unit texts without dragging heavy runtime binary closures into the fast check.
+  # Fail loudly if any expected audited unit is missing or lacks rendered text.
   extractUnits = hostName: cfg: names:
     pkgs.linkFarm "nixdots-systemd-units-${hostName}" (
-      lib.concatLists (map (
-          name: let
-            unit = cfg.systemd.units.${name} or null;
-          in
-            if unit != null && (unit.text or null) != null
-            then [
-              {
-                inherit name;
-                path = pkgs.writeText "${hostName}-${name}" (builtins.unsafeDiscardStringContext unit.text);
-              }
-            ]
-            else []
-        )
-        names)
+      map (
+        name: let
+          unit = cfg.systemd.units.${name} or null;
+        in
+          if unit != null && (unit.text or null) != null
+          then {
+            inherit name;
+            path = pkgs.writeText "${hostName}-${name}" (builtins.unsafeDiscardStringContext unit.text);
+          }
+          else throw "[${hostName}] Expected systemd unit '${name}' with rendered text in systemd-graph audit"
+      )
+      names
     );
 
-  auditedUnitNames = [
+  aevoraAuditedUnitNames = [
     "ratbagd.service"
     "cups.service"
     "flatpak-repo.service"
@@ -43,8 +40,7 @@
     "input-remapper.service"
   ];
 
-  aevoraUnitsDir = extractUnits "aevora" aevoraCfg auditedUnitNames;
-  zephyrusUnitsDir = extractUnits "zephyrus" zephyrusCfg [
+  zephyrusAuditedUnitNames = [
     "ratbagd.service"
     "cups.service"
     "flatpak-repo.service"
@@ -56,9 +52,14 @@
     "scx_loader.service"
     "input-remapper.service"
   ];
+
+  expectedTotalUnits = builtins.length aevoraAuditedUnitNames + builtins.length zephyrusAuditedUnitNames;
+
+  aevoraUnitsDir = extractUnits "aevora" aevoraCfg aevoraAuditedUnitNames;
+  zephyrusUnitsDir = extractUnits "zephyrus" zephyrusCfg zephyrusAuditedUnitNames;
 in
   pkgs.runCommandLocal "check-systemd-hardening-scores" {
-    nativeBuildInputs = [pkgs.systemd pkgs.jq pkgs.gawk];
+    nativeBuildInputs = [pkgs.systemd pkgs.gawk];
   } ''
     set -euo pipefail
     mkdir -p "$out" "$TMPDIR/units" "$TMPDIR/run"
@@ -118,7 +119,10 @@ in
     audit_host "aevora" "${aevoraUnitsDir}"
     audit_host "zephyrus" "${zephyrusUnitsDir}"
 
-    test "$total_scored" -ge 10
+    if [ "$total_scored" -ne "${toString expectedTotalUnits}" ]; then
+      echo "ERROR: expected ${toString expectedTotalUnits} scored units, got $total_scored" >&2
+      exit 1
+    fi
 
     # Verify hardened directives from modules/system/security/systemd-hardening.nix actually rendered.
     for pair in \
@@ -132,12 +136,14 @@ in
       "${aevoraUnitsDir}/audit-rules-nixos.service:local-fs.target"; do
       file="''${pair%%:*}"
       needle="''${pair#*:}"
-      if [ -e "$file" ]; then
-        grep -qF "$needle" "$file" || {
-          echo "ERROR: expected '$needle' in $file" >&2
-          exit 1
-        }
+      if [ ! -e "$file" ]; then
+        echo "ERROR: expected audited unit file $file is missing" >&2
+        exit 1
       fi
+      grep -qF "$needle" "$file" || {
+        echo "ERROR: expected '$needle' in $file" >&2
+        exit 1
+      }
     done
 
     echo "SYSTEMD_HARDENING_AUDIT_OK" | tee -a "$out/report.txt"

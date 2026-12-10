@@ -18,7 +18,6 @@ DEFAULT_SUBSTITUTERS = [
     "https://install.determinate.systems",
     "https://nix-community.cachix.org",
     "https://nixpkgs-unfree.cachix.org",
-    "https://yazi.cachix.org",
     "https://cache.numtide.com",
     "https://cache.lantian.pub/lantian",
 ]
@@ -28,7 +27,6 @@ DEFAULT_PUBLIC_KEYS = [
     "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=",
     "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs=",
     "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM=",
-    "yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k=",
     "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=",
     "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=",
 ]
@@ -42,7 +40,12 @@ UNFREE_DRV_PATTERNS = [
     re.compile(r"\bobsidian\b", re.I),
     re.compile(r"\bbrave(?:-origin)?\b", re.I),
     re.compile(r"antigravity", re.I),
-    re.compile(r"hplip.*plugin", re.I),
+    re.compile(r"\bvscode\b|visual-studio-code", re.I),
+    re.compile(
+        r"vscode-extension-.*(?:pylance|datawrangler|git-graph|ms-vscode-remote|remote-ssh|remote-containers|copilot|intellicode)",
+        re.I,
+    ),
+    re.compile(r"\bhplip\b|hplip.*plugin", re.I),
     re.compile(r"onlyoffice", re.I),
     re.compile(r"ticktick", re.I),
     re.compile(r"unfree", re.I),
@@ -55,11 +58,12 @@ CACHYOS_KERNEL_RE = re.compile(
 )
 
 
-def resolve_host_kernel_drv(host: str) -> str | None:
+def resolve_host_kernel_drv(host: str) -> str:
     proc = subprocess.run(
         [
             "nix",
             "eval",
+            "--no-write-lock-file",
             "--raw",
             f".#nixosConfigurations.{host}.config.boot.kernelPackages.kernel.drvPath",
         ],
@@ -67,9 +71,17 @@ def resolve_host_kernel_drv(host: str) -> str | None:
         text=True,
     )
     if proc.returncode != 0:
-        return None
+        sys.stderr.write(
+            f"ERROR: failed to resolve kernel drvPath for host '{host}':\n{proc.stderr}\n"
+        )
+        raise SystemExit(proc.returncode or 1)
     drv = proc.stdout.strip()
-    return drv if drv.startswith("/nix/store/") and drv.endswith(".drv") else None
+    if not (drv.startswith("/nix/store/") and drv.endswith(".drv")):
+        sys.stderr.write(
+            f"ERROR: unexpected kernel drvPath for host '{host}': {drv!r}\n"
+        )
+        raise SystemExit(1)
+    return drv
 
 
 def run_dry_plan(installable: str, empty_store: bool) -> tuple[list[str], list[str], str]:
@@ -78,6 +90,7 @@ def run_dry_plan(installable: str, empty_store: bool) -> tuple[list[str], list[s
         "build",
         "--dry-run",
         "--no-link",
+        "--no-write-lock-file",
         "--option",
         "substituters",
         " ".join(DEFAULT_SUBSTITUTERS),

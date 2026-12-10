@@ -94,7 +94,16 @@
   :init
   (setq evil-collection-want-unimpaired-p t)
   :config
-  (evil-collection-init))
+  (evil-collection-init)
+  ;; Keep custom Flymake/navigation bindings on [e/]e/[l/]l from being shadowed
+  ;; by evil-collection-unimpaired's minor-mode keymap.
+  (with-eval-after-load 'evil-collection-unimpaired
+    (when (boundp 'evil-collection-unimpaired-mode-map)
+      (evil-define-key '(normal motion visual) evil-collection-unimpaired-mode-map
+        "[e" nil
+        "]e" nil
+        "[l" nil
+        "]l" nil))))
 
 (use-package evil-escape
   :after evil
@@ -149,11 +158,21 @@
   :custom
   (vundo-glyph-alist vundo-unicode-symbols))
 
+;; Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+;; Bind gc/M-; explicitly instead of calling `evilnc-default-hotkeys', which
+;; would claim `,` prefixes (colliding with `evil-snipe-override-mode') and
+;; `C-c {l,c,p}` (colliding with `lsp-ui' and `hl-todo').
 (use-package evil-nerd-commenter
   :after evil
-  :demand t
-  :config
-  (evilnc-default-hotkeys))
+  :commands (evilnc-comment-operator
+             evilnc-comment-or-uncomment-lines
+             evilnc-comment-or-uncomment-paragraphs)
+  :init
+  (general-define-key
+   :states '(normal visual)
+   "gc" #'evilnc-comment-operator)
+  (general-define-key
+   "M-;" #'evilnc-comment-or-uncomment-lines))
 
 (use-package evil-args
   :after evil
@@ -627,8 +646,6 @@
   (push '(?\" "[\"'`´]") evil-snipe-aliases)
   (evil-snipe-mode 1)
   (evil-snipe-override-mode 1)
-  (evil-define-key 'visual evil-snipe-local-mode-map "z" #'evil-snipe-s)
-  (evil-define-key 'visual evil-snipe-local-mode-map "Z" #'evil-snipe-S)
   (with-eval-after-load 'evil-easymotion
     (define-key evil-snipe-parent-transient-map "g" evilem-map)))
 
@@ -740,15 +757,16 @@ tramp ssh json yaml toml dap ast"
   (defvar ar/jinx-module-ok 'unknown
     "Whether jinx's native module loaded successfully.")
   (defun ar/jinx-mode-maybe ()
-    "Enable `jinx-mode' once its native module is known to work."
-    (cond
-     ((eq ar/jinx-module-ok 'unknown)
-      (setq ar/jinx-module-ok
-            (condition-case nil
-                (progn (jinx-mode 1) t)
-              (error nil))))
-     ((eq ar/jinx-module-ok t)
-      (jinx-mode 1))))
+    "Enable `jinx-mode' once its native module works and the mode is allowed."
+    (unless (apply #'derived-mode-p ar/jinx-disabled-modes)
+      (cond
+       ((eq ar/jinx-module-ok 'unknown)
+        (setq ar/jinx-module-ok
+              (condition-case nil
+                  (progn (jinx-mode 1) t)
+                (error nil))))
+       ((eq ar/jinx-module-ok t)
+        (jinx-mode 1)))))
   (add-hook 'text-mode-hook #'ar/jinx-mode-maybe)
   (defun ar/jinx-personal-words-h ()
     "Inject the personal vocabulary into prose buffers."
@@ -760,7 +778,7 @@ tramp ssh json yaml toml dap ast"
                   text-mode))
     (add-hook (intern (format "%s-hook" mode)) #'ar/jinx-personal-words-h))
   :custom
-  (jinx-languages "en")
+  (jinx-languages "en_US")
   :config
   (setq jinx-exclude-regexps
         `((emacs-lisp-mode "Package-Requires:.*$")
@@ -779,8 +797,6 @@ tramp ssh json yaml toml dap ast"
                 '(org-level-1 org-level-2 org-level-3 org-level-4
                               org-level-5 org-level-6 org-level-7 org-level-8
                               org-document-title org-document-info org-priority))))
-(define-advice jinx--on (:before-while () guard-disabled-modes)
-  (not (apply #'derived-mode-p ar/jinx-disabled-modes)))
 
 (ar/define-large-file-guard jinx-mode)
 

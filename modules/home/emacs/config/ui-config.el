@@ -276,6 +276,7 @@
   (cond ((bound-and-true-p treesit-fold-mode) (treesit-fold-close))
         ((bound-and-true-p outline-minor-mode) (outline-hide-subtree))
         ((bound-and-true-p hs-minor-mode) (hs-hide-block))
+        ((fboundp 'vimish-fold-refold) (vimish-fold-refold))
         (t (user-error "No foldable region at point"))))
 
 (defun ar/fold-open-all ()
@@ -284,7 +285,7 @@
   (cond ((bound-and-true-p treesit-fold-mode) (treesit-fold-open-all))
         ((bound-and-true-p outline-minor-mode) (outline-show-all))
         ((bound-and-true-p hs-minor-mode) (hs-show-all))
-        ((fboundp 'vimish-fold-delete-all) (vimish-fold-delete-all)))
+        ((fboundp 'vimish-fold-unfold-all) (vimish-fold-unfold-all)))
   (message "All folds opened"))
 
 (defun ar/fold-close-all ()
@@ -292,7 +293,8 @@
   (interactive)
   (cond ((bound-and-true-p treesit-fold-mode) (treesit-fold-close-all))
         ((bound-and-true-p outline-minor-mode) (outline-hide-body))
-        ((bound-and-true-p hs-minor-mode) (hs-hide-all)))
+        ((bound-and-true-p hs-minor-mode) (hs-hide-all))
+        ((fboundp 'vimish-fold-refold-all) (vimish-fold-refold-all)))
   (message "All folds closed"))
 
 (use-package hideshow
@@ -329,6 +331,9 @@
   :defer t
   :commands (vimish-fold-toggle
              vimish-fold-unfold
+             vimish-fold-unfold-all
+             vimish-fold-refold
+             vimish-fold-refold-all
              vimish-fold-delete
              vimish-fold-delete-all)
   :custom
@@ -475,6 +480,8 @@
     (profiler-report-mode      :size 0.40 :select t :quit t)
     ("^\\*Capture"             :ignore t)
     ("^\\*Org Agenda"          :ignore t)
+    ("^\\*Src "                :ignore t)
+    ("^\\*Org Example"         :ignore t)
     ("^\\*doom\\*\\'"          :ignore t)
     ("^\\*scratch\\*\\'"       :ignore t)
     ("^\\*Ibuffer\\*$"         :ignore t)
@@ -530,7 +537,8 @@
       (with-current-buffer buffer
         (ar/popup-buffer-mode 1))
       (setq ar/popup--last-popup-buffer buffer)
-      (unless select
+      (if select
+          (select-window window)
         (select-window prev-win)))
     window))
 

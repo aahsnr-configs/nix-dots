@@ -44,7 +44,7 @@
 
   obsidian = import ./apps/obsidian.nix {
     inherit pkgs mkNixPak;
-    inherit (cfg.obsidian) excludeDirs;
+    inherit (cfg.obsidian) allowDirs;
   };
 
   zoom = import ./apps/zoom.nix {
@@ -79,10 +79,10 @@ in {
       description = "Allow ONLYOFFICE Desktop Editors pasta-isolated outbound network access (false keeps it fully offline).";
     };
 
-    obsidian.excludeDirs = lib.mkOption {
+    obsidian.allowDirs = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = ["Git" "bin" "go"];
-      description = "Non-dot top-level directories under $HOME excluded from Obsidian's dynamic sandbox mount.";
+      default = ["Documents" "Notes" "Obsidian" "Pictures" "Downloads"];
+      description = "Explicit opt-in non-dot top-level directories under $HOME bind-mounted into Obsidian's sandbox.";
     };
 
     packages.brave = lib.mkOption {

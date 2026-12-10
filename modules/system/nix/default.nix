@@ -34,20 +34,21 @@
     # pin the registry to avoid downloading and evaling a new nixpkgs version every time
     registry = lib.mapAttrs (_: v: {flake = v;}) (lib.filterAttrs (_: v: v ? outputs) inputs);
 
-    # Free up to 1GiB whenever there is less than 100MiB left.
+    # Free up to 5GiB whenever there is less than 1GiB left.
     extraOptions = ''
       keep-outputs = false
       warn-dirty = true
       keep-derivations = false
-      min-free = ${toString (100 * 1024 * 1024)}
-      max-free = ${toString (1024 * 1024 * 1024)}
+      min-free = ${toString (1024 * 1024 * 1024)}
+      max-free = ${toString (5 * 1024 * 1024 * 1024)}
     '';
     settings = {
       flake-registry = "/etc/nix/registry.json";
       auto-optimise-store = lib.mkDefault true;
       builders-use-substitutes = true;
       allowed-users = ["@wheel"];
-      trusted-users = ["root" "@wheel"];
+      # NixOS already includes "root" in nix.settings.trusted-users by default.
+      trusted-users = ["@wheel"];
       sandbox = true;
       max-jobs = "auto";
       cores = 0;
@@ -61,8 +62,8 @@
         "nixos-test"
       ];
       require-sigs = true;
+      # NixOS already includes "https://cache.nixos.org" and its public key by default.
       substituters = [
-        "https://cache.nixos.org"
         "https://install.determinate.systems"
         "https://nix-community.cachix.org"
         "https://nixpkgs-unfree.cachix.org"
@@ -70,7 +71,6 @@
         "https://cache.lantian.pub/lantian"
       ];
       trusted-public-keys = [
-        "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
         "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
         "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs="
         "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="

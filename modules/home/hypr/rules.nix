@@ -14,11 +14,6 @@
       center = true;
     }
     {
-      name = "ghostty_opacity";
-      match.class = "^(com\\.mitchellh\\.ghostty)$";
-      opacity = "0.95 0.95";
-    }
-    {
       name = "kitty_no_maximize";
       match.class = "^(kitty|kitty-dropterm)$";
       fullscreen_state = "0 0";
@@ -68,7 +63,6 @@
       name = "bleachbit_floating";
       match.class = "^(org\\.bleachbit\\.BleachBit)$";
       float = true;
-      animation = "popin";
       size = "600 600";
       no_blur = true;
       no_anim = true;

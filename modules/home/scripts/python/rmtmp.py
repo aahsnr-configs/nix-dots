@@ -15,9 +15,9 @@ Features:
   - Excludes critical system files
 
 Usage:
-    sudo ./rmtmp.py              # Interactive mode with confirmation
-    sudo ./rmtmp.py --dry-run    # Preview what would be deleted
-    sudo ./rmtmp.py --yes        # Skip confirmation (for automated use)
+    sudo "$(command -v rmtmp)"              # Interactive mode with confirmation
+    sudo "$(command -v rmtmp)" --dry-run    # Preview what would be deleted
+    sudo "$(command -v rmtmp)" --yes        # Skip confirmation (for automated use)
 """
 
 import argparse
@@ -25,7 +25,6 @@ import contextlib
 import io
 import os
 import re
-import shutil
 import signal
 import sys
 import time
@@ -294,15 +293,14 @@ class Cleaner:
         if target.is_dir() and not target.is_symlink():
             try:
                 target.rmdir()
-            except OSError:
-                try:
-                    shutil.rmtree(target)
-                except OSError:
-                    self.log.warn(f"Failed to remove directory: {target}")
-                    return False
-                self.log.info(f"Removed directory tree: {target}")
-            else:
-                self.log.info(f"Removed empty directory: {target}")
+            except FileNotFoundError:
+                return True
+            except OSError as exc:
+                self.log.warn(
+                    f"Skipping non-empty or unremovable directory: {target} ({exc})"
+                )
+                return False
+            self.log.info(f"Removed empty directory: {target}")
             return True
 
         try:
@@ -398,7 +396,7 @@ def check_root() -> None:
         print(
             "ERROR: This script must be run as root or with sudo", file=sys.stderr
         )
-        print(f"Usage: sudo {SCRIPT_NAME}", file=sys.stderr)
+        print(f'Usage: sudo "$(command -v {SCRIPT_NAME})"', file=sys.stderr)
         raise SystemExit(1)
 
 
@@ -490,10 +488,10 @@ Environment Variables:
                     or $XDG_STATE_HOME/rmtmp/tmp-cleanup.log when /var/log is not writable)
 
 Examples:
-  sudo {SCRIPT_NAME}                 # Interactive mode with confirmation
-  sudo {SCRIPT_NAME} --dry-run       # Preview deletions
-  sudo {SCRIPT_NAME} --yes           # Automated mode without confirmation
-  DAYS_OLD=13 sudo {SCRIPT_NAME}     # Delete files 14+ days old
+  sudo "$(command -v {SCRIPT_NAME})"                 # Interactive mode with confirmation
+  sudo "$(command -v {SCRIPT_NAME})" --dry-run       # Preview deletions
+  sudo "$(command -v {SCRIPT_NAME})" --yes           # Automated mode without confirmation
+  sudo DAYS_OLD=13 "$(command -v {SCRIPT_NAME})"     # Delete files 14+ days old
 """,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

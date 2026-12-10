@@ -70,9 +70,13 @@
   in ''${acc.email} namespaces="git" ${keyType} ${keyBlob}'')
   accountsWithPubKeys;
 in {
-  # Ensure ~/Git/<account> workspace directories exist.
+  # Ensure ~/Git/<account> workspace directories and ~/.ssh/config.d exist.
   systemd.user.tmpfiles.rules =
-    ["d %h/Git 0755 - - -"]
+    [
+      "d %h/Git 0755 - - -"
+      "d %h/.ssh 0700 - - -"
+      "d %h/.ssh/config.d 0700 - - -"
+    ]
     ++ map (acc: "d %h/Git/${acc.name} 0755 - - -") accounts;
 
   home.file = pubKeyFiles;
@@ -85,6 +89,7 @@ in {
     ssh = {
       enable = true;
       enableDefaultConfig = false;
+      includes = ["config.d/*"];
     };
 
     git = {

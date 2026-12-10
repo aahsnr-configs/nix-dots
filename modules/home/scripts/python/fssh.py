@@ -9,8 +9,10 @@ Arguments are parsed the same way the shell version parses them: the first
 argument is either ``-h``/``--help`` or the initial fzf query.
 """
 
+import glob
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -20,9 +22,9 @@ from typing import NoReturn
 PROG: str = Path(sys.argv[0]).name or "fssh"
 SSH_CONFIG: Path = Path.home() / ".ssh" / "config"
 
-# Matches the awk program of the original: lines that start with "Host " and
-# that contain no wildcard character.
-HOST_LINE = re.compile(r"^Host ")
+# Case-insensitive SSH config directives (ssh_config(5)).
+HOST_LINE = re.compile(r"^\s*Host(?:\s+|=)(.+)$", re.IGNORECASE)
+INCLUDE_LINE = re.compile(r"^\s*Include(?:\s+|=)(.+)$", re.IGNORECASE)
 
 HELP_TEXT = f"""\
 Fuzzy SSH Launcher
@@ -58,8 +60,9 @@ DEPENDENCIES
     any standard base system.
 
 CONFIGURATION
-    The script reads host definitions from ~/.ssh/config. Ensure this file
-    exists and contains Host entries. Example config:
+    The script reads host definitions from ~/.ssh/config and recursively
+    follows any Include directives (for example ~/.ssh/config.d/*). Ensure
+    your SSH config contains Host entries. Example config:
 
         Host webserver web
             HostName 192.168.1.100
@@ -101,18 +104,82 @@ def die(message: str, hint: str | None = None, code: int = 1) -> NoReturn:
     raise SystemExit(code)
 
 
-def read_hosts(config: Path) -> list[str]:
-    """Return every alias of every non-wildcard ``Host`` line, in file order."""
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def _split_ssh_tokens(value: str) -> list[str]:
+    """Split an ssh_config directive value, stripping inline comments."""
     try:
-        text = config.read_text(encoding="utf-8", errors="replace")
+        return shlex.split(value, comments=True)
+    except ValueError:
+        return value.split("#", 1)[0].split()
+
+
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def read_hosts(
+    config: Path,
+    *,
+    base_dir: Path | None = None,
+    _visited: set[Path] | None = None,
+    _seen_hosts: set[str] | None = None,
+) -> list[str]:
+    """Return every non-wildcard ``Host`` alias in ``config`` and included files."""
+    if base_dir is None:
+        base_dir = config.parent
+    if _visited is None:
+        _visited = set()
+    if _seen_hosts is None:
+        _seen_hosts = set()
+
+    try:
+        canonical = config.resolve(strict=True)
     except OSError as exc:
-        die(f"could not read {config}: {exc}")
+        if not _visited:
+            die(f"could not read {config}: {exc}")
+        return []
+
+    if canonical in _visited:
+        return []
+    _visited.add(canonical)
+
+    try:
+        text = canonical.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        if len(_visited) == 1:
+            die(f"could not read {config}: {exc}")
+        return []
 
     hosts: list[str] = []
-    for line in text.splitlines():
-        if not HOST_LINE.match(line) or "*" in line:
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
             continue
-        hosts.extend(line.split()[1:])
+
+        inc_match = INCLUDE_LINE.match(line)
+        if inc_match:
+            for pattern in _split_ssh_tokens(inc_match.group(1)):
+                expanded = os.path.expanduser(pattern)
+                if not os.path.isabs(expanded):
+                    expanded = str(base_dir / expanded)
+                for matched in sorted(glob.glob(expanded)):
+                    matched_path = Path(matched)
+                    if matched_path.is_file():
+                        hosts.extend(
+                            read_hosts(
+                                matched_path,
+                                base_dir=base_dir,
+                                _visited=_visited,
+                                _seen_hosts=_seen_hosts,
+                            )
+                        )
+            continue
+
+        host_match = HOST_LINE.match(line)
+        if host_match:
+            for alias in _split_ssh_tokens(host_match.group(1)):
+                if any(ch in alias for ch in ("*", "?")) or alias.startswith("!"):
+                    continue
+                if alias not in _seen_hosts:
+                    _seen_hosts.add(alias)
+                    hosts.append(alias)
     return hosts
 
 

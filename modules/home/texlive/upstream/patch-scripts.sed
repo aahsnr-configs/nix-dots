@@ -47,7 +47,7 @@
 
 /exec perl /{
   x; s/.*/patching exec perl/; w /dev/stderr
-  x; s|exec perl |exec @interpPerl@ -I@scriptsFolder@ |g
+  x; s|exec perl |exec '@interpPerl@' -I@scriptsFolder@ |g
   /exec ''/{
     x; s/^.*$/error: perl missing from PATH/; w /dev/stderr
     q 1

@@ -130,6 +130,12 @@ in {
         context = lib.mkIf cfg.shareGlobalAgentsMd cfg.agentsMd;
         settings = mergedSettings;
       };
+
+      # Mirror Home Manager's mutableSettings `OPENCODE_CONFIG` into the user
+      # systemd environment so GUI-launched terminals/IDEs inherit it too.
+      systemd.user.sessionVariables = lib.mkIf cfg.mutableSettings {
+        OPENCODE_CONFIG = "${config.xdg.configHome}/opencode/home-manager.json";
+      };
     }
     # Stylix currently injects `programs.opencode.tui.theme = "stylix"`, which OpenCode 2
     # ignores (replaced tui.json with cli.json) and triggers an HM evaluation warning.

@@ -13,13 +13,13 @@
       }
       local function active_layout()
         local ws = hl.get_active_special_workspace() or hl.get_active_workspace()
-        if not ws then return "dwindle" end
+        if not ws then return "lua:leftscroll" end
         local layout = ws.tiled_layout
         if layout == "scrolling" or layout == "lua:leftscroll" or layout == "dwindle"
           or layout == "master" or layout == "monocle" or layout == "hy3" then
           return layout
         end
-        return layouts[ws.id] or "dwindle"
+        return layouts[ws.id] or "lua:leftscroll"
       end
       return {dispatch = function(action, direction)
         if direction ~= "l" and direction ~= "r" and direction ~= "u" and direction ~= "d" then

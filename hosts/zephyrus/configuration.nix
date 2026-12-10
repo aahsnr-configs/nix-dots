@@ -21,40 +21,43 @@
     };
   };
 
-  # Clear global `~.` routing domain on roaming laptop so hotel/airport captive
-  # portals resolve DHCP link DNS cleanly (PIA VPN `dns-search=~.;` still takes
-  # precedence while connected; off-VPN queries run in parallel to DHCP + DoT).
-  services.resolved.settings.Resolve.Domains = [];
-
   # Tailscale is not enabled in this flake; close inbound SSH (:47) across all
   # network interfaces on the roaming laptop (also avoiding RFC 6598 CGNAT
   # 100.64.0.0/10 exposure on public Wi-Fi/hotspots) while keeping sshd bound to
-  # loopback for `/etc/ssh/ssh_host_ed25519_key` generation and unit audits.
+  # loopback for `/persist/etc/ssh/ssh_host_ed25519_key` generation and unit audits.
   nixDots.firewall.ssh.enable = false;
-  services.openssh.listenAddresses = [
-    {
-      addr = "127.0.0.1";
-      port = 47;
-    }
-  ];
-
-  # Use `power-profiles-daemon` on ASUS ROG hardware instead of `tuned-ppd` (`aevora`).
-  # Note: OpenGamingCollective `asusctl` 6.5.0 also writes platform_profile/EPP directly;
-  # after first boot capture `/etc/asusd/asusd.ron` and set `change_platform_profile_on_ac`,
-  # `change_platform_profile_on_battery`, and `platform_profile_linked_epp` to `false`.
-  services.power-profiles-daemon.enable = true;
 
   # Export AQ_DRM_DEVICES in the session environment so Aquamarine reads it before
   # DRM backend initialization (matches `hl.env` in `modules/home/hypr/env.nix`).
   environment.sessionVariables.AQ_DRM_DEVICES = "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu";
 
-  # Stable colon-free DRM card symlinks (excluding connector nodes like card0-eDP-1)
-  # so Hyprland pins the AMD iGPU first (preserves NVIDIA D3cold RTD3 and avoids
-  # aquamarine#474 lid re-enable crashes).
-  services.udev.extraRules = ''
-    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", ENV{DEVTYPE}=="drm_minor", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x1002", SYMLINK+="dri/amd-igpu"
-    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", ENV{DEVTYPE}=="drm_minor", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x10de", SYMLINK+="dri/nvidia-dgpu"
-  '';
+  services = {
+    # Clear global `~.` routing domain on roaming laptop so hotel/airport captive
+    # portals resolve DHCP link DNS cleanly (PIA VPN `dns-search=~.;` still takes
+    # precedence while connected; off-VPN queries run in parallel to DHCP + DoT).
+    resolved.settings.Resolve.Domains = [];
+
+    openssh.listenAddresses = [
+      {
+        addr = "127.0.0.1";
+        port = 47;
+      }
+    ];
+
+    # Use `power-profiles-daemon` on ASUS ROG hardware instead of `tuned-ppd` (`aevora`).
+    # Note: OpenGamingCollective `asusctl` 6.5.0 also writes platform_profile/EPP directly;
+    # after first boot capture `/etc/asusd/asusd.ron` and set `change_platform_profile_on_ac`,
+    # `change_platform_profile_on_battery`, and `platform_profile_linked_epp` to `false`.
+    power-profiles-daemon.enable = true;
+
+    # Stable colon-free DRM card symlinks (excluding connector nodes like card0-eDP-1)
+    # so Hyprland pins the AMD iGPU first (preserves NVIDIA D3cold RTD3 and avoids
+    # aquamarine#474 lid re-enable crashes).
+    udev.extraRules = ''
+      SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", ENV{DEVTYPE}=="drm_minor", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x1002", SYMLINK+="dri/amd-igpu"
+      SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNEL!="card*-*", ENV{DEVTYPE}=="drm_minor", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x10de", SYMLINK+="dri/nvidia-dgpu"
+    '';
+  };
 
   # Bazzite-inspired gaming stack tuned for Optimus laptop (`zephyrus`).
   # Keep LACT disabled so `lactd` does not hold the RTX 3050 Ti awake in D0 (LACT#828).

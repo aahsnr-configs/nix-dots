@@ -17,9 +17,14 @@
     then mpLatest.${pub}.${name}
     else throw "VS Code marketplace extension `${pub}.${name}` not found for VS Code ${vscodeVersion}";
 
-  # Prefer NixOS-patched nixpkgs build for native-binary extensions when VS Code version matches.
+  # Prefer NixOS-patched nixpkgs build for native-binary extensions only when
+  # the active VS Code version matches nixpkgs's un-overlaid vscode version
+  # (falling back to version-matched nix-vscode-extensions when pkgs/lock.json
+  # overlays vscode ahead of nixpkgs).
+  nixpkgsVscodeVersion = pkgs.vscode.passthru.nixpkgsBaseVersion or pkgs.vscode.version;
+
   pickPatched = pub: name:
-    if vscodeVersion == pkgs.vscode.version && (pkgs.vscode-extensions.${pub} or {}) ? ${name}
+    if vscodeVersion == nixpkgsVscodeVersion && (pkgs.vscode-extensions.${pub} or {}) ? ${name}
     then pkgs.vscode-extensions.${pub}.${name}
     else pickMp pub name;
 in [

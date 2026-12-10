@@ -581,8 +581,10 @@ def parse_tlpdb(text: str) -> dict[str, dict]:
                             rec["hasBinfiles"] = True
                         else:
                             # Explicit arch-qualified dependency on another package:
-                            # record that package as shipping binaries.
+                            # record that package as shipping binaries and preserve the
+                            # logical dependency edge on the base package.
                             arch_bin_pkgs.add(base)
+                            rec["deps"].append(base)
                         continue
                     if suffix in {"doc", "source"}:
                         continue
@@ -670,10 +672,6 @@ def resolve_packages(
             )
             continue
 
-        for dep in rec["deps"]:
-            if dep not in visited and dep not in skip_upstream:
-                queue.append(dep)
-
         if pkg in script_packages and not rec["hasRunfiles"]:
             print(
                 f"  warning: scriptPackage '{pkg}' has no runfiles in tlpdb; skipping upstream override",
@@ -683,6 +681,10 @@ def resolve_packages(
 
         if (not rec["hasRunfiles"] and not rec["hasTlpkg"]) or not rec["sha512"] or rec["revision"] is None:
             continue
+
+        for dep in rec["deps"]:
+            if dep not in visited and dep not in skip_upstream:
+                queue.append(dep)
 
         entry: dict = {
             "revision": rec["revision"],

@@ -71,6 +71,21 @@
   ];
   cfg = aevoraLikeEval.config;
   compatNames = map (p: p.pname or p.name or "") cfg.programs.steam.extraCompatPackages;
+  ntsyncPkg = lib.findFirst (p: (p.name or "") == "70-ntsync.rules") null cfg.services.udev.packages;
+
+  zephyrusLikeEval = evalSystem [
+    {
+      nixDots.gaming = {
+        enable = true;
+        scx.enable = true;
+        lact.enable = false;
+        inputRemapper.enable = true;
+        peripherals.openRgb = false;
+      };
+    }
+  ];
+  zephyrusCfg = zephyrusLikeEval.config;
+  zephyrusNtsyncPkg = lib.findFirst (p: (p.name or "") == "70-ntsync.rules") null zephyrusCfg.services.udev.packages;
 
   evalChecks =
     # 1. Disabled by default (opt-in per host via nixDots.gaming.enable).
@@ -96,9 +111,11 @@
     assert cfg.programs.gamescope.capSysNice == false;
     assert cfg.programs.gamemode.enable == true;
     assert cfg.programs.gamemode.enableRenice == true;
-    # 4. Kernel ntsync, udev uaccess & Kyber/BFQ I/O rules, controllers.
+    # 4. Kernel ntsync (70-ntsync.rules before 73-seat-late), Kyber/BFQ I/O rules, controllers.
     assert hasElem "ntsync" cfg.boot.kernelModules;
-    assert lib.hasInfix ''KERNEL=="ntsync", MODE="0660", TAG+="uaccess"'' cfg.services.udev.extraRules;
+    assert ntsyncPkg != null;
+    assert lib.hasInfix ''KERNEL=="ntsync", MODE="0660", TAG+="uaccess"'' (ntsyncPkg.text or ntsyncPkg.drvAttrs.text or "");
+    assert !(lib.hasInfix ''KERNEL=="ntsync"'' cfg.services.udev.extraRules);
     assert lib.hasInfix ''ATTR{queue/scheduler}="kyber"'' cfg.services.udev.extraRules;
     assert lib.hasInfix ''ATTR{queue/scheduler}="bfq"'' cfg.services.udev.extraRules;
     assert cfg.hardware.xone.enable == true;
@@ -119,7 +136,15 @@
     assert cfg.programs.steam.dedicatedServer.openFirewall == false;
     assert cfg.boot.kernel.sysctl."kernel.unprivileged_bpf_disabled" == 2;
     assert cfg.boot.kernel.sysctl."net.core.bpf_jit_harden" == 1;
-    assert cfg.security.auditd.enable == true; true;
+    assert cfg.security.auditd.enable == true;
+    # 7. Laptop (zephyrus-like) gaming profile disables desktop-only LACT/OpenRGB cleanly.
+    assert failedAssertionsOf zephyrusLikeEval == [];
+    assert zephyrusCfg.programs.steam.enable == true;
+    assert zephyrusCfg.services.scx-loader.enable == true;
+    assert zephyrusCfg.services.input-remapper.enable == true;
+    assert zephyrusCfg.services.lact.enable == false;
+    assert zephyrusCfg.services.hardware.openrgb.enable == false;
+    assert zephyrusNtsyncPkg != null; true;
 in {
   inherit evalChecks;
 }

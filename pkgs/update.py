@@ -450,6 +450,87 @@ def _extract_github_repo(url: str) -> tuple[str, str] | None:
     return (m.group(1), m.group(2)) if m else None
 
 
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def _extract_gitlab_meta(src_info: dict[str, Any]) -> tuple[str, str, str | None]:
+    """Return (domain, project_path, optional_group) for a GitLab fetcher source."""
+    owner = src_info.get("owner") or ""
+    repo = src_info.get("repo") or ""
+    candidates: list[str] = []
+    if src_info.get("gitRepoUrl"):
+        candidates.append(str(src_info["gitRepoUrl"]))
+    if src_info.get("homepage"):
+        candidates.append(str(src_info["homepage"]))
+    candidates.extend(str(u) for u in (src_info.get("urls") or []))
+
+    domain = src_info.get("domain")
+    project_path: str | None = None
+    for url in candidates:
+        api_m = re.match(r"^https?://([^/]+)/api/v4/projects/([^/?#]+)/", url)
+        if api_m:
+            domain = domain or api_m.group(1)
+            project_path = urllib.parse.unquote(api_m.group(2)).strip("/")
+            break
+        repo_m = re.match(r"^https?://([^/]+)/(.+?)(?:/-/|\.git$|/?$)", url)
+        if repo_m and repo_m.group(2):
+            domain = domain or repo_m.group(1)
+            project_path = repo_m.group(2).strip("/")
+            if project_path.endswith(".git"):
+                project_path = project_path[:-4]
+            break
+
+    domain = domain or "gitlab.com"
+    if not project_path:
+        project_path = f"{owner}/{repo}".strip("/")
+
+    group: str | None = None
+    suffix = f"/{owner}/{repo}"
+    if owner and repo and project_path.endswith(suffix):
+        prefix_part = project_path[: -len(suffix)].strip("/")
+        if prefix_part:
+            group = prefix_part
+    return (domain, project_path, group)
+
+
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def _classify_owner_repo_source(src_info: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Classify an owner/repo source as ('github'|'gitlab'|'gitea', host) or (None, None)."""
+    kind = src_info.get("fetcherKind")
+    domain = src_info.get("domain")
+    gh_base = src_info.get("githubBase")
+
+    if kind == "gitlab":
+        gl_host, _, _ = _extract_gitlab_meta(src_info)
+        return ("gitlab", gl_host)
+    if kind == "gitea":
+        host = domain or gh_base
+        return ("gitea", host) if host else (None, None)
+    if kind == "github":
+        return ("github", gh_base or "github.com")
+
+    urls = [str(u) for u in (src_info.get("urls") or [])]
+    extra_urls = [
+        str(v)
+        for v in (src_info.get("gitRepoUrl"), src_info.get("homepage"))
+        if v
+    ] + urls
+    if any("/api/v4/projects/" in u for u in urls) or any(
+        "gitlab" in s.lower() for s in ([domain or ""] + extra_urls)
+    ):
+        gl_host, _, _ = _extract_gitlab_meta(src_info)
+        return ("gitlab", gl_host)
+    if domain:
+        if domain == "github.com" or "github" in domain.lower():
+            return ("github", domain)
+        return ("gitea", domain)
+    if gh_base:
+        if gh_base == "github.com" or "github" in gh_base.lower():
+            return ("github", gh_base)
+        return ("gitea", gh_base)
+    if not extra_urls or any("github.com/" in u for u in extra_urls):
+        return ("github", "github.com")
+    return (None, None)
+
+
 def discover_latest_version(info: dict[str, Any]) -> tuple[str, str | None]:
     """Infer and fetch the latest stable upstream (version, optional_tag)."""
     attr_path = info["attrPath"]
@@ -482,9 +563,27 @@ def discover_latest_version(info: dict[str, Any]) -> tuple[str, str | None]:
         probe_urls.append(str(hint["url"]))
     else:
         if src_info.get("owner") and src_info.get("repo"):
-            base_host = src_info.get("githubBase") or "github.com"
-            if base_host == "github.com":
+            src_kind, src_host = _classify_owner_repo_source(src_info)
+            if src_kind == "github" and src_host == "github.com":
                 return discover_github(
+                    src_info["owner"],
+                    src_info["repo"],
+                    prefix=prefix,
+                    version_regex=version_regex,
+                    strip_prefix=strip_prefix,
+                )
+            if src_kind == "gitlab" and src_host:
+                gl_host, project_path, _ = _extract_gitlab_meta(src_info)
+                return discover_gitlab(
+                    gl_host,
+                    project_path,
+                    prefix=prefix,
+                    version_regex=version_regex,
+                    strip_prefix=strip_prefix,
+                )
+            if src_kind == "gitea" and src_host:
+                return discover_forgejo(
+                    src_host,
                     src_info["owner"],
                     src_info["repo"],
                     prefix=prefix,
@@ -571,21 +670,53 @@ def build_candidate_src(
         return entry
 
     if src_info.get("owner") and src_info.get("repo"):
+        src_kind, src_host = _classify_owner_repo_source(src_info)
         prefix = detect_tag_prefix(src_info, nix_ver, hint)
         tag = new_tag if new_tag else f"{prefix or ''}{new_version}"
-        entry = {
-            "kind": "github",
-            "owner": src_info["owner"],
-            "repo": src_info["repo"],
-            "tag": tag,
-            "hash": FAKE_HASH,
-        }
-        if src_info.get("githubBase") and src_info["githubBase"] != "github.com":
-            entry["githubBase"] = src_info["githubBase"]
-        for flag in ("fetchSubmodules", "leaveDotGit", "deepClone"):
-            if src_info.get(flag):
-                entry[flag] = True
-        return entry
+        if src_kind == "gitlab":
+            gl_host, _, group = _extract_gitlab_meta(src_info)
+            entry = {
+                "kind": "gitlab",
+                "owner": src_info["owner"],
+                "repo": src_info["repo"],
+                "tag": tag,
+                "hash": FAKE_HASH,
+            }
+            if gl_host and gl_host != "gitlab.com":
+                entry["domain"] = gl_host
+            if group:
+                entry["group"] = group
+            for flag in ("fetchSubmodules", "leaveDotGit", "deepClone"):
+                if src_info.get(flag):
+                    entry[flag] = True
+            return entry
+        if src_kind == "gitea" and src_host:
+            entry = {
+                "kind": "gitea",
+                "domain": src_host,
+                "owner": src_info["owner"],
+                "repo": src_info["repo"],
+                "tag": tag,
+                "hash": FAKE_HASH,
+            }
+            for flag in ("fetchSubmodules", "leaveDotGit", "deepClone"):
+                if src_info.get(flag):
+                    entry[flag] = True
+            return entry
+        if src_kind == "github":
+            entry = {
+                "kind": "github",
+                "owner": src_info["owner"],
+                "repo": src_info["repo"],
+                "tag": tag,
+                "hash": FAKE_HASH,
+            }
+            if src_info.get("githubBase") and src_info["githubBase"] != "github.com":
+                entry["githubBase"] = src_info["githubBase"]
+            for flag in ("fetchSubmodules", "leaveDotGit", "deepClone"):
+                if src_info.get(flag):
+                    entry[flag] = True
+            return entry
 
     urls = list(src_info.get("urls") or [])
     if urls and nix_ver and any(nix_ver in u for u in urls):
@@ -890,12 +1021,20 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[MISSING]    {pkg}: not found in nixpkgs", file=sys.stderr)
                 rc = 1
                 continue
-            nix_v = info.get("nixpkgsVersion") or "unknown"
+            nix_v = info.get("nixpkgsVersion")
             lock_v = (lock_data["packages"].get(pkg) or {}).get("version")
             try:
                 latest_v, _ = discover_latest_version(info)
             except Exception as exc:  # noqa: BLE001
                 print(f"[ERROR]      {pkg}: {exc}", file=sys.stderr)
+                if args.strict:
+                    rc = 1
+                continue
+            if not nix_v:
+                print(
+                    f"[UNKNOWN]    {pkg}: missing nixpkgs version (upstream {latest_v}, lock {lock_v or '-'})",
+                    file=sys.stderr,
+                )
                 if args.strict:
                     rc = 1
                 continue

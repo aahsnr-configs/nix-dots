@@ -32,18 +32,36 @@ name="$(jq -r --arg k "$region" '.regions[$k].name' "$PIA_CONFIG")"
 wg_id="PIA WG ${name}"
 ovpn_id="PIA OVPN ${name}"
 
-# Drop any other active PIA tunnel first (a live tunnel is never rewritten by the refresh).
-nmcli -g NAME connection show --active | { grep -E '^PIA (WG|OVPN) ' || true; } | while read -r active; do
-  nmcli connection down id "$active" >/dev/null || true
-done
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+is_connection_active() {
+  grep -Fxq -- "$1" < <(nmcli -g NAME connection show --active)
+}
+
+drop_active_pia() {
+  local active
+  while read -r active; do
+    [[ -n $active ]] || continue
+    nmcli connection down id "$active" >/dev/null || true
+  done < <(nmcli -g NAME connection show --active | { grep -E '^PIA (WG|OVPN) ' || true; })
+}
 
 refreshed=0
 
 try_wireguard() {
   # PIA expires WireGuard keys after inactivity: always register a fresh key before connecting.
+  # Keep any other active PIA tunnel up while refreshing so a refresh failure does not drop VPN.
   echo "pia-connect: registering a fresh WireGuard key for ${name}..."
+  if is_connection_active "$wg_id"; then
+    # Same-region re-key requires dropping the active profile so pia-refresh will rewrite it.
+    nmcli connection down id "$wg_id" >/dev/null || true
+  fi
   refreshed=1
   systemctl start "pia-refresh@${region}.service" || return 1
+  if ! grep -Fxq -- "$wg_id" < <(nmcli -g NAME connection show); then
+    echo "pia-connect: profile '${wg_id}' was not generated (check PIA credentials)" >&2
+    return 1
+  fi
+  drop_active_pia
   nmcli --wait 30 connection up id "$wg_id"
 }
 
@@ -52,6 +70,11 @@ try_openvpn() {
   if [[ $refreshed -eq 0 ]] || ! grep -Fxq -- "$ovpn_id" < <(nmcli -g NAME connection show); then
     systemctl start "pia-refresh@${region}.service" || true
   fi
+  if ! grep -Fxq -- "$ovpn_id" < <(nmcli -g NAME connection show); then
+    echo "pia-connect: profile '${ovpn_id}' was not generated (check PIA credentials)" >&2
+    return 1
+  fi
+  drop_active_pia
   nmcli --wait 60 connection up id "$ovpn_id"
 }
 

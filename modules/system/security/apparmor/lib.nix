@@ -180,6 +180,9 @@
         ".config/autostart"
         ".config/hypr"
         ".config/direnv"
+        ".local/share/dbus-1/services"
+        ".local/share/applications"
+        ".local/share/systemd/user"
       ];
       denyRules = ''
         deny @{HOME}/bin/{,**} wklmx,
@@ -187,17 +190,18 @@
         deny @{HOME}/.local/bin/{,**} wklmx,
         deny @{HOME}/.bin/{,**} wklmx,
         deny @{HOME}/.cargo/bin/{,**} wklmx,
+        deny @{HOME}/.cargo/config{,.toml} wklmx,
         deny @{HOME}/.bun/bin/{,**} wklmx,
         deny @{HOME}/.cache/.bun/bin/{,**} wklmx,
         deny @{HOME}/.npm-global/bin/{,**} wklmx,
         deny @{HOME}/.local/share/pnpm/bin/{,**} wklmx,
+        deny @{HOME}/.local/share/{dbus-1/services,applications,systemd/user}/{,**} wklmx,
         deny @{HOME}/.opencode/bin/{,**} wklmx,
         deny @{HOME}/.config/emacs/bin/{,**} wklmx,
         deny @{HOME}/.config/{fish,systemd/user,autostart,hypr,direnv}/{,**} wklmx,
         deny @{HOME}/.{bashrc,bash_profile,profile,zshrc,zshenv,zprofile} wklmx,
-        deny @{HOME}/Git/**/.git/hooks/{,**} wklmx,
-        deny @{HOME}/Git/**/.git/config wklmx,
-        deny @{HOME}/Git/**/.envrc wklmx,
+        deny @{HOME}/**/.git/{hooks/**,config,modules/**} wklmx,
+        deny @{HOME}/**/.envrc wklmx,
       '';
       allowRules = ''
         owner @{HOME}/bin/{,**} rwk,

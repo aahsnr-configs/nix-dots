@@ -84,12 +84,20 @@ in {
     # Windows NT synchronization primitive (ntsync) for Proton/Wine.
     boot.kernelModules = ["ntsync"];
 
-    # uaccess-scoped ntsync device node + Bazzite I/O scheduler rules (kyber for SATA SSDs, bfq for HDDs; NVMe stays none).
-    services.udev.extraRules = ''
-      KERNEL=="ntsync", MODE="0660", TAG+="uaccess"
-      ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="kyber"
-      ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
-    '';
+    # uaccess-scoped ntsync rule must run before 73-seat-late.rules (services.udev.extraRules
+    # lands in 99-local.rules, which is too late for systemd-logind ACL assignment).
+    services.udev = {
+      packages = [
+        (pkgs.writeTextDir "etc/udev/rules.d/70-ntsync.rules" ''
+          KERNEL=="ntsync", MODE="0660", TAG+="uaccess"
+        '')
+      ];
+      # Bazzite I/O scheduler rules (kyber for SATA SSDs, bfq for HDDs; NVMe stays none).
+      extraRules = ''
+        ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="kyber"
+        ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+      '';
+    };
 
     programs = {
       steam = lib.mkIf cfg.steam.enable {

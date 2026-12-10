@@ -23,14 +23,12 @@
     "systemd-timedated"
     "boltd"
     "switcheroo-control"
-    "power-profiles-daemon"
     "iio-sensor-proxy"
     "geoclue"
     "rtkit-daemon"
     "polkit"
     "thermald"
     "supergfxd"
-    "asusd"
     "input-remapper"
     "lactd"
     "scx_loader"
@@ -61,6 +59,7 @@
   allowedEtcBindDirs = [
     "/etc/NetworkManager/system-connections"
     "/etc/lact"
+    "/etc/asusd"
   ];
 
   auditHost = hostName: cfg: let
@@ -129,13 +128,16 @@
       agenixUsesPersistHostKey = cfg.age.identityPaths == ["/persist/etc/ssh/ssh_host_ed25519_key"];
       machineIdPreservedInInitrd =
         builtins.any (
-          f: (
-            if builtins.isString f
-            then f == "/etc/machine-id"
-            else (f.file == "/etc/machine-id" && (f.inInitrd or false))
-          )
+          f: builtins.isAttrs f && (f.file or null) == "/etc/machine-id" && (f.inInitrd or false)
         )
         persist.files;
+      zephyrusPreservesAsusdAndPpd =
+        hostName
+        != "zephyrus"
+        || (
+          builtins.elem "/etc/asusd" preservedDirs
+          && builtins.elem "/var/lib/power-profiles-daemon" preservedDirs
+        );
       machineIdCommitSuppressed = builtins.elem "systemd-machine-id-commit.service" cfg.systemd.suppressedSystemUnits;
       persistSshTmpfileExists = hasTmpfileRule "d /persist/etc/ssh 0755 root root";
       homeLocalParentTmpfileExists =

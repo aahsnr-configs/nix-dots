@@ -130,7 +130,7 @@ in {
         behind = "[▿│[\${count}](bold white)│](italic red)";
         conflicted = "[●◦](italic bright-magenta)";
         deleted = "[✕](italic red)";
-        diverged = "[◇ ▴┤[\${ahead_count}](regular white)│▿┤[\${behind_count}](regular white)│](italic bright-magenta)";
+        diverged = "[◇ ▴┤[\${ahead_count}](white)│▿┤[\${behind_count}](white)│](italic bright-magenta)";
         format = "([⎪$ahead_behind$staged$modified$untracked$renamed$deleted$conflicted$stashed⎥]($style))";
         modified = "[●◦](italic yellow)";
         renamed = "[◎◦](italic bright-blue)";

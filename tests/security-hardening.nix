@@ -185,7 +185,7 @@
     assert hasElem "virbr0" defaultCfg.services.avahi.settings.server.deny-interfaces;
     assert hasElem "podman0" defaultCfg.services.avahi.settings.server.deny-interfaces;
     assert lib.hasInfix "LAN mDNS IPv4" defaultCfg.networking.firewall.extraInputRules;
-    assert lib.hasInfix "iifname \"virbr0\" udp dport 5353 drop" defaultCfg.networking.firewall.extraInputRules;
+    assert lib.hasInfix "iifname \"virbr*\" udp dport 5353 drop" defaultCfg.networking.firewall.extraInputRules;
     assert defaultCfg.xdg.portal.config.common."org.freedesktop.impl.portal.Secret" == "gnome-keyring";
     assert defaultCfg.services.openssh.openFirewall == false;
     assert defaultCfg.services.openssh.settings.AuthenticationMethods == "publickey";
@@ -232,7 +232,7 @@
     assert lib.hasInfix "hook forward" strictDotCfg.networking.nftables.tables."nixdots-egress".content;
     assert failedAssertionsOf egressGuardWithoutStrictDot != [];
     # 4b. SSH is never reachable from libvirt/Podman guests or commercial VPN tunnels; Podman bridges can forward.
-    assert lib.hasInfix "iifname \"virbr0\" tcp dport" defaultCfg.networking.firewall.extraInputRules;
+    assert lib.hasInfix "iifname \"virbr*\" tcp dport" defaultCfg.networking.firewall.extraInputRules;
     assert lib.hasInfix "iifname \"podman*\" tcp dport" defaultCfg.networking.firewall.extraInputRules;
     assert lib.hasInfix "iifname \"wgpia*\" tcp dport" defaultCfg.networking.firewall.extraInputRules;
     assert lib.hasInfix "iifname \"tun*\" tcp dport" defaultCfg.networking.firewall.extraInputRules;
@@ -293,18 +293,20 @@
     assert hasElem "local-fs.target" defaultCfg.systemd.services.audit-rules-nixos.after;
     assert hasElem "systemd-tmpfiles-setup.service" defaultCfg.systemd.services.audit-rules-nixos.after;
     assert !(anyInfix "/etc/gshadow" defaultRules);
-    assert !(anyInfix "arch=b32 -S kexec_load" defaultRules);
+    assert anyInfix "arch=b32 -S kexec_load" defaultRules;
     assert !(anyInfix "kexec_file_load" (builtins.filter (lib.hasInfix "arch=b32") defaultRules));
     assert anyInfix "arch=b64 -S kexec_load,kexec_file_load" defaultRules;
+    assert anyInfix "open_tree" defaultRules;
+    assert anyInfix "clock_settime" defaultRules;
     assert anyInfix "-F euid=0" (builtins.filter (lib.hasInfix "mount-ops") defaultRules);
     assert anyInfix "/etc/apparmor.d" defaultRules;
     assert !(anyInfix "/run/agenix" defaultRules);
-    assert !(anyInfix "never,task" defaultRules);
+    assert !(anyInfix "never,exit -F auid=unset" defaultRules);
     assert !(anyInfix "access-denied" defaultRules);
     # 6. Tuned auditd + Phase 2 secrets options wire cleanly.
     assert failedAssertionsOf tunedAuditEval == [];
     assert tunedCfg.security.audit.enable == "lock";
-    assert hasElem "-a never,task -F auid=unset" tunedCfg.security.audit.rules;
+    assert hasElem "-a never,exit -F auid=unset" tunedCfg.security.audit.rules;
     assert anyInfix "-F dir=/run/agenix -F perm=wa" tunedCfg.security.audit.rules;
     assert anyInfix "/persist/etc/ssh/ssh_host_ed25519_key" tunedCfg.security.audit.rules;
     assert anyInfix "access-denied" tunedCfg.security.audit.rules;

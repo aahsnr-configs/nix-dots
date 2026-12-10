@@ -113,23 +113,15 @@ def get_process_list(process_filter: str) -> tuple[list[str], dict[str, str]]:
     if result.returncode != 0:
         error_exit("ps failed to list processes", EXIT_ERROR)
 
-    # Exclude this script itself from the list. The fallback guards against an
-    # empty alternation, which would match every line and hide all processes.
-    names_to_hide = {SCRIPT_NAME, Path(SCRIPT_NAME).stem} - {""}
-    exclude = re.compile(
-        "|".join(re.escape(name) for name in sorted(names_to_hide)) or r"(?!)"
-    )
-
-    # Only this process is hidden. The parent shell is deliberately left in the
-    # list: the shell version shows it too, and hiding it would remove a
-    # legitimate target.
+    # Hide only this process by exact PID (avoid substring regex hiding
+    # unrelated processes whose command name happens to contain SCRIPT_NAME).
     own_pid = str(os.getpid())
 
     lines: list[str] = []
     names: dict[str, str] = {}
 
     for raw in result.stdout.splitlines():
-        if not raw.strip() or exclude.search(raw):
+        if not raw.strip():
             continue
         fields = raw.split(maxsplit=4)
         if len(fields) < 5:
@@ -167,7 +159,6 @@ def select_process(lines: list[str], process_filter: str) -> str:
             fzf_command,
             input="\n".join(lines) + ("\n" if lines else ""),
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
             text=True,
             check=False,
         )

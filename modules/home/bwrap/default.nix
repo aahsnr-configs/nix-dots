@@ -138,7 +138,25 @@
 
       workdir="$(pwd -P)"
       home_real="$(realpath -m "''${HOME:-/nonexistent}")"
-      if [ "$allow_home" -eq 0 ] && { [ "$workdir" = "/" ] || [ "$workdir" = "$home_real" ]; }; then
+      # Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+      is_never_bind_path() {
+        case "$1" in
+          /|/etc|/etc/*|/persist|/persist/*|/run/agenix|/run/agenix/*|/root|/root/*) return 0 ;;
+          *) return 1 ;;
+        esac
+      }
+      is_sensitive_workdir() {
+        is_never_bind_path "$1" && return 0
+        case "$1" in
+          /home|/var|"$home_real"|"$home_real/.ssh"|"$home_real/.ssh/"*|"$home_real/.gnupg"|"$home_real/.gnupg/"*) return 0 ;;
+          *) return 1 ;;
+        esac
+      }
+      if is_never_bind_path "$workdir"; then
+        echo "bwrap-run: refusing to bind-mount sensitive system path '$workdir'." >&2
+        exit 2
+      fi
+      if [ "$allow_home" -eq 0 ] && is_sensitive_workdir "$workdir"; then
         echo "bwrap-run: refusing to bind-mount '$workdir' (cd into a project directory, or pass --allow-home)." >&2
         exit 2
       fi
@@ -211,13 +229,13 @@
       done
 
       if [ -n "$aa_profile" ]; then
-        if [ "$aa_profile" = "unconfined" ]; then
-          echo "bwrap-run: --aa-profile refuses unconfined." >&2
+        if [[ "$aa_profile" == *unconfined* ]] || [[ ! "$aa_profile" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+          echo "bwrap-run: --aa-profile rejects invalid or unconfined profile name: '$aa_profile'." >&2
           exit 2
         fi
 
         case "$aa_profile" in
-          nixdots-*|/*|\&*|:*)
+          nixdots-*)
             ;;
           *)
             aa_profile="nixdots-$aa_profile"
@@ -296,21 +314,41 @@
 
   sandboxedRepomix = pkgs.writeShellApplication {
     name = "repomix";
-    runtimeInputs = [bwrapRun];
+    runtimeInputs = [
+      bwrapRun
+      pkgs.coreutils
+    ];
     text = ''
       set -euo pipefail
 
-      net_flag=()
+      is_remote=0
       for arg in "$@"; do
         case "$arg" in
           --remote|--remote=*)
-            net_flag=(--pasta)
+            is_remote=1
             break
             ;;
         esac
       done
 
-      exec bwrap-run --rw "''${net_flag[@]}" -- "${lib.getExe pkgs.repomix}" "$@"
+      if [ "$is_remote" -eq 1 ]; then
+        # Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+        # Isolate networked --remote runs inside an empty temp dir so local files in
+        # $PWD or $HOME are never exposed rw to the sandbox, then copy regular output back.
+        orig_pwd="$(pwd -P)"
+        stage_dir="$(mktemp -d)"
+        trap 'rm -rf "$stage_dir"' EXIT
+        (
+          cd "$stage_dir"
+          bwrap-run --rw --pasta -- "${lib.getExe pkgs.repomix}" "$@"
+        )
+        for out_file in "$stage_dir"/*; do
+          [ -f "$out_file" ] && [ ! -L "$out_file" ] || continue
+          cp -f -- "$out_file" "$orig_pwd/$(basename "$out_file")"
+        done
+      else
+        exec bwrap-run --rw -- "${lib.getExe pkgs.repomix}" "$@"
+      fi
     '';
   };
 in {

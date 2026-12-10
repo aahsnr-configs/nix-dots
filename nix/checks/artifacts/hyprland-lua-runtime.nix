@@ -19,6 +19,8 @@
   harness = pkgs.writeText "mock-hyprland-hl.lua" ''
     local counts = {
       binds = 0,
+      submaps = 0,
+      submap_binds = 0,
       configs = 0,
       envs = 0,
       monitors = 0,
@@ -29,6 +31,39 @@
     }
     local seen_binds = {}
     local duplicate_binds = {}
+    local current_submap = nil
+
+    local allowed_hl_roots = {
+      animation = true,
+      bind = true,
+      config = true,
+      curve = true,
+      define_submap = true,
+      device = true,
+      dispatch = true,
+      dsp = true,
+      env = true,
+      exec_cmd = true,
+      exec_once = true,
+      gesture = true,
+      get_active_special_workspace = true,
+      get_active_window = true,
+      get_active_workspace = true,
+      get_config = true,
+      get_monitors = true,
+      get_windows = true,
+      get_workspaces = true,
+      layer_rule = true,
+      layout = true,
+      monitor = true,
+      on = true,
+      permission = true,
+      plugin = true,
+      source = true,
+      unbind = true,
+      window_rule = true,
+      workspace_rule = true,
+    }
 
     local function mkProxy(path)
       return setmetatable({}, {
@@ -37,13 +72,31 @@
         end,
         __call = function(_, ...)
           local args = { ... }
-          if path:match("^hl%.bind") then
+          if path == "hl.define_submap" then
+            counts.submaps = counts.submaps + 1
+            local submap_name = tostring(args[1] or "")
+            local cb = type(args[2]) == "function" and args[2] or args[3]
+            if type(cb) ~= "function" then
+              error("hl.define_submap('" .. submap_name .. "') expects a callback function")
+            end
+            local prev_submap = current_submap
+            current_submap = submap_name
+            local ok, err = pcall(cb)
+            current_submap = prev_submap
+            if not ok then
+              error("submap '" .. submap_name .. "' callback failed: " .. tostring(err))
+            end
+          elseif path:match("^hl%.bind") then
             counts.binds = counts.binds + 1
+            if current_submap ~= nil then
+              counts.submap_binds = counts.submap_binds + 1
+            end
             local key = tostring(args[1] or "")
             if key ~= "" then
-              seen_binds[key] = (seen_binds[key] or 0) + 1
-              if seen_binds[key] == 2 then
-                table.insert(duplicate_binds, key)
+              local scoped_key = (current_submap ~= nil) and (current_submap .. "::" .. key) or key
+              seen_binds[scoped_key] = (seen_binds[scoped_key] or 0) + 1
+              if seen_binds[scoped_key] == 2 then
+                table.insert(duplicate_binds, scoped_key)
               end
             end
           elseif path == "hl.plugin.load" then
@@ -66,7 +119,14 @@
       })
     end
 
-    _G.hl = mkProxy("hl")
+    _G.hl = setmetatable({}, {
+      __index = function(_, k)
+        if not allowed_hl_roots[k] then
+          error("unknown hl API key: hl." .. tostring(k))
+        end
+        return mkProxy("hl." .. tostring(k))
+      end,
+    })
 
     local chunk, load_err = loadfile(arg[1])
     if not chunk then
@@ -99,8 +159,8 @@
     end
 
     print(string.format(
-      '{"status":"HYPRLAND_LUA_RUNTIME_OK","plugins":%d,"binds":%d,"configs":%d,"envs":%d,"monitors":%d,"rules":%d,"hooks":%d,"duplicate_binds":%d}',
-      counts.plugins, counts.binds, counts.configs, counts.envs, counts.monitors, counts.rules, counts.hooks, #duplicate_binds
+      '{"status":"HYPRLAND_LUA_RUNTIME_OK","plugins":%d,"binds":%d,"submaps":%d,"submap_binds":%d,"configs":%d,"envs":%d,"monitors":%d,"rules":%d,"hooks":%d,"duplicate_binds":%d}',
+      counts.plugins, counts.binds, counts.submaps, counts.submap_binds, counts.configs, counts.envs, counts.monitors, counts.rules, counts.hooks, #duplicate_binds
     ))
   '';
 in
@@ -110,9 +170,9 @@ in
     set -euo pipefail
     luac -p "${aevoraHyprLua}"
     luac -p "${zephyrusHyprLua}"
-    lua "${harness}" "${aevoraHyprLua}" | tee "$out.aevora"
-    lua "${harness}" "${zephyrusHyprLua}" | tee "$out.zephyrus"
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .configs > 0 and .duplicate_binds == 0' "$out.aevora" >/dev/null
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .configs > 0 and .duplicate_binds == 0' "$out.zephyrus" >/dev/null
-    jq -s '{aevora: .[0], zephyrus: .[1]}' "$out.aevora" "$out.zephyrus" > "$out"
+    lua "${harness}" "${aevoraHyprLua}" | tee "$TMPDIR/aevora.json"
+    lua "${harness}" "${zephyrusHyprLua}" | tee "$TMPDIR/zephyrus.json"
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .submaps > 0 and .submap_binds > 0 and .configs > 0 and .duplicate_binds == 0' "$TMPDIR/aevora.json" >/dev/null
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .submaps > 0 and .submap_binds > 0 and .configs > 0 and .duplicate_binds == 0' "$TMPDIR/zephyrus.json" >/dev/null
+    jq -s '{aevora: .[0], zephyrus: .[1]}' "$TMPDIR/aevora.json" "$TMPDIR/zephyrus.json" > "$out"
   ''

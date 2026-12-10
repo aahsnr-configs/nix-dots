@@ -105,8 +105,7 @@ in {
       denyInterfaces = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [
-          "virbr0"
-          "virbr[1-9]*"
+          "virbr*"
           "podman*"
           "wgpia*"
           "tun*"

@@ -37,6 +37,19 @@
     && (
       if kind == "github"
       then isNonEmptyStr (s.owner or null) && isNonEmptyStr (s.repo or null) && (isNonEmptyStr (s.tag or null) || isNonEmptyStr (s.rev or null))
+      else if kind == "gitlab"
+      then
+        isNonEmptyStr (s.owner or null)
+        && isNonEmptyStr (s.repo or null)
+        && (isNonEmptyStr (s.tag or null) || isNonEmptyStr (s.rev or null))
+        && (!(s ? domain) || (s.domain == null) || isNonEmptyStr s.domain)
+        && (!(s ? group) || (s.group == null) || isNonEmptyStr s.group)
+      else if kind == "gitea"
+      then
+        isNonEmptyStr (s.domain or null)
+        && isNonEmptyStr (s.owner or null)
+        && isNonEmptyStr (s.repo or null)
+        && (isNonEmptyStr (s.tag or null) || isNonEmptyStr (s.rev or null))
       else if kind == "git"
       then isNonEmptyStr (s.url or null) && isNonEmptyStr (s.rev or null)
       else builtins.isList (s.urls or null) && (s.urls != []) && lib.all isNonEmptyStr s.urls
@@ -113,10 +126,13 @@
     candidate = mkStub "1.2.0" "lock";
   };
 
-  # Test dotted-path overlay (python3Packages, overrideScope, plain nested, removed entry ignored).
+  # Test dotted-path overlay (python3 + python3Packages coexistence, overrideScope, plain nested,
+  # caught-up lazy guard skipping overrideAttrs, removed entry ignored).
   synthManifest = {
     packages = [
       "topPkg"
+      "caughtUpPkg"
+      "python3"
       "python3Packages.pyPkg"
       "scopedSet.scPkg"
       "nestedSet.deep.leaf"
@@ -127,29 +143,47 @@
     schemaVersion = 1;
     packages = {
       "topPkg" = synthLockEntry "2.0.0";
+      "caughtUpPkg" = synthLockEntry "1.5.0";
+      "python3" = synthLockEntry "3.99.0";
       "python3Packages.pyPkg" = synthLockEntry "3.0.0";
       "scopedSet.scPkg" = synthLockEntry "4.0.0";
       "nestedSet.deep.leaf" = synthLockEntry "5.0.0";
       "removedPkg" = synthLockEntry "9.0.0";
     };
   };
-  mkPyInterp = pyPkgs: let
-    selfInterp = {
-      pkgs = pyPkgs;
-      override = fn: let
-        args = fn {packageOverrides = _: _: {};};
-        newPkgs = pyPkgs // (args.packageOverrides newPkgs pyPkgs);
-      in
-        mkPyInterp newPkgs;
-    };
+  mkPyInterp = version: pyPkgs: let
+    baseStub = mkStub version "nixpkgs";
+    selfInterp =
+      baseStub
+      // {
+        pkgs = pyPkgs;
+        overrideAttrs = f: let
+          overridden = baseStub.overrideAttrs f;
+        in
+          overridden
+          // {
+            pkgs = pyPkgs;
+            inherit (selfInterp) override;
+          };
+        override = fn: let
+          args = fn {packageOverrides = _: _: {};};
+          newPkgs = pyPkgs // (args.packageOverrides newPkgs pyPkgs);
+        in
+          mkPyInterp version newPkgs;
+      };
   in
     selfInterp;
   synthPrev =
     pkgs
     // {
       topPkg = mkStub "1.0.0" "nixpkgs";
+      caughtUpPkg =
+        (mkStub "2.0.0" "nixpkgs")
+        // {
+          overrideAttrs = _: throw "caughtUpPkg.overrideAttrs must not be evaluated when base >= lock";
+        };
       removedPkg = mkStub "1.0.0" "nixpkgs";
-      python3 = mkPyInterp {
+      python3 = mkPyInterp "3.14.0" {
         pyPkg = mkPyStub "1.0.0";
         pySibling = mkPyStub "1.0.0";
       };
@@ -218,13 +252,43 @@
     guardUpgradesOlder = guardOlder.tag == "lock" && guardOlder.version == "1.2.0";
     guardNeverDowngradesNewer = guardNewer.tag == "nixpkgs" && guardNewer.version == "2.0.0";
     guardPrefersNixpkgsOnEqual = guardEqual.tag == "nixpkgs";
-    overlayTopLevelWorks = synthFinal.topPkg.version == "2.0.0";
+    overlayTopLevelWorks =
+      synthFinal.topPkg.version
+      == "2.0.0"
+      && (synthFinal.topPkg.passthru.nixpkgsBaseVersion or null) == "1.0.0";
+    overlaySkipsOverrideAttrsWhenCaughtUp = synthFinal.caughtUpPkg.version == "2.0.0";
     overlayPythonPackageOverridesWorks =
-      synthFinal.python3.pkgs.pyPkg.version
-      == "3.0.0"
+      synthFinal.python3.version
+      == "3.99.0"
+      && synthFinal.python3.pkgs.pyPkg.version == "3.0.0"
       && synthFinal.python3.pkgs.pyPkg.tag == "py-overridden"
       && synthFinal.python3Packages.pyPkg.version == "3.0.0"
       && synthFinal.python3Packages.pySibling.version == "1.0.0";
+    srcValidAcceptsGitLabAndGitea =
+      srcValid {
+        kind = "gitlab";
+        domain = "gitlab.freedesktop.org";
+        group = "mesa";
+        owner = "drm";
+        repo = "demo";
+        tag = "v1.0.0";
+        hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+      }
+      && srcValid {
+        kind = "gitea";
+        domain = "codeberg.org";
+        owner = "foo";
+        repo = "bar";
+        tag = "v1.0.0";
+        hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+      }
+      && !(srcValid {
+        kind = "gitea";
+        owner = "foo";
+        repo = "bar";
+        tag = "v1.0.0";
+        hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+      });
     overlayOverrideScopeWorks =
       synthFinal.scopedSet.scPkg.version
       == "4.0.0"

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# Compress all 123 specified folders and files under /var/home/ahsan/
-# (18 top-level / .local items, 50 explicit .config/ items, and 55 explicit .cache/ items)
+# Compress all 53 specified folders and files under ${HOME}/
+# (17 top-level / .local items, 28 explicit .config/ items, and 8 explicit .cache/ items)
 # into one AES-256 encrypted .7z archive (with encrypted headers: -p -mhe=on).
 #
-# Default mode creates a .tar.7z archive (tar piped into 7-Zip) so POSIX
-# permissions (.ssh, .gnupg), ownership, and symlinks (.nix-profile, .cache/*)
-# are preserved without dereferencing targets. Pass --raw-7z for a plain .7z.
+# Default mode creates a .tar.7z archive so POSIX permissions (.ssh, .gnupg),
+# ownership, and symlinks (.nix-profile, .cache/*) are preserved without
+# dereferencing targets. Pass --raw-7z for a plain .7z.
 
 set -Eeuo pipefail
 IFS=$'\n\t'
@@ -14,64 +14,68 @@ IFS=$'\n\t'
 # Ensure newly created staging dirs and archives are owner-only (0700 / 0600),
 # since targets include sensitive directories (.mozilla, .config, etc.).
 umask 077
+: "${HOME:?HOME must be set}"
 
-# 123 targets total under /var/home/ahsan/:
-#   - 18 home items (.local scoped to .local/share & .local/state; .config and .cache expanded below)
-#   - 50 explicit .config/ items
-#   - 55 explicit .cache/ items
+SCRIPT_NAME="${BASH_SOURCE[0]##*/}"
+readonly SCRIPT_NAME
+
+# 53 targets total under ${HOME}/:
+#   - 17 home items (.local scoped to .local/share & .local/state; .config and .cache expanded below)
+#   - 28 explicit .config/ items
+#   - 8 explicit .cache/ items
 readonly -a ITEMS=(
-  "/var/home/ahsan/.agents"
-  "/var/home/ahsan/.atuin"
-  "/var/home/ahsan/.bin"
-  "/var/home/ahsan/.gemini"
-  "/var/home/ahsan/.local/share"
-  "/var/home/ahsan/.local/state"
-  "/var/home/ahsan/.mozilla"
-  "/var/home/ahsan/.vscode"
-  "/var/home/ahsan/.vscode-shared"
-  "/var/home/ahsan/Desktop"
-  "/var/home/ahsan/Documents"
-  "/var/home/ahsan/Git"
-  "/var/home/ahsan/Pictures/Wallpapers/"
-  "/var/home/ahsan/Projects"
-  "/var/home/ahsan/tmp.notes"
-  "/var/home/ahsan/Zotero"
-  "/var/home/ahsan/.zshrc"
-  "/var/home/ahsan/.config/antigravity"
-  "/var/home/ahsan/.config/atuin"
-  "/var/home/ahsan/.config/bat"
-  "/var/home/ahsan/.config/BraveSoftware"
-  "/var/home/ahsan/.config/btop"
-  "/var/home/ahsan/.config/cava"
-  "/var/home/ahsan/.config/Code"
-  "/var/home/ahsan/.config/emacs"
-  "/var/home/ahsan/.config/fd"
-  "/var/home/ahsan/.config/fzf"
-  "/var/home/ahsan/.config/home-manager"
-  "/var/home/ahsan/.config/hypr"
-  "/var/home/ahsan/.config/imv"
-  "/var/home/ahsan/.config/kitty"
-  "/var/home/ahsan/.config/lazygit"
-  "/var/home/ahsan/.config/mozilla"
-  "/var/home/ahsan/.config/nautilus"
-  "/var/home/ahsan/.config/swappy"
-  "/var/home/ahsan/.config/tealdeer"
-  "/var/home/ahsan/.config/zathura"
-  "/var/home/ahsan/.config/zed"
-  "/var/home/ahsan/.config/zellij"
-  "/var/home/ahsan/.config/zen"
-  "/var/home/ahsan/.config/copr"
-  "/var/home/ahsan/.config/electron-flags.conf"
-  "/var/home/ahsan/.config/user-dirs.dirs"
-  "/var/home/ahsan/.config/user-dirs.locale"
-  "/var/home/ahsan/.cache/antigravity"
-  "/var/home/ahsan/.cache/bat"
-  "/var/home/ahsan/.cache/BraveSoftware"
-  "/var/home/ahsan/.cache/bun"
-  "/var/home/ahsan/.cache/Microsoft"
-  "/var/home/ahsan/.cache/mozilla"
-  "/var/home/ahsan/.cache/nix"
-  "/var/home/ahsan/.cache/nix-emacs-upstream"
+  "${HOME}/.agents"
+  "${HOME}/.atuin"
+  "${HOME}/.bin"
+  "${HOME}/.gemini"
+  "${HOME}/.local/share"
+  "${HOME}/.local/state"
+  "${HOME}/.mozilla"
+  "${HOME}/.vscode"
+  "${HOME}/.vscode-shared"
+  "${HOME}/Desktop"
+  "${HOME}/Documents"
+  "${HOME}/Git"
+  "${HOME}/Pictures/Wallpapers"
+  "${HOME}/Projects"
+  "${HOME}/tmp.notes"
+  "${HOME}/Zotero"
+  "${HOME}/.zshrc"
+  "${HOME}/.config/antigravity"
+  "${HOME}/.config/atuin"
+  "${HOME}/.config/bat"
+  "${HOME}/.config/BraveSoftware"
+  "${HOME}/.config/btop"
+  "${HOME}/.config/cava"
+  "${HOME}/.config/Code"
+  "${HOME}/.config/emacs"
+  "${HOME}/.config/fd"
+  "${HOME}/.config/fzf"
+  "${HOME}/.config/home-manager"
+  "${HOME}/.config/hypr"
+  "${HOME}/.config/imv"
+  "${HOME}/.config/kitty"
+  "${HOME}/.config/lazygit"
+  "${HOME}/.config/mozilla"
+  "${HOME}/.config/nautilus"
+  "${HOME}/.config/swappy"
+  "${HOME}/.config/tealdeer"
+  "${HOME}/.config/zathura"
+  "${HOME}/.config/zed"
+  "${HOME}/.config/zellij"
+  "${HOME}/.config/zen"
+  "${HOME}/.config/copr"
+  "${HOME}/.config/electron-flags.conf"
+  "${HOME}/.config/user-dirs.dirs"
+  "${HOME}/.config/user-dirs.locale"
+  "${HOME}/.cache/antigravity"
+  "${HOME}/.cache/bat"
+  "${HOME}/.cache/BraveSoftware"
+  "${HOME}/.cache/bun"
+  "${HOME}/.cache/Microsoft"
+  "${HOME}/.cache/mozilla"
+  "${HOME}/.cache/nix"
+  "${HOME}/.cache/nix-emacs-upstream"
 )
 
 # Defaults
@@ -82,7 +86,6 @@ ENCRYPT=1    # 1 = AES-256 data + header encryption (-p -mhe=on); 0 = unencrypte
 STRICT_MISSING=0
 VERIFY_ARCHIVE=1
 TEMP_DIR=""
-ARCHIVE_PASSWORD=""
 
 log_info() {
   printf '[INFO]  %s\n' "$*"
@@ -98,9 +101,9 @@ log_err() {
 
 usage() {
   cat <<EOF
-Usage: 7z-backup-v2.sh [OPTIONS]
+Usage: ${SCRIPT_NAME} [OPTIONS]
 
-Compress all ${#ITEMS[@]} specified folders and files under /var/home/ahsan/ into one
+Compress all ${#ITEMS[@]} specified folders and files under ${HOME}/ into one
 AES-256 encrypted .7z archive (with header encryption enabled via -p -mhe=on).
 
 Options:
@@ -117,8 +120,6 @@ EOF
 }
 
 cleanup() {
-  ARCHIVE_PASSWORD=""
-  unset ARCHIVE_PASSWORD
   if [[ -n "${TEMP_DIR}" && -d "${TEMP_DIR}" ]]; then
     rm -rf -- "${TEMP_DIR}"
   fi
@@ -137,36 +138,6 @@ find_sevenzip() {
     fi
   done
   return 1
-}
-
-prompt_password() {
-  local pass1="" pass2=""
-  if [[ ! -r /dev/tty ]]; then
-    log_err "An interactive terminal (/dev/tty) is required for password entry. Pass --no-encrypt to disable encryption."
-    exit 1
-  fi
-
-  printf 'Enter archive password (AES-256 + encrypted headers): ' >/dev/tty
-  IFS= read -r -s pass1 </dev/tty
-  printf '\n' >/dev/tty
-
-  if [[ -z "${pass1}" ]]; then
-    log_err "Password cannot be empty."
-    exit 1
-  fi
-
-  printf 'Verify archive password: ' >/dev/tty
-  IFS= read -r -s pass2 </dev/tty
-  printf '\n' >/dev/tty
-
-  if [[ "${pass1}" != "${pass2}" ]]; then
-    log_err "Passwords do not match."
-    exit 1
-  fi
-
-  ARCHIVE_PASSWORD="${pass1}"
-  pass1=""
-  pass2=""
 }
 
 parse_args() {
@@ -334,10 +305,12 @@ main() {
     exit 1
   fi
 
-  # Prompt for password up front (before tar/7z pipeline starts) so it never
-  # conflicts with -si stdin and only needs to be entered once for create + test.
-  if [[ "${ENCRYPT}" -eq 1 ]]; then
-    prompt_password
+  # Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+  # Require an interactive TTY when encrypting so 7-Zip prompts directly via
+  # /dev/tty and the password is never passed on argv (/proc/<pid>/cmdline).
+  if [[ "${ENCRYPT}" -eq 1 && ! -r /dev/tty ]]; then
+    log_err "An interactive terminal (/dev/tty) is required for encrypted archives. Pass --no-encrypt to disable encryption."
+    exit 1
   fi
 
   # Create staging directory on the SAME filesystem as OUTPUT_ARCHIVE
@@ -363,7 +336,7 @@ main() {
 
   local -a sz_args=(a -t7z -m0=lzma2 "-mx=${COMPRESSION_LEVEL}" -mmt=on)
   if [[ "${ENCRYPT}" -eq 1 ]]; then
-    sz_args+=(-mhe=on "-p${ARCHIVE_PASSWORD}")
+    sz_args+=(-mhe=on -p)
   fi
 
   local tar_rc=0 sz_rc=0
@@ -375,45 +348,75 @@ main() {
     fi
 
     # Archive from / with leading '/' stripped so members are stored safely as
-    # var/home/ahsan/... without triggering tar's "Removing leading '/'" warning.
+    # relative paths without triggering tar's "Removing leading '/'" warning.
     local -a tar_args=()
-    if tar --version 2>/dev/null | grep -q 'GNU tar'; then
+    local tar_ver
+    tar_ver="$(tar --version 2>/dev/null || true)"
+    if [[ "${tar_ver}" == *"GNU tar"* ]]; then
       # Quietly ignore live Unix domain sockets (e.g., in .gnupg/.var/.local/.config/.cache)
       tar_args+=(--warning=no-file-ignored)
     fi
     if [[ "${output_inside_target}" -eq 1 ]]; then
       tar_args+=("--exclude=${temp_rel}")
     fi
-    tar_args+=(-cf - -C /)
 
-    local -a pipe_rc=()
-    set +e
-    tar "${tar_args[@]}" -- "${existing_rel_items[@]}" |
-      "${sevenzip_bin}" "${sz_args[@]}" "-si${tar_inner_name}" -y -- "${temp_archive}"
-    pipe_rc=("${PIPESTATUS[@]}")
-    set -e
+    if [[ "${ENCRYPT}" -eq 1 ]]; then
+      # Stage the tar archive inside the 0700 TEMP_DIR so 7-Zip does not need
+      # -si (keeping /dev/tty free for interactive -p password prompting with
+      # zero password exposure in process argv).
+      local tar_staging="${TEMP_DIR}/${tar_inner_name}"
+      set +e
+      tar "${tar_args[@]}" -cf "${tar_staging}" -C / -- "${existing_rel_items[@]}"
+      tar_rc=$?
+      set -e
+      if [[ "${tar_rc}" -eq 1 ]]; then
+        log_warn "tar exited with code 1 (some files changed while being read; e.g., open apps in .cache/.config/.mozilla/.vscode)."
+      elif [[ "${tar_rc}" -ge 2 ]]; then
+        log_err "tar failed with fatal exit code ${tar_rc}."
+        exit "${tar_rc}"
+      fi
 
-    tar_rc="${pipe_rc[0]}"
-    sz_rc="${pipe_rc[1]}"
+      log_info "Encrypting staged tar archive with ${sevenzip_bin} (enter password at prompt)..."
+      set +e
+      "${sevenzip_bin}" "${sz_args[@]}" -- "${temp_archive}" "${tar_staging}"
+      sz_rc=$?
+      set -e
+      rm -f -- "${tar_staging}"
+    else
+      tar_args+=(-cf - -C /)
+      local -a pipe_rc=()
+      set +e
+      tar "${tar_args[@]}" -- "${existing_rel_items[@]}" |
+        "${sevenzip_bin}" "${sz_args[@]}" "-si${tar_inner_name}" -y -- "${temp_archive}"
+      pipe_rc=("${PIPESTATUS[@]}")
+      set -e
 
-    # GNU tar exit codes: 0=ok, 1=some files changed while reading, >=2=fatal
-    if [[ "${tar_rc}" -eq 1 ]]; then
-      log_warn "tar exited with code 1 (some files changed while being read; e.g., open apps in .cache/.config/.mozilla/.vscode)."
-    elif [[ "${tar_rc}" -ge 2 ]]; then
-      log_err "tar failed with fatal exit code ${tar_rc}."
-      exit "${tar_rc}"
+      tar_rc="${pipe_rc[0]}"
+      sz_rc="${pipe_rc[1]}"
+
+      # GNU tar exit codes: 0=ok, 1=some files changed while reading, >=2=fatal
+      if [[ "${tar_rc}" -eq 1 ]]; then
+        log_warn "tar exited with code 1 (some files changed while being read; e.g., open apps in .cache/.config/.mozilla/.vscode)."
+      elif [[ "${tar_rc}" -ge 2 ]]; then
+        log_err "tar failed with fatal exit code ${tar_rc}."
+        exit "${tar_rc}"
+      fi
     fi
   else
     log_warn "Running in --raw-7z mode: Unix permissions/ownership are not preserved and symlinks (like .nix-profile or .cache/*) may be dereferenced."
     if [[ "${output_inside_target}" -eq 1 ]]; then
       sz_args+=("-x!${temp_rel}" "-x!${temp_rel}/*")
     fi
-    # Run from / with leading '/' stripped so 7z preserves full var/home/ahsan/...
-    # paths and avoids basename collisions (e.g., go vs .config/go).
+    # Run from / with leading '/' stripped so 7z preserves full relative paths
+    # and avoids basename collisions (e.g., go vs .config/go).
     set +e
     (
       cd / || exit 2
-      "${sevenzip_bin}" "${sz_args[@]}" -y -- "${temp_archive}" "${existing_rel_items[@]}"
+      if [[ "${ENCRYPT}" -eq 1 ]]; then
+        "${sevenzip_bin}" "${sz_args[@]}" -- "${temp_archive}" "${existing_rel_items[@]}"
+      else
+        "${sevenzip_bin}" "${sz_args[@]}" -y -- "${temp_archive}" "${existing_rel_items[@]}"
+      fi
     )
     sz_rc=$?
     set -e
@@ -429,16 +432,12 @@ main() {
 
   if [[ "${VERIFY_ARCHIVE}" -eq 1 ]]; then
     log_info "Verifying archive integrity..."
-    local -a sz_test_args=(t)
     if [[ "${ENCRYPT}" -eq 1 ]]; then
-      sz_test_args+=("-p${ARCHIVE_PASSWORD}")
+      "${sevenzip_bin}" t -- "${temp_archive}"
+    else
+      "${sevenzip_bin}" t -y -- "${temp_archive}"
     fi
-    sz_test_args+=(-y -- "${temp_archive}")
-    "${sevenzip_bin}" "${sz_test_args[@]}"
   fi
-
-  # Clear password from memory as soon as 7-Zip calls finish
-  ARCHIVE_PASSWORD=""
 
   # Re-check collision just before atomic move
   if [[ -e "${OUTPUT_ARCHIVE}" || -L "${OUTPUT_ARCHIVE}" ]]; then

@@ -70,10 +70,11 @@
             "/dev/video2"
             "/dev/video3"
           ];
+          # zoomus.conf and zoom.conf live inside Zoom's private XDG_CONFIG_HOME
+          # (~/.var/app/us.zoom.Zoom/config, already rw-bound by xdg-storage.nix)
+          # so first-run creation and QSaveFile atomic renames succeed without EBUSY.
           rw = [
             (sloth.mkdir (sloth.concat' sloth.homeDir "/.zoom"))
-            (sloth.concat' sloth.xdgConfigHome "/zoomus.conf")
-            (sloth.concat' sloth.xdgConfigHome "/zoom.conf")
             (sloth.mkdir (sloth.concat' sloth.xdgDocumentsDir "/Zoom"))
             sloth.xdgDownloadDir
           ];

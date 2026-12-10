@@ -522,9 +522,9 @@
       in
         !(lib.hasPrefix "#" line)
         && (
-          builtins.match ".*flags=\\([^)]*attach_disconnected[,)].*" line
+          builtins.match ".*flags=\\([^)]*attach_disconnected[[:space:]]*[,)].*" line
           != null
-          || builtins.match ".*[[:space:]][uU]x[[:space:],].*" line != null
+          || builtins.match ".*[[:space:]]([pPcCrR]?|mr)[uU]x([[:space:],].*|$)" line != null
         )
     ) (lib.splitString "\n" text);
 
@@ -593,7 +593,9 @@
 
       echo
       echo "=== Active nixdots-* Policies (Enforce-Only Verification) ==="
-      if [ "$(id -u)" -eq 0 ]; then
+      if [ ! -r /sys/module/apparmor/parameters/enabled ] || [ "$(cat /sys/module/apparmor/parameters/enabled)" != "Y" ]; then
+        echo "AppArmor kernel module is inactive (e.g. no-apparmor recovery boot); skipping profile listing."
+      elif [ "$(id -u)" -eq 0 ]; then
         status_json="$(aa-status --json)"
         enforce_count="$(printf '%s' "$status_json" | jq '[.profiles | to_entries[] | select(.key | startswith("nixdots-")) | select(.value == "enforce")] | length')"
         complain_count="$(printf '%s' "$status_json" | jq '[.profiles | to_entries[] | select(.key | startswith("nixdots-")) | select(.value == "complain")] | length')"

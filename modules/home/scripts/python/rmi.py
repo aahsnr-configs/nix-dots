@@ -100,63 +100,69 @@ def print_error(message: str) -> None:
 
 
 def next_backup_path(destination: Path) -> Path:
-    """Return the next free ``name.~N~`` path next to ``destination``."""
+    """Return the next free ``name.~N~`` path across both Trash/files and Trash/info."""
     highest = 0
     prefix = destination.name + ".~"
-    try:
-        entries = list(destination.parent.iterdir())
-    except OSError:
-        entries = []
-    for entry in entries:
-        if not entry.name.startswith(prefix):
-            continue
-        match = BACKUP_SUFFIX.search(entry.name[len(destination.name) :])
-        if match:
-            highest = max(highest, int(match.group(1)))
+    for directory, tail_suffix in (
+        (destination.parent, ""),
+        (TRASH_INFO_DIR, ".trashinfo"),
+    ):
+        try:
+            entries = list(directory.iterdir())
+        except OSError:
+            entries = []
+        for entry in entries:
+            name = entry.name
+            if tail_suffix:
+                if not name.endswith(tail_suffix):
+                    continue
+                name = name[: -len(tail_suffix)]
+            if not name.startswith(prefix):
+                continue
+            match = BACKUP_SUFFIX.search(name[len(destination.name) :])
+            if match:
+                highest = max(highest, int(match.group(1)))
     return destination.parent / f"{destination.name}.~{highest + 1}~"
 
 
-def write_trashinfo(original: Path, destination: Path) -> None:
-    """Write the XDG .trashinfo companion so desktop trash managers can restore.
-
-    The move has already succeeded by the time this runs; a failure here only
-    costs restore-tooling support, never the user's data, so every error is
-    reported and swallowed.
-    """
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def write_trashinfo(original: Path, destination: Path) -> bool:
+    """Write the 1-to-1 XDG ``<name>.trashinfo`` companion for ``destination``."""
     try:
         TRASH_INFO_DIR.mkdir(parents=True, exist_ok=True)
         info_path = TRASH_INFO_DIR / f"{destination.name}.trashinfo"
-        suffix = 0
-        while info_path.exists():
-            suffix += 1
-            info_path = TRASH_INFO_DIR / f"{destination.name}.~{suffix}~.trashinfo"
         escaped = quote(str(original), safe="/")
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         info_path.write_text(
             "[Trash Info]\n" f"Path={escaped}\n" f"DeletionDate={stamp}\n",
             encoding="utf-8",
         )
+        return True
     except OSError as exc:
         print_error(
             f"Warning: could not write .trashinfo for '{destination.name}': {exc}"
         )
+        return False
 
 
 def move_to_trash(item: Path, verbose: bool) -> bool:
     """Move a single item into the trash, backing up any existing entry."""
     destination = TRASH_DIR / item.name
 
-    # Resolve BEFORE the move: afterwards the original path no longer exists
-    # and the .trashinfo Path= field would record the wrong location.
+    # Resolve the parent directory without dereferencing ``item`` itself so
+    # symlinks record their own original path rather than their link target.
     try:
-        original = item.resolve()
+        original = item.parent.resolve() / item.name
     except OSError:
-        original = item.absolute()
+        original = Path(os.path.abspath(str(item)))
 
     try:
         if destination.exists() or destination.is_symlink():
             backup = next_backup_path(destination)
             destination.rename(backup)
+            existing_info = TRASH_INFO_DIR / f"{destination.name}.trashinfo"
+            if existing_info.exists() or existing_info.is_symlink():
+                existing_info.rename(TRASH_INFO_DIR / f"{backup.name}.trashinfo")
             if verbose:
                 print(f"backed up '{destination}' -> '{backup}'")
         shutil.move(str(item), str(destination))
@@ -243,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     valid_targets: list[Path] = []
+    had_error = False
     for raw in args.paths:
         item = Path(raw)
 
@@ -254,17 +261,24 @@ def main(argv: list[str] | None = None) -> int:
                 f"Warning: Refusing to trash '{raw}': please name the item "
                 "explicitly, skipping",
             )
+            had_error = True
             continue
 
         # Path.exists() follows symlinks; a broken symlink must still be trashed.
         if not item.exists() and not item.is_symlink():
             print_message(COLOR_YELLOW, f"Warning: '{raw}' does not exist, skipping")
+            had_error = True
             continue
 
         try:
-            item_realpath = item.resolve()
+            item_realpath = (
+                item.parent.resolve() / item.name
+                if item.is_symlink()
+                else item.resolve()
+            )
         except OSError as exc:
             print_message(COLOR_YELLOW, f"Warning: cannot resolve '{raw}': {exc}")
+            had_error = True
             continue
 
         if item_realpath == trash_realpath:
@@ -272,21 +286,23 @@ def main(argv: list[str] | None = None) -> int:
                 COLOR_YELLOW,
                 "Warning: Cannot trash the trash directory itself, skipping",
             )
+            had_error = True
             continue
 
-        if item_realpath in trash_realpath.parents:
+        if not item.is_symlink() and item_realpath in trash_realpath.parents:
             print_message(
                 COLOR_YELLOW,
                 f"Warning: Cannot trash '{raw}': it contains the trash "
                 "directory, skipping",
             )
+            had_error = True
             continue
 
         valid_targets.append(item)
 
     if not valid_targets:
         print_message(COLOR_YELLOW, "No valid items to trash")
-        return 0
+        return 1 if had_error else 0
 
     print("Moving to trash:")
     for item in valid_targets:
@@ -297,11 +313,19 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     move_count = sum(move_to_trash(item, args.verbose) for item in valid_targets)
+    failed_count = len(valid_targets) - move_count
 
     if move_count > 0:
         print_message(
             COLOR_GREEN, f"✓ Successfully moved {move_count} item(s) to trash"
         )
+        if failed_count > 0 or had_error:
+            print_error(
+                f"✗ Completed with errors ({failed_count} failed move(s))"
+                if failed_count > 0
+                else "✗ Completed with skipped invalid target(s)"
+            )
+            return 1
         return 0
 
     print_error("✗ Failed to move any items")

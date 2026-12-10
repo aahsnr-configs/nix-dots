@@ -82,7 +82,6 @@
       BACKUP_DIR = "${config.home.homeDirectory}/backup";
       PAGER = "less";
       BAT_PAGER = "less -R -F -K";
-      QS_ICON_THEME = "Papirus-Dark";
       MANPAGER = "nvim +Man!";
       _ZO_EXCLUDE_DIRS = "${config.home.homeDirectory}:${config.home.homeDirectory}/private/*:/tmp/*:*/.git/*";
       _ZO_ECHO = 1;
@@ -111,7 +110,6 @@
       box-stop = "distrobox-stop --all --yes";
       box-rm = "distrobox-rm --all --force";
       clr = "clear";
-      hm-switch = "home-manager switch";
       gearlever = "flatpak run it.mijorus.gearlever";
       history = "fc -li 1";
     };
@@ -337,7 +335,6 @@
     cabextract
     dust
     p7zip
-    xclip
     zsh-completions
   ];
 }

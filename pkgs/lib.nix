@@ -17,6 +17,8 @@ let
   validSrcKinds = [
     "urls"
     "github"
+    "gitlab"
+    "gitea"
     "git"
     "fetchurl"
     "fetchzip"
@@ -52,6 +54,16 @@ let
     then base
     else candidate;
 
+  shouldApply = {
+    lib,
+    base,
+    entry,
+  }: let
+    hasBase = base != null && (base ? version) && builtins.isString base.version;
+    hasEntry = entry != null && (entry ? version) && builtins.isString entry.version;
+  in
+    !(hasBase && hasEntry && !(lib.versionOlder base.version entry.version));
+
   mkSrc = pkgs: oldSrc: s: let
     inherit (pkgs) lib;
     kind = s.kind or "urls";
@@ -70,6 +82,42 @@ let
         // lib.optionalAttrs ((s ? githubBase) && (s.githubBase != null)) {
           inherit (s) githubBase;
         }
+        // lib.optionalAttrs (s.fetchSubmodules or false) {fetchSubmodules = true;}
+        // lib.optionalAttrs (s.leaveDotGit or false) {leaveDotGit = true;}
+        // lib.optionalAttrs (s.deepClone or false) {deepClone = true;}
+      )
+    else if kind == "gitlab"
+    then
+      pkgs.fetchFromGitLab (
+        {
+          inherit (s) owner repo hash;
+        }
+        // (
+          if (s ? tag) && (s.tag != null)
+          then {inherit (s) tag;}
+          else {inherit (s) rev;}
+        )
+        // lib.optionalAttrs ((s ? domain) && (s.domain != null)) {
+          inherit (s) domain;
+        }
+        // lib.optionalAttrs ((s ? group) && (s.group != null)) {
+          inherit (s) group;
+        }
+        // lib.optionalAttrs (s.fetchSubmodules or false) {fetchSubmodules = true;}
+        // lib.optionalAttrs (s.leaveDotGit or false) {leaveDotGit = true;}
+        // lib.optionalAttrs (s.deepClone or false) {deepClone = true;}
+      )
+    else if kind == "gitea"
+    then
+      pkgs.fetchFromGitea (
+        {
+          inherit (s) domain owner repo hash;
+        }
+        // (
+          if (s ? tag) && (s.tag != null)
+          then {inherit (s) tag;}
+          else {inherit (s) rev;}
+        )
         // lib.optionalAttrs (s.fetchSubmodules or false) {fetchSubmodules = true;}
         // lib.optionalAttrs (s.leaveDotGit or false) {leaveDotGit = true;}
         // lib.optionalAttrs (s.deepClone or false) {deepClone = true;}
@@ -117,21 +165,83 @@ let
     entry,
   }: let
     inherit (pkgs) lib;
-    overrideFn =
-      if base ? overridePythonAttrs
-      then base.overridePythonAttrs
-      else base.overrideAttrs;
+    overrideFn = base.overridePythonAttrs or base.overrideAttrs;
     deps = entry.deps or {};
     overrideFod = fod: newSrc: h:
       fod.overrideAttrs (_: {
+        inherit (entry) version;
         src = newSrc;
         outputHash = h;
         outputHashAlgo = hashAlgoOf lib h;
       });
+    pickNonEmptyStr = a: b: k:
+      if (a ? ${k}) && builtins.isString a.${k} && a.${k} != ""
+      then a.${k}
+      else if (b ? ${k}) && builtins.isString b.${k} && b.${k} != ""
+      then b.${k}
+      else null;
+    pickNonEmptyList = a: b: k:
+      if (a ? ${k}) && builtins.isList a.${k} && a.${k} != []
+      then a.${k}
+      else if (b ? ${k}) && builtins.isList b.${k} && b.${k} != []
+      then b.${k}
+      else null;
   in
     overrideFn (old: let
       newSrc = mkSrc pkgs old.src entry.src;
       pname = old.pname or (lib.getName base);
+      oldVendor =
+        if (old ? cargoDeps) && builtins.isAttrs old.cargoDeps && (old.cargoDeps ? vendorStaging) && builtins.isAttrs old.cargoDeps.vendorStaging
+        then old.cargoDeps.vendorStaging
+        else {};
+      cargoRoot = pickNonEmptyStr oldVendor old "cargoRoot";
+      cargoSourceRoot = pickNonEmptyStr oldVendor old "sourceRoot";
+      cargoPatches = pickNonEmptyList oldVendor old "patches";
+      cargoPrePatch = pickNonEmptyStr oldVendor old "prePatch";
+      cargoPostPatch = pickNonEmptyStr oldVendor old "postPatch";
+      cargoPatchFlags = pickNonEmptyList oldVendor old "patchFlags";
+
+      oldNpm =
+        if (old ? npmDeps) && builtins.isAttrs old.npmDeps
+        then old.npmDeps
+        else {};
+      oldNpmEnv =
+        if (oldNpm ? env) && builtins.isAttrs oldNpm.env
+        then oldNpm.env
+        else {};
+      oldEnv =
+        if (old ? env) && builtins.isAttrs old.env
+        then old.env
+        else {};
+      rawFetcherVer =
+        oldNpm.fetcherVersion
+        or old.npmDepsFetcherVersion
+        or oldNpmEnv.NPM_FETCHER_VERSION
+        or oldEnv.NIX_NPM_FETCHER_VERSION
+        or null;
+      npmFetcherVersion =
+        if builtins.isInt rawFetcherVer
+        then rawFetcherVer
+        else if builtins.isString rawFetcherVer && rawFetcherVer != ""
+        then lib.toInt rawFetcherVer
+        else null;
+      npmForceGitDeps =
+        (oldNpm.forceGitDeps or false)
+        || (old.forceGitDeps or false)
+        || ((oldNpmEnv.FORCE_GIT_DEPS or false) == true)
+        || ((oldNpmEnv.FORCE_GIT_DEPS or "") == "1");
+      npmForceEmptyCache =
+        (oldNpm.forceEmptyCache or false)
+        || (old.forceEmptyCache or false)
+        || ((oldNpmEnv.FORCE_EMPTY_CACHE or false) == true)
+        || ((oldNpmEnv.FORCE_EMPTY_CACHE or "") == "1");
+      npmRoot = pickNonEmptyStr oldNpm old "npmRoot";
+      npmSourceRoot = pickNonEmptyStr oldNpm old "sourceRoot";
+      npmPatches = pickNonEmptyList oldNpm old "patches";
+      npmPrePatch = pickNonEmptyStr oldNpm old "prePatch";
+      npmPostPatch = pickNonEmptyStr oldNpm old "postPatch";
+      npmPatchFlags = pickNonEmptyList oldNpm old "patchFlags";
+
       depAttrs =
         lib.optionalAttrs (deps ? cargoVendor) {
           cargoDeps = pkgs.rustPlatform.fetchCargoVendor (
@@ -141,9 +251,12 @@ let
               src = newSrc;
               hash = deps.cargoVendor;
             }
-            // lib.optionalAttrs ((old ? cargoRoot) && (old.cargoRoot != null)) {
-              inherit (old) cargoRoot;
-            }
+            // lib.optionalAttrs (cargoRoot != null) {inherit cargoRoot;}
+            // lib.optionalAttrs (cargoSourceRoot != null) {sourceRoot = cargoSourceRoot;}
+            // lib.optionalAttrs (cargoPatches != null) {patches = cargoPatches;}
+            // lib.optionalAttrs (cargoPrePatch != null) {prePatch = cargoPrePatch;}
+            // lib.optionalAttrs (cargoPostPatch != null) {postPatch = cargoPostPatch;}
+            // lib.optionalAttrs (cargoPatchFlags != null) {patchFlags = cargoPatchFlags;}
           );
         }
         // lib.optionalAttrs (deps ? cargoDeps) {
@@ -154,12 +267,22 @@ let
           goModules = overrideFod old.goModules newSrc deps.goModules;
         }
         // lib.optionalAttrs (deps ? npmDeps) {
-          npmDeps = pkgs.fetchNpmDeps {
-            inherit pname;
-            inherit (entry) version;
-            src = newSrc;
-            hash = deps.npmDeps;
-          };
+          npmDeps = pkgs.fetchNpmDeps (
+            {
+              name = "${pname}-${entry.version}-npm-deps";
+              src = newSrc;
+              hash = deps.npmDeps;
+            }
+            // lib.optionalAttrs (npmRoot != null) {inherit npmRoot;}
+            // lib.optionalAttrs (npmSourceRoot != null) {sourceRoot = npmSourceRoot;}
+            // lib.optionalAttrs (npmPatches != null) {patches = npmPatches;}
+            // lib.optionalAttrs (npmPrePatch != null) {prePatch = npmPrePatch;}
+            // lib.optionalAttrs (npmPostPatch != null) {postPatch = npmPostPatch;}
+            // lib.optionalAttrs (npmPatchFlags != null) {patchFlags = npmPatchFlags;}
+            // lib.optionalAttrs npmForceGitDeps {forceGitDeps = true;}
+            // lib.optionalAttrs npmForceEmptyCache {forceEmptyCache = true;}
+            // lib.optionalAttrs (npmFetcherVersion != null) {fetcherVersion = npmFetcherVersion;}
+          );
         }
         // lib.optionalAttrs (deps ? pnpmDeps) {
           pnpmDeps = overrideFod old.pnpmDeps newSrc deps.pnpmDeps;
@@ -183,6 +306,11 @@ let
       {
         inherit (entry) version;
         src = newSrc;
+        passthru =
+          (old.passthru or {})
+          // lib.optionalAttrs ((base ? version) && builtins.isString base.version) {
+            nixpkgsBaseVersion = base.version;
+          };
       }
       // depAttrs);
 
@@ -214,13 +342,22 @@ let
         then let
           leaf = builtins.head leaves;
           base = container.${key};
-          candidate = applyLockEntry {
-            pkgs = final;
-            inherit base;
-            inherit (leaf) entry;
-          };
         in
-          applyGuard {inherit lib base candidate;}
+          if
+            shouldApply {
+              inherit lib base;
+              inherit (leaf) entry;
+            }
+          then
+            applyGuard {
+              inherit lib base;
+              candidate = applyLockEntry {
+                pkgs = final;
+                inherit base;
+                inherit (leaf) entry;
+              };
+            }
+          else base
         else
           applyNested {
             inherit lib final;
@@ -250,13 +387,24 @@ let
     nestedByHead = lib.groupBy (i: builtins.head i.parts) nestedItems;
 
     applyGuarded = base: entry:
-      applyGuard {
-        inherit lib base;
-        candidate = applyLockEntry {
-          pkgs = final;
-          inherit base entry;
-        };
-      };
+      if shouldApply {inherit lib base entry;}
+      then
+        applyGuard {
+          inherit lib base;
+          candidate = applyLockEntry {
+            pkgs = final;
+            inherit base entry;
+          };
+        }
+      else base;
+
+    topEntryByName = builtins.listToAttrs (
+      map (item: {
+        name = builtins.head item.parts;
+        value = item.entry;
+      })
+      topItems
+    );
 
     topAttrs = builtins.listToAttrs (
       builtins.concatMap (
@@ -307,13 +455,19 @@ let
           if !(prev ? ${head})
           then {}
           else if pyAttr != null && allDepthTwo && (prev ? ${pyAttr}) && (prev.${pyAttr} ? override)
-          then {
-            ${pyAttr} = prev.${pyAttr}.override (old: {
+          then let
+            withPkgOverrides = prev.${pyAttr}.override (old: {
               packageOverrides =
                 lib.composeExtensions
                 (old.packageOverrides or (_: _: {}))
                 (mkLeafOverlay group);
             });
+            finalPy =
+              if topEntryByName ? ${pyAttr}
+              then applyGuarded withPkgOverrides topEntryByName.${pyAttr}
+              else withPkgOverrides;
+          in {
+            ${pyAttr} = finalPy;
             ${head} = final.${pyAttr}.pkgs;
           }
           else if allDepthTwo && (prev.${head} ? overrideScope)
@@ -460,6 +614,39 @@ let
             then v
             else null;
           hasAttrNonNull = set: k: (set != null) && (set ? ${k}) && (set.${k} != null);
+          urls = builtins.filter builtins.isString rawUrls;
+          gitRepoUrl = safeStr (src.gitRepoUrl or ((src.passthru or {}).gitRepoUrl or null));
+          srcHomepage = safeStr ((src.meta or {}).homepage or null);
+          srcOwner = safeStr (src.owner or drvAttrs.owner or null);
+          srcRepo = safeStr (src.repo or drvAttrs.repo or null);
+          hasGithubBase = src != null && ((src ? githubBase) || (drvAttrs ? githubBase));
+          githubBase = safeStr (src.githubBase or drvAttrs.githubBase or null);
+          domain = safeStr (src.domain or drvAttrs.domain or null);
+          isGitLabSrc =
+            lib.any (lib.hasInfix "/api/v4/projects/") urls
+            || (
+              srcOwner
+              != null
+              && srcRepo != null
+              && !hasGithubBase
+              && (
+                (domain != null && lib.hasInfix "gitlab" domain)
+                || (gitRepoUrl != null && lib.hasInfix "gitlab" gitRepoUrl)
+                || (srcHomepage != null && lib.hasInfix "gitlab" srcHomepage)
+                || lib.any (lib.hasInfix "gitlab") urls
+              )
+            );
+          fetcherKind =
+            if src == null
+            then null
+            else if isGitLabSrc
+            then "gitlab"
+            else if srcOwner != null && srcRepo != null && hasGithubBase
+            then
+              if githubBase == null || githubBase == "github.com" || lib.hasInfix "github" githubBase
+              then "github"
+              else "gitea"
+            else null;
         in {
           name = attrPath;
           value = {
@@ -487,13 +674,12 @@ let
             hasSrc = src != null;
             srcInfo = lib.optionalAttrs (src != null) {
               name = safeStr (src.name or drvAttrs.name or null);
-              owner = safeStr (src.owner or drvAttrs.owner or null);
-              repo = safeStr (src.repo or drvAttrs.repo or null);
+              owner = srcOwner;
+              repo = srcRepo;
               tag = safeStr (src.tag or drvAttrs.tag or null);
               rev = safeStr (src.rev or drvAttrs.rev or null);
-              githubBase = safeStr (src.githubBase or drvAttrs.githubBase or null);
-              gitRepoUrl = safeStr (src.gitRepoUrl or ((src.passthru or {}).gitRepoUrl or null));
-              urls = builtins.filter builtins.isString rawUrls;
+              inherit domain githubBase gitRepoUrl urls fetcherKind;
+              homepage = srcHomepage;
               outputHashMode = safeStr (src.outputHashMode or drvAttrs.outputHashMode or null);
               fetchSubmodules = (drvAttrs.fetchSubmodules or false) == true;
               leaveDotGit = (drvAttrs.leaveDotGit or false) == true;

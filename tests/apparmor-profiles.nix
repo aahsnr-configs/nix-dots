@@ -3,8 +3,9 @@
 # without evaluating or building full host toplevel derivations.
 #
 # Usage:
-#   nix eval --file tests/apparmor-profiles.nix evalChecks
-#   nix build --no-link --file tests/apparmor-profiles.nix parserCheck
+#   nix eval --impure --file tests/apparmor-profiles.nix evalChecks
+#   nix build --no-link --impure --file tests/apparmor-profiles.nix fastParserCheck
+#   nix build --no-link --impure --file tests/apparmor-profiles.nix parserCheck
 {flake ? builtins.getFlake (toString ../.), ...}: let
   inherit (flake.inputs) nixpkgs;
   homeManager = flake.inputs.home-manager;
@@ -354,6 +355,7 @@
     assert lib.all (p: p.state == "enforce") (builtins.attrValues allPolicies);
     assert hasStr "/bin/.rclone-wrapped" allPolicies."nixdots-rclone".profile;
     assert hasStr ".local/cache/rclone" allPolicies."nixdots-rclone".profile;
+    assert hasStr ".config/rclone/{,**} rwk," allPolicies."nixdots-rclone".profile;
     assert hasStr "Cx -> fusermount3" allPolicies."nixdots-rclone".profile;
     assert hasStr "systemd/notify" allPolicies."nixdots-rclone".profile;
     assert hasStr "${pkgs.zathuraPkgs.zathura_core.bin}/bin/zathura" allPolicies."nixdots-zathura".profile;
@@ -361,7 +363,10 @@
     assert hasStr "${pkgs.runtimeShell}" allPolicies."nixdots-zathura".profile;
     assert hasStr "emacs/server" allPolicies."nixdots-zathura".profile;
     assert hasStr "attach_disconnected.ipc" allPolicies."nixdots-ratbagd".profile;
+    assert hasStr "network netlink raw," allPolicies."nixdots-ratbagd".profile;
+    assert hasStr "dbus (bind) bus=system name=org.freedesktop.ratbag1," allPolicies."nixdots-ratbagd".profile;
     assert hasStr "attach_disconnected.ipc" allPolicies."nixdots-avahi-daemon".profile;
+    assert hasStr "dbus (bind) bus=system name=org.freedesktop.Avahi," allPolicies."nixdots-avahi-daemon".profile;
     assert hasStr "attach_disconnected.ipc" allPolicies."nixdots-ipp-usb".profile;
     assert hasStr "attach_disconnected.ipc" allPolicies."nixdots-flatpak-repo".profile;
     assert hasStr "/var/lib/ipp-usb/**" allPolicies."nixdots-ipp-usb".profile;

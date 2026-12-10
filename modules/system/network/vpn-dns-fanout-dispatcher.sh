@@ -20,6 +20,11 @@ esac
 
 dropin_dir="${RESOLVED_DROPIN_DIR:-/run/systemd/resolved.conf.d}"
 dropin_file="${dropin_dir}/90-vpn-no-global-routing.conf"
+lock_file="${RESOLVED_LOCK_FILE:-${dropin_dir}/.vpn-dns-fanout.lock}"
+
+mkdir -p "$dropin_dir"
+exec 9>"$lock_file"
+flock -x 9
 
 is_vpn_iface() {
   case "$1" in
@@ -28,10 +33,26 @@ is_vpn_iface() {
   esac
 }
 
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+# Only suppress global `Domains=~.` when the VPN interface actually carries a catch-all `~.`
+# routing domain, so split-tunnel `tun*` links do not disable strict global DoT on aevora.
+is_full_tunnel_vpn_iface() {
+  local link="$1" domains
+  is_vpn_iface "$link" || return 1
+  if [[ -z ${RESOLVED_DROPIN_DIR:-} ]] && command -v resolvectl >/dev/null 2>&1; then
+    domains="$(resolvectl domain "$link" 2>/dev/null || true)"
+    if [[ -n $domains ]]; then
+      grep -Eq '(^|[[:space:]])~\.([[:space:]]|$)' <<<"$domains"
+      return $?
+    fi
+  fi
+  return 0
+}
+
 vpn_active=0
-if [[ $action == "vpn-up" ]] && { [[ -z $vpn_iface ]] || is_vpn_iface "$vpn_iface"; }; then
+if [[ $action == "vpn-up" ]] && { [[ -z $vpn_iface ]] || is_full_tunnel_vpn_iface "$vpn_iface"; }; then
   vpn_active=1
-elif [[ $action == "up" ]] && is_vpn_iface "$iface"; then
+elif [[ $action == "up" ]] && is_full_tunnel_vpn_iface "$iface"; then
   vpn_active=1
 else
   while read -r link; do
@@ -40,7 +61,7 @@ else
     if [[ $action == "down" || $action == "vpn-down" ]]; then
       [[ $link == "$iface" || (-n $vpn_iface && $link == "$vpn_iface") ]] && continue
     fi
-    if is_vpn_iface "$link"; then
+    if is_full_tunnel_vpn_iface "$link"; then
       vpn_active=1
       break
     fi

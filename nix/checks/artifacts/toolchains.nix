@@ -137,7 +137,7 @@ in {
 
   nixvim-headless =
     pkgs.runCommand "check-nixvim-headless" {
-      nativeBuildInputs = [aevoraHm.programs.nixvim.build.package];
+      nativeBuildInputs = [aevoraHm.programs.nixvim.build.package pkgs.gnugrep];
     } ''
       set -euo pipefail
       export HOME="$TMPDIR/home"
@@ -147,6 +147,10 @@ in {
       export XDG_CACHE_HOME="$HOME/.cache"
       mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
       nvim --headless +'lua print("NIXVIM_HEADLESS_OK")' +qall 2>&1 | tee "$out"
+      if grep -qE "Error detected while processing|^E[0-9]+:" "$out"; then
+        echo "ERROR: Neovim reported startup errors during headless check!" >&2
+        exit 1
+      fi
       grep -q "NIXVIM_HEADLESS_OK" "$out"
     '';
 
@@ -211,37 +215,15 @@ in {
 
   nix-lint =
     pkgs.runCommandLocal "check-nix-lint" {
-      nativeBuildInputs = [pkgs.alejandra pkgs.deadnix];
+      nativeBuildInputs = [pkgs.alejandra pkgs.deadnix pkgs.statix];
     } ''
-      set -euo pipefail
-      alejandra --check \
-        "${self}/flake.nix" \
-        "${self}/nix" \
-        "${self}/pkgs" \
-        "${self}/overlays" \
-        "${self}/tests" \
-        "${self}/hosts/default.nix" \
-        "${self}/modules/system/nix/default.nix" \
-        "${self}/modules/system/nix/cache-server.nix" \
-        "${self}/modules/home/scripts/default.nix" \
-        "${self}/modules/home/skills" \
-        "${self}/modules/home/opencode" \
-        "${self}/modules/home/texlive" \
-        "${self}/modules/home/emacs"
-      deadnix --fail \
-        "${self}/flake.nix" \
-        "${self}/nix" \
-        "${self}/pkgs" \
-        "${self}/overlays" \
-        "${self}/tests" \
-        "${self}/hosts/default.nix" \
-        "${self}/modules/system/nix/default.nix" \
-        "${self}/modules/system/nix/cache-server.nix" \
-        "${self}/modules/home/scripts/default.nix" \
-        "${self}/modules/home/skills" \
-        "${self}/modules/home/opencode" \
-        "${self}/modules/home/texlive" \
-        "${self}/modules/home/emacs"
-      echo "NIX_LINT_OK" > "$out"
+            set -euo pipefail
+            alejandra --check "${self}"
+            deadnix --fail --no-lambda-arg --no-underscore "${self}"
+            cat > "$TMPDIR/statix.toml" <<'EOF'
+      disabled = ["empty_pattern"]
+      EOF
+            statix check -c "$TMPDIR/statix.toml" -i '*hardware-configuration.nix' "${self}"
+            echo "NIX_LINT_OK" > "$out"
     '';
 }

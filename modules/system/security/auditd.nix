@@ -18,10 +18,16 @@
   usePersistHostKey = lib.attrByPath ["nixDots" "secrets" "usePersistHostKey"] false config;
   hasRecoverySpec = lib.attrByPath ["nixDots" "apparmor" "recoverySpecialisation"] false config;
 
-  hostSshPrivateKey =
+  hostSshDir =
     if usePersistHostKey
-    then "/persist/etc/ssh/ssh_host_ed25519_key"
-    else "/etc/ssh/ssh_host_ed25519_key";
+    then "/persist/etc/ssh"
+    else "/etc/ssh";
+
+  hostSshPrivateKeys = [
+    "${hostSshDir}/ssh_host_ed25519_key"
+    "${hostSshDir}/ssh_host_rsa_key"
+    "${hostSshDir}/ssh_host_mldsa44_ed25519_key"
+  ];
 
   watchFile = key: perm: path: "-a always,exit -F path=${path} -F perm=${perm} -k ${key}";
   watchDir = key: perm: path: "-a always,exit -F dir=${path} -F perm=${perm} -k ${key}";
@@ -41,7 +47,7 @@
 
   # Phase-2 secret paths guarded by nixDots.secrets.enable (created before sysinit.target by agenix).
   credentialFiles =
-    lib.optionals hasSecrets [hostSshPrivateKey]
+    lib.optionals hasSecrets hostSshPrivateKeys
     ++ cfg.extraCredentialFiles;
 
   credentialDirs =
@@ -64,16 +70,14 @@
       "/etc/audit"
       "/var/log/audit"
     ]
+    ++ lib.optionals usePersistHostKey ["/persist/etc/ssh"]
     ++ lib.optionals config.security.apparmor.enable ["/etc/apparmor.d"];
 
   hasWhitespace = path: builtins.match ".*[[:space:]].*" path != null;
 
   # First matching exit rule wins its key: keep specific credential/policy watches first.
   auditRules =
-    lib.optionals cfg.excludeSystemServices [
-      "-a never,task -F auid=unset"
-    ]
-    ++ map (watchFile "credential-access" "rwa") credentialFiles
+    map (watchFile "credential-access" "rwa") credentialFiles
     # Watch credential directories for modifications only (wa) so normal secret reads don't flood logs.
     ++ map (watchDir "credential-access" "wa") credentialDirs
     ++ [
@@ -86,6 +90,9 @@
     ++ [
       (watchDir "ssh-config" "wa" "/etc/ssh")
     ]
+    ++ lib.optionals usePersistHostKey [
+      (watchDir "ssh-config" "wa" "/persist/etc/ssh")
+    ]
     ++ map (watchFile "identity" "wa") identityFiles
     ++ [
       (watchDir "identity" "wa" "/etc/pam.d")
@@ -94,19 +101,25 @@
       (watchDir "audit-config" "wa" "/etc/audit")
       (watchDir "audit-config" "wa" "/var/log/audit")
     ]
-    # Kernel module load/unload (b64 + b32) and kexec attempts (b64; kexec_file_load is x86_64-only).
+    # Place daemon exit-list filter AFTER critical file/dir watches so audit context stays
+    # allocated for daemons (unlike `-a never,task`, which blinds all file watches too).
+    ++ lib.optionals cfg.excludeSystemServices [
+      "-a never,exit -F auid=unset"
+    ]
+    # Kernel module load/unload (b64 + b32) and kexec attempts (`kexec_file_load` is x86_64-only).
     ++ perArch "-S init_module,finit_module,delete_module -k kernel-module"
     ++ [
       "-a always,exit -F arch=b64 -S kexec_load,kexec_file_load -k kernel-module"
+      "-a always,exit -F arch=b32 -S kexec_load -k kernel-module"
     ]
     # Privileged execution initiated from real user sessions (sudo, su, pkexec, setuid).
     ++ perArch "-S execve,execveat -F euid=0 -F auid>=1000 -F auid!=unset -k root-session"
     # High-signal privilege/tampering syscalls from user sessions.
     ++ perArch "-S ptrace -F auid>=1000 -F auid!=unset -k process-inject"
     ++ perArch "-S bpf -F auid>=1000 -F auid!=unset -k bpf-load"
-    # Audit only privileged (euid=0) mounts so unprivileged bwrap/NixPak/Steam/Podman namespaces don't flood auditd.
-    ++ perArch "-S mount,umount2 -F euid=0 -F auid>=1000 -F auid!=unset -k mount-ops"
-    ++ perArch "-S adjtimex,settimeofday,clock_settime -F auid>=1000 -F auid!=unset -k time-change"
+    # Audit only privileged (euid=0) mounts (legacy + Linux 5.2+ mount API) so unprivileged namespaces stay quiet.
+    ++ perArch "-S mount,umount2,fsmount,move_mount,open_tree,fsopen,fsconfig,mount_setattr -F euid=0 -F auid>=1000 -F auid!=unset -k mount-ops"
+    ++ perArch "-S adjtimex,settimeofday,clock_settime,clock_adjtime -F auid>=1000 -F auid!=unset -k time-change"
     # Opt-in access-denial auditing (off by default to keep desktop logs quiet).
     ++ lib.optionals cfg.logAccessDenials (
       perArch "-S open,openat,openat2,creat,truncate,ftruncate -F exit=-EACCES -F auid>=1000 -F auid!=unset -k access-denied"
@@ -210,7 +223,7 @@ in {
 
     immutable = mkEnableOption "lock audit rules with -e 2 until reboot (enable only after verifying rules on live hardware)";
 
-    excludeSystemServices = mkEnableOption "prepend -a never,task -F auid=unset to skip syscall auditing for background daemons without a login UID";
+    excludeSystemServices = mkEnableOption "append -a never,exit -F auid=unset after critical file watches to skip generic syscall auditing for background daemons without a login UID";
 
     logAccessDenials = mkEnableOption "audit user-session EACCES/EPERM open/create/truncate denials (off by default to keep desktop logs quiet)";
 

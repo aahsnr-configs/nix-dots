@@ -20,7 +20,7 @@
     initLua = ''
       -- Core plugins
       require("full-border"):setup()
-      require("starship"):setup()
+      require("starship"):setup({ show_right_prompt = true })
       require("git"):setup()
 
       -- Bunny bookmarks

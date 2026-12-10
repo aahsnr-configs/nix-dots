@@ -37,6 +37,7 @@
         curl
         gawk
         gnugrep
+        iproute2
         jq
         networkmanager
         util-linux
@@ -201,7 +202,7 @@ in {
       allowDoT = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Allow DoT (tcp/853) off-tunnel so PIA's OpenVPN hostnames resolve while the VPN is down (leaks only hostnames you look up).";
+        description = "Allow DoT (tcp/853) to pinned resolvers off-tunnel so pia-refresh and OpenVPN can resolve PIA hostnames while the VPN is down (required when killSwitch.enable = true).";
       };
     };
   };
@@ -215,6 +216,10 @@ in {
       {
         assertion = config.networking.networkmanager.enable;
         message = "nixDots.vpn.pia requires networking.networkmanager.enable.";
+      }
+      {
+        assertion = !(cfg.killSwitch.enable && !cfg.killSwitch.allowDoT);
+        message = "nixDots.vpn.pia: killSwitch.allowDoT = false deadlocks pia-refresh DNS resolution while the VPN tunnel is down because curl resolves via systemd-resolved over pinned DoT (tcp/853). Keep killSwitch.allowDoT = true.";
       }
     ];
 
@@ -305,6 +310,7 @@ in {
           oifname "lo" accept
           ${lib.concatMapStringsSep "\n  " (i: "oifname ${quote i} accept") tunnelIfaces}
           ip daddr { 10.0.0.242, 10.0.0.243 } reject with icmpx type admin-prohibited comment "block PIA internal DNS off-tunnel"
+          meta l4proto { udp, tcp } th dport 53 reject with icmpx type admin-prohibited comment "block off-tunnel plaintext DNS (including LAN DHCP)"
           ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept
           ip6 daddr { fc00::/7, fe80::/10, ff00::/8 } accept
           udp dport { 67, 68, 546, 547 } accept
@@ -322,6 +328,7 @@ in {
           ${lib.concatMapStringsSep "\n  " (i: "oifname ${quote i} accept") tunnelIfaces}
           ${lib.concatMapStringsSep "\n  " (i: "iifname ${quote i} accept") tunnelIfaces}
           ip daddr { 10.0.0.242, 10.0.0.243 } drop comment "block PIA internal DNS off-tunnel"
+          meta l4proto { udp, tcp } th dport 53 drop comment "block forwarded off-tunnel plaintext DNS"
           ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } accept
           ip6 daddr { fc00::/7, fe80::/10 } accept
           limit rate 5/minute burst 10 packets log level info prefix "nixos-fw vpn-killswitch-fwd: "

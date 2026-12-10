@@ -170,16 +170,20 @@ in
   assert failedAssertions symlinkTreeCfg == [];
   assert failedAssertions emptyAntigravityCfg == [];
   assert failedAssertions disabledCfg == [];
-  # 2. Default enabled state: strict allowlist (`enableAll = false`, `enable = []`, exact 8 explicit skills).
-  assert defaultCfg.programs.agent-skills.enable;
-  assert defaultCfg.programs.agent-skills.skills.enableAll == false;
-  assert defaultCfg.programs.agent-skills.skills.enable == [];
+  # 2. Default enabled state: zero warnings, atomic-link builds via library directly,
+  #    and `symlink-tree` delegates cleanly to `programs.agent-skills` with strict allowlist.
+  assert defaultCfg.warnings == [];
+  assert symlinkTreeCfg.warnings == [];
+  assert !defaultCfg.programs.agent-skills.enable;
+  assert symlinkTreeCfg.programs.agent-skills.enable;
+  assert symlinkTreeCfg.programs.agent-skills.skills.enableAll == false;
+  assert symlinkTreeCfg.programs.agent-skills.skills.enable == [];
   assert defaultCfg.nixDots.skills.resolved.allIds == expectedApprovedSorted;
   assert defaultCfg.nixDots.skills.resolved.antigravityIds == expectedApprovedSorted;
   assert defaultCfg.nixDots.skills.resolved.opencodeIds == expectedApprovedSorted;
   assert defaultCfg.nixDots.skills.resolved.opencodeDeniedIds == [];
-  assert builtins.all (s: defaultCfg.programs.agent-skills.skills.explicit ? ${s}) expectedApprovedSorted;
-  assert builtins.all (s: defaultCfg.programs.agent-skills.catalog ? ${s}) expectedApprovedSorted;
+  assert builtins.all (s: symlinkTreeCfg.programs.agent-skills.skills.explicit ? ${s}) expectedApprovedSorted;
+  assert builtins.all (s: symlinkTreeCfg.programs.agent-skills.catalog ? ${s}) expectedApprovedSorted;
   assert builtins.all (s: !(builtins.elem s defaultCfg.nixDots.skills.resolved.allIds)) removedSkillIds;
   # 3. Single atomic read-only symlink at `~/.agents/skills`; `kilo` and `claude` off by default.
   assert defaultCfg.home.file ? ".agents/skills";
@@ -198,10 +202,11 @@ in
   # 5. Activation hooks registered for stray-dir audit and backup cleanup.
   assert defaultCfg.home.activation ? agentSkillsAuditStrayDirs;
   assert defaultCfg.home.activation ? agentSkillsCleanHmBackups;
-  # 6. OpenCode 2 declarative config, shared `AGENTS.md`, and v2 `permissions` allowlist.
+  # 6. OpenCode 2 declarative config, shared `AGENTS.md`, systemd env, and v2 `permissions` allowlist.
   assert defaultCfg.programs.opencode.enable;
   assert defaultCfg.programs.opencode.package.pname == "opencode2";
   assert defaultCfg.programs.opencode.mutableSettings;
+  assert defaultCfg.systemd.user.sessionVariables.OPENCODE_CONFIG == "${defaultCfg.xdg.configHome}/opencode/home-manager.json";
   assert defaultCfg.xdg.configFile ? "opencode/AGENTS.md";
   assert builtins.head defaultOcPerms
   == {

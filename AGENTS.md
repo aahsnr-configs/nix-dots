@@ -11,8 +11,10 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 - `modules/system/` — Shared NixOS modules (`modules/system/default.nix` is the active import list).
 - `modules/home/` — Shared Home Manager modules (`modules/home/default.nix` is the active import list).
 - `modules/home/scripts/` — Custom CLI scripts: Bash (`git-setup` in `bash/`, via `pkgs.writeShellApplication`) and Python 3 (`python/*.py`, compiled + wrapped with runtime CLI deps in `default.nix`).
+- `nix/` — Host factory (`nix/lib/`), pure Nix checks (`nix/checks/{contracts,artifacts}/`, 22 fast + 3 heavy checks), and closure cache audit (`nix/cache/`).
+- `pkgs/` & `overlays/` — Upstream package override manifest (`pkgs/manifest.nix`), lockfile (`pkgs/lock.json`), library/updater (`pkgs/{lib.nix,update.py}`), and `overlays/default.nix`.
 - `docs/Instructions.md` — Authoritative setup, operations, sandboxing, secrets, and maintenance handbook for `nix-dots`.
-- `tests/` — Focused checks (`agent-home-modules.nix`).
+- `tests/` — Focused legacy eval/parser test suites (`agent-home-modules.nix`, `apparmor-profiles.nix`, `gaming.nix`, `security-hardening.nix`).
 
 ## Skills (Load On Demand)
 
@@ -22,26 +24,30 @@ Global approved skills are managed declaratively in `modules/home/skills/approve
 - `home-manager` — Home Manager options, user dotfiles, and HM modules.
 - `nixos-operations` — NixOS rebuilds, generations, rollbacks, boot, and services.
 - `nixpkgs-development` — Nixpkgs packaging, overlays, and overrides.
+- `source-driven-development` — Verifying APIs and configs against primary upstream documentation.
+- `code-review-and-quality` — Five-axis pre-merge code quality review.
+- `differential-review` — Security-focused diff and blast-radius audit.
 
 ## Editing Conventions
 
 - **Verify active imports first**: Check `hosts/default.nix`, `modules/system/default.nix`, and `modules/home/default.nix` before assuming a module is enabled.
-- **Keep module boundaries clean**: NixOS options go in `modules/system/`; user options go in `modules/home/`. Read local `prompt.md`/docs before modifying Emacs, Doom, Nvim, Yazi, or scripts.
+- **Keep module boundaries clean**: NixOS options go in `modules/system/`; user options go in `modules/home/`. Read local `prompt.md`/docs before modifying Emacs, Nvim, Yazi, or scripts.
 - **Isolate host hardware**: Edit only the target host. Touch `hosts/*/hardware-configuration.nix` only when intentionally updating that machine; never copy disk UUIDs, LUKS devices, or credentials between hosts.
 - **Flake hygiene**: Add inputs to `flake.nix` only when needed; avoid unintended `flake.lock` churn during read-only evaluations (`--no-write-lock-file` when inspecting).
 - **Nix style**: Use `stdenv.hostPlatform.system` (not legacy `system`). Keep unused module arguments as `{...}:` rather than `_:`.
-- **Keep `docs/Instructions.md` in sync**: Whenever you add, remove, or change hosts, modules, packages, secrets, sandboxing rules, scripts, workflows, or manual setup/verification steps, always update `docs/Instructions.md` in the same task so it stays accurate and complete (and verify all relative file links still resolve).
+- **Keep `docs/Instructions.md` in sync**: Whenever you add, remove, or change hosts, modules, packages, secrets, sandboxing rules, scripts, or manual setup/verification steps, always update `docs/Instructions.md` in the same task so it stays accurate and complete (and verify all relative file links still resolve).
 
 ## Safety & Guardrails
 
-- **No live system mutations**: Treat users, networking, SSH, kernel, security, storage, and boot as access/boot-sensitive. Never run `nixos-rebuild switch`, `home-manager switch`, or `initial_setup.sh` unless explicitly requested.
-- **No destructive scripts**: Never run destructive/bootstrap scripts (`initial_setup.sh`, `git-setup`) during inspection or validation.
+- **No live system mutations**: Treat users, networking, SSH, kernel, security, storage, and boot as access/boot-sensitive. Never run `nixos-rebuild switch` or `home-manager switch` unless explicitly requested.
+- **No destructive scripts**: Never run destructive/bootstrap scripts (`git-setup`, `7z-backup.sh`) during inspection or validation.
 - **No secret ingestion**: Never read, print, or commit `.env` files, private keys, tokens, or credentials without explicit user direction.
 
 ## Validation
 
 Run focused local checks on changed files (leave full host builds to live-ISO / VirtualBox testing):
-- **Nix syntax & eval**: `nix-instantiate --parse <file>` and scoped `nix eval` where feasible (never evaluate or build full host toplevel derivations locally).
+- **Flake & pure checks**: `nix flake check --no-build --no-write-lock-file` and `nix build --no-link --no-write-lock-file .#checks.x86_64-linux.<check>` (22 fast checks in `nix/checks/default.nix`; never build full host toplevel derivations locally).
+- **Nix syntax & eval**: `nix-instantiate --parse <file>` and scoped `nix eval --no-write-lock-file` where feasible.
 - **Formatting & linting**: Format only changed Nix files with `alejandra`; run `statix` and `deadnix` when available (ignore Statix's `{...}:` → `_:` warning).
 - **Emacs tests**: Do not assert or depend on Stylix in Emacs tests (keep Stylix theming in `modules/home/emacs/`).
 - **Bash scripts**: `bash -n <file>` and `shellcheck <file>` when available.

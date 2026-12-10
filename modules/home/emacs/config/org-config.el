@@ -179,10 +179,12 @@
   "Capture target: everything lands here first, then gets refiled.")
 (defvar ar/org-tasks-file (ar/ensure-org-file "tasks.org" "#+title: Tasks\n")
   "Main task list; also a refile target.")
+(defvar ar/org-calendar-file (ar/ensure-org-file "calendar.org" "#+title: Calendar\n")
+  "Time-blocked schedule file shared between `org-timegrid' and `org-agenda'.")
 (ar/ensure-org-dir "archive/")
 
 (setopt org-agenda-files
-        (append (list ar/org-inbox-file ar/org-tasks-file)
+        (append (list ar/org-inbox-file ar/org-tasks-file ar/org-calendar-file)
                 (let ((projects (expand-file-name "projects/" ar/org-directory)))
                   (when (file-directory-p projects)
                     (directory-files-recursively projects "\\.org\\'"))))
@@ -646,12 +648,12 @@
 
   (advice-add #'org-babel-do-load-languages :override #'ignore))
 
-(defun ar/org-src-simplify-buffer-name (_org-buffer-name lang)
-  "Simplify Org source edit buffer names to `*Src LANG*'."
+(defun ar/org-src-simplify-buffer-name (org-buffer-name lang)
+  "Simplify Org source edit buffer names while keeping them unique per buffer."
   (if (and (boundp 'org-src--source-type)
            (eq org-src--source-type 'example))
-      "*Org Example*"
-    (format "*Src %s*" (or lang "text"))))
+      (format "*Org Example[%s]*" org-buffer-name)
+    (format "*Src %s[%s]*" (or lang "text") org-buffer-name)))
 
 (with-eval-after-load 'org-src
   (advice-add #'org-src--construct-edit-buffer-name
@@ -793,7 +795,7 @@
 (use-package org-timegrid
   :bind ("C-c a c" . org-timegrid-week)
   :init
-  (setq org-timegrid-org-capture-file (expand-file-name "calendar.org" ar/org-directory)
+  (setq org-timegrid-org-capture-file ar/org-calendar-file
         org-timegrid-org-tag-color-alist
         '(("work" . indigo) ("personal" . green)))
   :config

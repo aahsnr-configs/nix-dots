@@ -18,9 +18,11 @@
 
   failedOf = cfg: map (a: a.message) (builtins.filter (a: !a.assertion) cfg.assertions);
 
-  # Substituter hygiene checks (no dead cuda-maintainers 401 cache).
+  # Substituter hygiene checks (no dead cuda-maintainers 401 cache; deduplicated on both hosts).
   aevoraSubs = aevora.nix.settings.substituters;
   aevoraKeys = aevora.nix.settings.trusted-public-keys;
+  zephyrusSubs = zephyrus.nix.settings.substituters;
+  zephyrusKeys = zephyrus.nix.settings.trusted-public-keys;
 
   hasStrictBootMask = opts:
     builtins.elem "umask=0077" opts
@@ -116,7 +118,7 @@
     zephyrusEgressDnsGuardDisabled = zephyrus.nixDots.firewall.egressDnsGuard.enable == false;
     nmVpnDotMatchesWireguard = lib.hasInfix "type:wireguard" aevora.networking.networkmanager.settings."connection-vpn-dot"."match-device";
     sshDeniedFromGuests =
-      lib.hasInfix "iifname \"virbr0\" tcp dport" aevora.networking.firewall.extraInputRules
+      lib.hasInfix "iifname \"virbr*\" tcp dport" aevora.networking.firewall.extraInputRules
       && lib.hasInfix "iifname \"podman*\" tcp dport" aevora.networking.firewall.extraInputRules
       && lib.hasInfix "iifname \"wgpia*\" tcp dport" aevora.networking.firewall.extraInputRules
       && lib.hasInfix "iifname \"tun*\" tcp dport" aevora.networking.firewall.extraInputRules;
@@ -128,6 +130,8 @@
     egressDnsGuardCoversForward = lib.hasInfix "hook forward" aevora.networking.nftables.tables."nixdots-egress".content;
     interBridgeIsolated =
       lib.hasInfix "iifname \"virbr0\" oifname \"podman*\" drop" aevora.networking.firewall.extraForwardRules
+      && lib.hasInfix "iifname \"virbr0\" oifname \"virbr*\" oifname != \"virbr0\" drop" aevora.networking.firewall.extraForwardRules
+      && lib.hasInfix "iifname \"virbr*\" iifname != \"virbr0\" oifname \"virbr0\" drop" aevora.networking.firewall.extraForwardRules
       && lib.hasInfix "iifname \"podman*\" oifname \"virbr*\" drop" aevora.networking.firewall.extraForwardRules;
     podmanBridgeForwarded = lib.hasInfix "iifname \"podman*\" accept" aevora.networking.firewall.extraForwardRules;
     piaEnabledOnBothHosts = aevora.nixDots.vpn.pia.enable && zephyrus.nixDots.vpn.pia.enable;
@@ -145,10 +149,32 @@
     piaAppletOnAevora = aevoraHm.services.network-manager-applet.enable == true;
     piaEnvPersistedOnAevora = lib.any (d: (d.directory or d) == "/etc/nixdots") aevora.preservation.preserveAt."/persist".directories;
     piaEnvPersistedOnZephyrus = lib.any (d: (d.directory or d) == "/etc/nixdots") zephyrus.preservation.preserveAt."/persist".directories;
-    noDeadCudaCache = !(builtins.elem "https://cuda-maintainers.cachix.org" aevoraSubs);
-    noDeadCudaKey = !(lib.any (lib.hasPrefix "cuda-maintainers.cachix.org-1:") aevoraKeys);
-    lantianCachePresent = builtins.elem "https://cache.lantian.pub/lantian" aevoraSubs;
-    substituterKeyParity = builtins.length aevoraSubs == builtins.length aevoraKeys;
+    noDeadCudaCache =
+      !(builtins.elem "https://cuda-maintainers.cachix.org" aevoraSubs)
+      && !(builtins.elem "https://cuda-maintainers.cachix.org" zephyrusSubs);
+    noDeadCudaKey =
+      !(lib.any (lib.hasPrefix "cuda-maintainers.cachix.org-1:") aevoraKeys)
+      && !(lib.any (lib.hasPrefix "cuda-maintainers.cachix.org-1:") zephyrusKeys);
+    lantianCachePresent =
+      builtins.elem "https://cache.lantian.pub/lantian" aevoraSubs
+      && builtins.elem "https://cache.lantian.pub/lantian" zephyrusSubs;
+    substitutersDeduplicated =
+      builtins.length aevoraSubs
+      == builtins.length (lib.unique aevoraSubs)
+      && builtins.length zephyrusSubs == builtins.length (lib.unique zephyrusSubs);
+    trustedKeysDeduplicated =
+      builtins.length aevoraKeys
+      == builtins.length (lib.unique aevoraKeys)
+      && builtins.length zephyrusKeys == builtins.length (lib.unique zephyrusKeys);
+    trustedUsersDeduplicated =
+      builtins.length aevora.nix.settings.trusted-users
+      == builtins.length (lib.unique aevora.nix.settings.trusted-users)
+      && builtins.length zephyrus.nix.settings.trusted-users
+      == builtins.length (lib.unique zephyrus.nix.settings.trusted-users);
+    substituterKeyParity =
+      builtins.length aevoraSubs
+      == builtins.length aevoraKeys
+      && builtins.length zephyrusSubs == builtins.length zephyrusKeys;
     cacheServerDisabledByDefault = aevora.nixDots.nixCacheServer.enable == false;
     cacheServerVariantClean = failedOf cacheServerCfg == [];
     cacheServerEnablesHarmonia = cacheServerCfg.services.harmonia.cache.enable == true;

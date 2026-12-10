@@ -4,4 +4,10 @@
   imports = [
     ../../modules/system/storage/preservation.nix
   ];
+
+  # Host-specific daemon state for ASUS ROG control (`asusd`) and `power-profiles-daemon`.
+  preservation.preserveAt."/persist".directories = [
+    "/etc/asusd"
+    "/var/lib/power-profiles-daemon"
+  ];
 }

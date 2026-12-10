@@ -8,7 +8,6 @@
 }: {
   home = {
     packages = [pkgs.pixi];
-    sessionPath = ["$HOME/.pixi/bin"];
   };
 
   xdg.configFile."pixi/config.toml".source = (pkgs.formats.toml {}).generate "pixi-config.toml" {
@@ -16,8 +15,12 @@
     shell.change-ps1 = false;
   };
 
+  # Append ~/.pixi/bin after Nix profile paths so Pixi shims never shadow Nix
+  # system python3 for `uv` (`only-system`).
   programs.zsh.initContent = lib.mkIf config.programs.zsh.enable (
     lib.mkOrder 1000 ''
+      typeset -U path
+      path+=("$HOME/.pixi/bin")
       if (( $+commands[pixi] )); then
         eval "$(pixi completion --shell zsh)"
       fi

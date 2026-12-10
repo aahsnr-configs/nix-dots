@@ -26,7 +26,7 @@
       selection-clipboard = "clipboard";
       dbus-service = true;
       synctex = true;
-      synctex-editor-command = "emacsclient +%{line} %{input}";
+      synctex-editor-command = "emacsclient +%{line} '%{input}'";
     };
   };
 }

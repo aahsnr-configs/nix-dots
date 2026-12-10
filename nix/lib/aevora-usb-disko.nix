@@ -1,6 +1,7 @@
 # Single-disk USB-C/NVMe rehearsal Disko layout derived from `hosts/aevora/disko.nix`.
 # Preserves aevora's exact ephemeral tmpfs `/`, 2 GiB 0077 ESP, LUKS2 argon2id/aes-xts-plain64,
-# LVM `vg0` (swap + Btrfs root), and all 7 subvolumes while targeting strictly one external USB disk.
+# dedicated LVM `vg0-usb` (swap + Btrfs root), and all 7 subvolumes while targeting strictly one
+# external USB disk without colliding with internal `aevora` partition labels, LUKS mapper, or `vg0`.
 {
   lib,
   usbDevice,
@@ -56,7 +57,7 @@ in {
       ];
     };
 
-    disk.primary = {
+    disk.usb = {
       type = "disk";
       device = usbDevice;
       content = {
@@ -80,14 +81,14 @@ in {
             size = "100%";
             content = {
               type = "luks";
-              name = "cryptlvm";
+              name = "cryptlvm-usb";
               askPassword = true;
               initrdUnlock = true;
               extraFormatArgs = luksFormatArgs;
               settings = luksSettings;
               content = {
                 type = "lvm_pv";
-                vg = "vg0";
+                vg = "vg0-usb";
               };
             };
           };
@@ -95,7 +96,7 @@ in {
       };
     };
 
-    lvm_vg.vg0 = {
+    lvm_vg.vg0-usb = {
       type = "lvm_vg";
       lvs = {
         swap = {

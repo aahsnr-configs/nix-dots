@@ -145,10 +145,12 @@ def main(argv: list[str] | None = None) -> int:
     # still parsed correctly. Format: filename<TAB>line<TAB>content
     rg_command = [
         "rg",
+        "--with-filename",
         "--line-number",
         "--no-heading",
         "--smart-case",
         "--field-match-separator=\t",
+        "--",
         pattern,
         search_dir,
     ]

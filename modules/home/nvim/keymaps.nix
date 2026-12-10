@@ -72,34 +72,24 @@
       options.desc = "[S]earch [/] in Open Files";
     }
 
-    # Gitsigns hunk navigation (preserve built-in diff mode ]c/[c when in vimdiff)
+    # Gitsigns hunk navigation (preserve built-in diff mode ]c/[c via expr mapping without __raw)
     {
       mode = "n";
       key = "]c";
-      action.__raw = ''
-        function()
-          if vim.wo.diff then
-            vim.cmd.normal({ "]c", bang = true })
-          else
-            require("gitsigns").nav_hunk("next")
-          end
-        end
-      '';
-      options.desc = "Jump to next git [c]hange (or diff hunk)";
+      action = "&diff ? ']c' : '<cmd>Gitsigns nav_hunk next<CR>'";
+      options = {
+        expr = true;
+        desc = "Jump to next git [c]hange (or diff hunk)";
+      };
     }
     {
       mode = "n";
       key = "[c";
-      action.__raw = ''
-        function()
-          if vim.wo.diff then
-            vim.cmd.normal({ "[c", bang = true })
-          else
-            require("gitsigns").nav_hunk("prev")
-          end
-        end
-      '';
-      options.desc = "Jump to previous git [c]hange (or diff hunk)";
+      action = "&diff ? '[c' : '<cmd>Gitsigns nav_hunk prev<CR>'";
+      options = {
+        expr = true;
+        desc = "Jump to previous git [c]hange (or diff hunk)";
+      };
     }
     {
       mode = "n";

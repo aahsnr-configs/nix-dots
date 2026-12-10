@@ -595,8 +595,8 @@ in {
             if not ok or not win then
                 return
             end
-            local sid = safe_get(win, "stable_id")
-            if sid == nil then
+            local active_id = window_id(win)
+            if active_id == nil then
                 return
             end
             local wsobj = safe_get(win, "workspace")
@@ -610,7 +610,7 @@ in {
             end
             for ci, col in ipairs(st.columns) do
                 for wi, wid in ipairs(col.ids) do
-                    if wid == tostring(sid) then
+                    if wid == active_id then
                         if st.focusedCol ~= ci then
                             st.focusedCol = ci
                             col.focus = wi

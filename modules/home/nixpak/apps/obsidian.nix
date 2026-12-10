@@ -1,19 +1,26 @@
 # NixPak wrappers for Obsidian (multi-vault + community plugins hardened).
 #
-# Uses obsidian-home-bwrap.nix so vaults can be opened/created in any non-dot
-# top-level directory under ~/, while hiding 100% of dotfiles and secrets
-# (~/.ssh, ~/.gnupg, ~/.config/*, ~/.gemini, /run/agenix, keyring).
+# Uses obsidian-home-bwrap.nix so vaults can only access explicitly allowlisted
+# non-dot top-level directories under ~/, hiding 100% of dotfiles, secrets, and
+# unlisted directories (~/.ssh, ~/.gnupg, ~/.config/*, ~/Git, /run/agenix, keyring).
 {
   pkgs,
   mkNixPak,
-  excludeDirs ? ["Git" "bin" "go"],
+  allowDirs ? ["Documents" "Notes" "Obsidian" "Pictures" "Downloads"],
 }: let
   mkElectron = pkgs.callPackage ../modules/electron-app.nix {inherit mkNixPak;};
-  obsidianBwrap = import ../modules/obsidian-home-bwrap.nix {
-    inherit pkgs excludeDirs;
-  };
 
-  obsidianBaseModule = {...}: {
+  # Compose obsidian-home-bwrap on top of primeEnvBwrap on hybrid Optimus hosts so
+  # GPU offload env forwarding and on-demand /dev/nvidia* binds stay intact.
+  obsidianBaseModule = {config, ...}: let
+    baseBwrap =
+      if config.nixDots.hybridOptimus && config.gpu.enable
+      then config.nixDots.primeEnvBwrap
+      else pkgs.bubblewrap;
+    obsidianBwrap = import ../modules/obsidian-home-bwrap.nix {
+      inherit pkgs baseBwrap allowDirs;
+    };
+  in {
     bubblewrap = {
       package = obsidianBwrap;
       env.OBSIDIAN_USE_WAYLAND = "1";

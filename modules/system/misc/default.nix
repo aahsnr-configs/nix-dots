@@ -32,10 +32,6 @@
     # Put ~/bin and ~/.local/bin on PATH; Home Manager sets EDITOR/VISUAL/BROWSER/TERMINAL.
     homeBinInPath = true;
     localBinInPath = true;
-    variables = {
-      BROWSER = "brave";
-      TERMINAL = "kitty";
-    };
   };
 
   programs = {
@@ -82,18 +78,19 @@
     path = [
       pkgs.flatpak
       pkgs.gnugrep
+      pkgs.iproute2
     ];
-    unitConfig = {
-      StartLimitBurst = 5;
-      StartLimitIntervalSec = 120;
-    };
     serviceConfig = {
-      Type = "exec";
-      Restart = "on-failure";
-      RestartSec = "15s";
+      Type = "oneshot";
+      RemainAfterExit = true;
     };
     script = ''
       if flatpak remotes --system --columns=name | grep -qx flathub; then
+        exit 0
+      fi
+      # Skip cleanly on offline boots instead of marking the unit failed; retries on next online boot.
+      if ! ip route show default | grep -q .; then
+        echo "flatpak-repo: no default route (offline); skipping Flathub registration until next online boot"
         exit 0
       fi
       flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

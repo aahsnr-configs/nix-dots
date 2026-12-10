@@ -1,67 +1,72 @@
-"""Print the image name:branch and a signed/unsigned marker for fastfetch.
+"""Print the active NixOS version and system generation for fastfetch.
 
-Replaces the bazzite-fetch-image shell helper used as a fastfetch command.
-Reads /usr/share/ublue-os/image-info.json, then checks the booted rpm-ostree
-deployment: signed images get a plain glyph, unsigned ones get a blinking
-red glyph.
+Reads ``/run/current-system/nixos-version`` and the active generation number
+from ``/nix/var/nix/profiles/system`` (for example, ``system-42-link``).
 """
 
 from __future__ import annotations
 
-import json
-import subprocess
+import os
+import re
 import sys
 from pathlib import Path
 
-IMAGE_INFO_FILE = Path("/usr/share/ublue-os/image-info.json")
-SIGNED_MARKER = "\U0000f456"
-UNSIGNED_MARKER = "\U0000f2fc"
-RED_FLASHING = "\033[6;31m"
-SIGNED_ORIGIN_MARKER = "ostree-image-signed"
-__version__ = "1.0.0"
+NIXOS_VERSION_FILE = Path("/run/current-system/nixos-version")
+SYSTEM_PROFILE_LINK = Path("/nix/var/nix/profiles/system")
+GENERATION_RE = re.compile(r"system-(\d+)-link$")
+CYAN = "\033[0;36m"
+RESET = "\033[0m"
+__version__ = "2.0.0"
 
 
-def image_label(path: Path = IMAGE_INFO_FILE) -> str:
-    """image-name:image-branch, or "" when image-info.json cannot be read."""
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def nixos_version(path: Path = NIXOS_VERSION_FILE) -> str:
+    """Return the trimmed NixOS version string, or ``""`` if unavailable."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
         return ""
-    if not isinstance(data, dict):
-        return ""
-    name = data.get("image-name", "")
-    branch = data.get("image-branch", "")
-    if not isinstance(name, str) or not isinstance(branch, str):
-        return ""
-    return f"{name}:{branch}"
 
 
-def booted_status() -> str:
-    """rpm-ostree status --json --booted; "" when the command fails."""
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def system_generation(profile_link: Path = SYSTEM_PROFILE_LINK) -> str:
+    """Return the active NixOS generation number from the profile symlink."""
     try:
-        result = subprocess.run(
-            ["rpm-ostree", "status", "--json", "--booted"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
+        target = os.readlink(profile_link)
+    except OSError:
         return ""
-    return result.stdout if result.returncode == 0 else ""
+    match = GENERATION_RE.search(Path(target).name)
+    return match.group(1) if match else ""
 
 
-def booted_is_signed(status: str) -> bool:
-    """True when the booted deployment's origin carries the signed marker."""
-    return SIGNED_ORIGIN_MARKER in status
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def format_nixos_label(
+    version_file: Path = NIXOS_VERSION_FILE,
+    profile_link: Path = SYSTEM_PROFILE_LINK,
+    *,
+    color: bool = False,
+) -> str:
+    """Build a concise ``NixOS <version> (gen <N>)`` status string."""
+    version = nixos_version(version_file)
+    generation = system_generation(profile_link)
+    parts: list[str] = []
+    if version:
+        parts.append(f"NixOS {version}")
+    if generation:
+        parts.append(f"(gen {generation})")
+    label = " ".join(parts)
+    if not label:
+        return ""
+    if color:
+        return f"{CYAN}{label}{RESET}"
+    return label
 
 
 def main(argv: list[str] | None = None) -> int:
-    parts = [image_label()]
-    if booted_is_signed(booted_status()):
-        parts.append(f" {SIGNED_MARKER}")
-    else:
-        parts.append(f" {RED_FLASHING}{UNSIGNED_MARKER}")
-    sys.stdout.write("".join(parts))
+    _ = argv
+    label = format_nixos_label(color=sys.stdout.isatty())
+    if label:
+        sys.stdout.write(label)
     return 0
 
 

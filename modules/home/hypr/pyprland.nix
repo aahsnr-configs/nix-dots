@@ -25,7 +25,9 @@
       };
       tuifm = {
         command = "luciole";
-        class = "dev.noctalia.luciole";
+        # Omit `class` and track by spawned PID (`process_tracking = true`, default) with `lazy = true`
+        # so Pyprland does not inject a global `dev.noctalia.luciole` windowrule hijacking regular windows.
+        lazy = true;
         size = "65% 65%";
         margin = 50;
         animation = "fromBottom";

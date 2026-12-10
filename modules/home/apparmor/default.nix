@@ -36,7 +36,12 @@
       EOF
       }
 
-      if [ "$#" -lt 2 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+      if [ "$#" -ge 1 ] && { [ "$1" = "-h" ] || [ "$1" = "--help" ]; }; then
+        usage
+        exit 0
+      fi
+
+      if [ "$#" -lt 2 ]; then
         usage >&2
         exit 2
       fi
@@ -52,13 +57,13 @@
         exit 2
       fi
 
-      if [ "$profile" = "unconfined" ]; then
-        echo "aa-run: refusing to transition to unconfined." >&2
+      if [[ "$profile" == *unconfined* ]] || [[ ! "$profile" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+        echo "aa-run: refusing invalid or unconfined profile name: '$profile'." >&2
         exit 2
       fi
 
       case "$profile" in
-        nixdots-*|/*|\&*|:*)
+        nixdots-*)
           ;;
         *)
           profile="nixdots-$profile"

@@ -205,7 +205,7 @@ pick_wg_server() {
       best_cn="$cn"
       best_t="$t"
     fi
-  done < <(jq -r --arg id "$wg_id" '.regions[] | select(.id == $id) | .servers.wg[] | "\(.ip) \(.cn)"' "$work/servers.json")
+  done < <(jq -r --arg id "$wg_id" '.regions[] | select(.id == $id) | (.servers.wg // [])[] | "\(.ip) \(.cn)"' "$work/servers.json")
   [[ -n $best_ip ]] || return 1
   printf '%s %s\n' "$best_ip" "$best_cn"
 }
@@ -300,7 +300,7 @@ address1=fd00:7069:61::2/128"
 }
 
 # Collect strictly validated IPv4 endpoint addresses for all configured regions (`wg` + `ovpnudp`)
-# plus any currently active WireGuard peer IP so refreshing never cuts an active tunnel.
+# plus any currently active WireGuard or OpenVPN peer IP so refreshing never cuts an active tunnel.
 collect_endpoint_ips() {
   local ipv4_strict_re='^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$'
   {
@@ -317,6 +317,13 @@ collect_endpoint_ips() {
       while read -r ep; do
         [[ $ep =~ $ipv4_strict_re ]] && printf '%s\n' "$ep"
       done < <(wg show "$wg_iface" endpoints 2>/dev/null | awk '{sub(/:[0-9]+$/, "", $2); print $2}')
+    fi
+    # Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+    if [[ $render_only -eq 0 ]] && command -v ss >/dev/null 2>&1; then
+      local ovpn_ep
+      while read -r ovpn_ep; do
+        [[ $ovpn_ep =~ $ipv4_strict_re ]] && printf '%s\n' "$ovpn_ep"
+      done < <(ss -Hnu state established '( dport = :1197 )' 2>/dev/null | awk '{sub(/:[0-9]+$/, "", $5); print $5}')
     fi
   } | sort -u
 }

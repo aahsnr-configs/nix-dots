@@ -113,6 +113,8 @@
   (git-timemachine-abbreviation-length 7)
   (git-timemachine-show-minibuffer-details t)
   :config
+  (defvar-local ar/diff-hl-was-active nil
+    "Non-nil when `diff-hl-mode' was active before entering `git-timemachine'.")
   (defun ar/git-timemachine-setup ()
     "Disable interfering modes when entering git-timemachine."
     (when (bound-and-true-p diff-hl-mode)
@@ -518,17 +520,17 @@
                         ".cask/"
                         ".elixir_ls/"
                         ".lsp/"))
-  (project-switch-use-entire-map t)
-  (project-switch-commands '((project-find-file "Find file")
-                             (project-find-regexp "Find regexp")
-                             (project-dired "Dired")
-                             (project-eshell "Eshell")
-                             (project-shell "Shell")
-                             (consult-ripgrep "Ripgrep")
-                             (consult-find "Find file (consult)")
-                             (magit-project-status "Magit")
-                             (ghostel-project "Ghostel")
-                             (project-find-matching-buffer "Matching buffer")))
+  (project-switch-use-entire-map nil)
+  (project-switch-commands '((project-find-file "Find file" ?f)
+                             (project-find-regexp "Find regexp" ?g)
+                             (project-dired "Dired" ?d)
+                             (project-eshell "Eshell" ?e)
+                             (project-shell "Shell" ?s)
+                             (consult-ripgrep "Ripgrep" ?r)
+                             (consult-find "Find file (consult)" ?F)
+                             (magit-project-status "Magit" ?m)
+                             (ghostel-project "Ghostel" ?t)
+                             (project-find-matching-buffer "Matching buffer" ?b)))
   (project-vc-cache-timeout '((nil . 5)))
   (project-vc-non-essential-cache-timeout '((nil . 30)))
   (project-prune-zombie-projects

@@ -46,7 +46,8 @@
     };
     extraForwardRules = ''
       iifname "virbr0" oifname "podman*" drop comment "isolate libvirt guests from Podman bridges"
-      iifname "virbr0" oifname "virbr[1-9]*" drop comment "isolate libvirt default bridge from extra bridges"
+      iifname "virbr0" oifname "virbr*" oifname != "virbr0" drop comment "isolate libvirt default bridge from extra bridges"
+      iifname "virbr*" iifname != "virbr0" oifname "virbr0" drop comment "isolate extra libvirt bridges from default bridge"
       iifname "virbr0" accept comment "allow libvirt NAT guest egress"
     '';
   };

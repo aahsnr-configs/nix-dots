@@ -91,6 +91,14 @@ in {
     };
   };
 
+  options.nixDots.primeEnvBwrap = lib.mkOption {
+    type = lib.types.package;
+    readOnly = true;
+    internal = true;
+    default = primeEnvBwrap;
+    description = "Internal PRIME offload bwrap wrapper for hybrid Optimus hosts so app-specific bwrap wrappers can compose on top of it.";
+  };
+
   config = {
     gpu = {
       enable = lib.mkDefault true;

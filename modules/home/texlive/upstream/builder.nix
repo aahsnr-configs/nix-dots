@@ -284,11 +284,14 @@
         done
 
         if [ "$hasTds" -eq 0 ]; then
-          targetDir="$out/tex/latex/$pkgName"
-          mkdir -p "$targetDir"
           found=0
           while IFS= read -r -d "" f; do
-            dest="$targetDir/$(basename "$f")"
+            case "$f" in
+              *.bst) destDir="$out/bibtex/bst/$pkgName" ;;
+              *) destDir="$out/tex/latex/$pkgName" ;;
+            esac
+            mkdir -p "$destDir"
+            dest="$destDir/$(basename "$f")"
             if [ -e "$dest" ]; then
               echo "error: duplicate basename '$(basename "$f")' under '$subdir' for customSources.$pkgName" >&2
               exit 1

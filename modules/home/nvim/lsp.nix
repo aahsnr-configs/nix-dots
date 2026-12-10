@@ -53,7 +53,6 @@
         };
       };
 
-      stylua.enable = true;
       nixd.enable = true;
     };
 

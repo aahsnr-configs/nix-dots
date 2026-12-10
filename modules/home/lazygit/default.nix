@@ -30,7 +30,7 @@
         editPreset = "nvim";
         open = "xdg-open {{filename}}";
         openLink = "xdg-open {{link}}";
-        copyToClipboardCmd = "wl-copy";
+        copyToClipboardCmd = "wl-copy -- {{text}}";
         readFromClipboardCmd = "wl-paste";
       };
       keybinding = {

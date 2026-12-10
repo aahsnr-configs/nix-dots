@@ -130,9 +130,9 @@
   :after markdown-mode)
 
 (use-package evil-markdown
-  :after (evil markdown-mode)
+  :after evil
   :commands (evil-markdown-mode)
-  :hook (markdown-mode . evil-markdown-mode))
+  :hook ((markdown-mode markdown-ts-mode gfm-mode) . evil-markdown-mode))
 
 ;; nix (matches nix-dots's alejandra formatter)
 (use-package nix-mode
@@ -166,11 +166,13 @@
   (pipenv-executable "pipenv"))
 
 (defun ar/pyvenv-activate-project-venv ()
-  "Activate a project-local .venv when present."
-  (when-let* ((root (when buffer-file-name (locate-dominating-file buffer-file-name ".venv")))
-              (venv (expand-file-name ".venv" root)))
-    (when (file-directory-p venv)
-      (pyvenv-activate venv))))
+  "Activate a project-local .venv when present and not managed by `.envrc'."
+  (when (and buffer-file-name
+             (not (locate-dominating-file buffer-file-name ".envrc")))
+    (when-let* ((root (locate-dominating-file buffer-file-name ".venv"))
+                (venv (expand-file-name ".venv" root)))
+      (when (file-directory-p venv)
+        (pyvenv-activate venv)))))
 
 (use-package pyvenv
   :defer t
@@ -211,10 +213,8 @@
 
 (use-package bash-completion
   :defer t
-  :after sh-script
-  :config
-  (add-hook 'bash-ts-mode-hook #'ar/sh-bash-completion-setup)
-  (add-hook 'sh-mode-hook #'ar/sh-bash-completion-setup))
+  :commands (bash-completion-capf-nonexclusive)
+  :hook ((bash-ts-mode sh-mode) . ar/sh-bash-completion-setup))
 
 ;; web
 (use-package web-mode

@@ -67,7 +67,7 @@ return {
                     local home = os.getenv("HOME")
                     if home then
                         home = tostring(home)
-                        config_file = config_file:gsub("^~", home):gsub("^$HOME", home)
+                        config_file = config_file:gsub("^~", home):gsub("^%$HOME", home)
                     end
 
                     st.config_file = config_file

@@ -50,6 +50,12 @@
       ];
       disconnectedMode = "ipc";
       disconnectedModeRationale = "ratbagd communicates over D-Bus/journald IPC sockets; attach_disconnected.ipc prevents spurious denials on inherited sockets without host path aliasing.";
+      extraRules = ''
+        network netlink raw,
+        network netlink dgram,
+        dbus (bind) bus=system name=org.freedesktop.ratbag1,
+      '';
+      extraRulesRationale = "ratbagd enumerates HID/USB devices over netlink (libudev) and owns the org.freedesktop.ratbag1 system D-Bus name.";
     };
 
     # Opt-in: already heavily systemd-hardened in nixpkgs; adds MAC defense-in-depth.
@@ -83,9 +89,10 @@
         capability setuid,
         capability setgid,
         capability sys_chroot,
+        dbus (bind) bus=system name=org.freedesktop.Avahi,
         ${pkgs.avahi}/sbin/avahi-daemon mr,
       '';
-      extraRulesRationale = "Matches upstream avahi-daemon.nix CapabilityBoundingSet (CAP_SETUID, CAP_SETGID, CAP_SYS_CHROOT) and sbin/avahi-daemon entrypoint.";
+      extraRulesRationale = "Matches upstream avahi-daemon.nix CapabilityBoundingSet (CAP_SETUID, CAP_SETGID, CAP_SYS_CHROOT), binds org.freedesktop.Avahi on system D-Bus, and allows sbin/avahi-daemon entrypoint.";
     };
 
     # Opt-in: already heavily systemd-hardened in nixpkgs (ProtectSystem=strict, PrivateUsers=true).

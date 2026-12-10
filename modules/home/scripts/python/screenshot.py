@@ -2,9 +2,9 @@
 
 Python 3.13 port of the original ``screenshot`` bash script.
 
-Required tools: grim, slurp (region mode), swappy, niri (window mode).
-The JSON produced by ``niri msg --json pick-window`` is parsed with Python's
-json module, so jq is no longer needed.
+Required tools: grim, swappy, slurp (region and window modes), hyprctl (window mode).
+The JSON produced by ``hyprctl -j monitors`` and ``hyprctl -j clients`` is parsed
+with Python's json module, so jq is not needed.
 """
 
 import argparse
@@ -27,10 +27,10 @@ Screenshots are piped straight into swappy for annotation and saving.
 Modes:
     region      Select a rectangle with slurp (default)
     fullscreen  Capture every output at once
-    window      Pick a window through niri's pick-window
+    window      Pick a visible Hyprland window via hyprctl + slurp
 
 Dependencies:
-    grim, swappy, plus slurp (region mode) and niri (window mode)
+    grim, swappy, plus slurp (region/window modes) and hyprctl (window mode)
 """
 
 
@@ -122,7 +122,7 @@ def capture_region() -> int:
         result = subprocess.run(
             ["slurp"],
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE,
             text=True,
             check=False,
         )
@@ -135,7 +135,8 @@ def capture_region() -> int:
         # slurp exits with 1 when the selection is cancelled.
         if result.returncode == 1:
             return EXIT_OK
-        die("slurp failed")
+        err = result.stderr.strip()
+        die(f"slurp failed: {err}" if err else "slurp failed")
 
     if not selection:
         return EXIT_ERROR
@@ -159,42 +160,116 @@ def _format_coordinate(value: object) -> str:
     raise ValueError("invalid geometry value")
 
 
-def capture_window() -> int:
-    check_wayland()
-    require("niri")
-
-    # Use niri's pick-window to get window information.
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def _hyprctl_json(*subcommand: str) -> object:
+    """Invoke ``hyprctl -j ...`` and decode its JSON output."""
     try:
         result = subprocess.run(
-            ["niri", "msg", "--json", "pick-window"],
+            ["hyprctl", "-j", *subcommand],
             capture_output=True,
             text=True,
             check=False,
         )
     except OSError as exc:
-        die(f"failed to run niri: {exc}")
+        die(f"failed to run hyprctl: {exc}")
 
     if result.returncode != 0:
-        die("Failed to pick window")
+        err = result.stderr.strip()
+        die(
+            f"hyprctl {' '.join(subcommand)} failed: {err}"
+            if err
+            else f"hyprctl {' '.join(subcommand)} failed"
+        )
 
     try:
-        window_info = json.loads(result.stdout)
+        return json.loads(result.stdout)
     except json.JSONDecodeError:
-        die("Could not parse niri window information")
+        die(f"Could not parse hyprctl {' '.join(subcommand)} JSON output")
 
-    rect = window_info.get("rect") if isinstance(window_info, dict) else None
-    if not isinstance(rect, dict):
-        die("No window selected or invalid geometry")
+
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def visible_hyprland_window_rects(
+    monitors: object, clients: object
+) -> list[str]:
+    """Return ``x,y wxh`` geometry lines for visible Hyprland windows."""
+    if not isinstance(monitors, list) or not isinstance(clients, list):
+        return []
+
+    active_workspaces: set[int] = set()
+    for mon in monitors:
+        if not isinstance(mon, dict):
+            continue
+        for key in ("activeWorkspace", "specialWorkspace"):
+            ws = mon.get(key)
+            if isinstance(ws, dict):
+                ws_id = ws.get("id")
+                if isinstance(ws_id, int) and ws_id != 0:
+                    active_workspaces.add(ws_id)
+
+    rects: list[str] = []
+    for client in clients:
+        if not isinstance(client, dict):
+            continue
+        if not client.get("mapped", True) or client.get("hidden", False):
+            continue
+        ws = client.get("workspace")
+        ws_id = ws.get("id") if isinstance(ws, dict) else None
+        if active_workspaces and ws_id not in active_workspaces:
+            continue
+        at = client.get("at")
+        size = client.get("size")
+        if (
+            not isinstance(at, list)
+            or not isinstance(size, list)
+            or len(at) != 2
+            or len(size) != 2
+        ):
+            continue
+        try:
+            x = _format_coordinate(at[0])
+            y = _format_coordinate(at[1])
+            width = _format_coordinate(size[0])
+            height = _format_coordinate(size[1])
+            if float(width) <= 0 or float(height) <= 0:
+                continue
+        except ValueError:
+            continue
+        rects.append(f"{x},{y} {width}x{height}")
+    return rects
+
+
+def capture_window() -> int:
+    check_wayland()
+    require("hyprctl", "slurp")
+
+    monitors = _hyprctl_json("monitors")
+    clients = _hyprctl_json("clients")
+    rects = visible_hyprland_window_rects(monitors, clients)
+    if not rects:
+        die("No visible Hyprland windows found on active workspaces")
 
     try:
-        x = _format_coordinate(rect["x"])
-        y = _format_coordinate(rect["y"])
-        width = _format_coordinate(rect["width"])
-        height = _format_coordinate(rect["height"])
-    except (KeyError, ValueError):
+        result = subprocess.run(
+            ["slurp", "-r"],
+            input="\n".join(rects) + "\n",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        die(f"failed to run slurp: {exc}")
+
+    if result.returncode != 0:
+        if result.returncode == 1:
+            return EXIT_OK
+        err = result.stderr.strip()
+        die(f"slurp failed: {err}" if err else "slurp failed")
+
+    geometry = result.stdout.strip()
+    if not geometry:
         die("No window selected or invalid geometry")
 
-    geometry = f"{x},{y} {width}x{height}"
     return pipe_to_swappy(["grim", "-g", geometry])
 
 

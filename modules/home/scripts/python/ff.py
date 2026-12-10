@@ -57,7 +57,7 @@ def usage() -> None:
     Provides a consistent interface for file searching across both tools.
 
 {CYAN}SYNOPSIS{NC}
-    {SCRIPT_NAME} [OPTIONS] <pattern> [directory]
+    {SCRIPT_NAME} [OPTIONS] [pattern] [directory]
 
 {CYAN}ARGUMENTS{NC}
     <pattern>       Search pattern to match against filenames
@@ -244,9 +244,55 @@ def run_backend(command: list[str], count_only: bool) -> int:
     return exit_status(result.returncode)
 
 
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
+def prepare_exec_shell_cmd(cmd: str, *, escape_fd_braces: bool = False) -> str:
+    """Rewrite ``{}`` placeholders to positional ``$1`` for safe ``sh -c`` exec.
+
+    By passing the matched filename strictly as ``$1`` (never interpolated into
+    the shell command string), filenames containing spaces, quotes, ``;``, or
+    ``$(...)`` cannot trigger command injection under either ``fd`` or ``find``.
+    """
+    out: list[str] = []
+    in_single = False
+    in_double = False
+    i = 0
+    length = len(cmd)
+    while i < length:
+        ch = cmd[i]
+        if ch == "\\" and not in_single and i + 1 < length:
+            out.append(cmd[i : i + 2])
+            i += 2
+            continue
+        if ch == "'" and not in_double:
+            in_single = not in_single
+            out.append(ch)
+            i += 1
+            continue
+        if ch == '"' and not in_single:
+            in_double = not in_double
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "{" and i + 1 < length and cmd[i + 1] == "}":
+            if in_single:
+                out.append("'\"$1\"'")
+            elif in_double:
+                out.append("$1")
+            else:
+                out.append('"$1"')
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    rewritten = "".join(out)
+    if escape_fd_braces:
+        rewritten = rewritten.replace("{", "{{").replace("}", "}}")
+    return rewritten
+
+
 def search_with_fd(opts: Options) -> int:
-    """Build and run the fd command line (argument order matches the original)."""
-    args: list[str] = ["fd", opts.pattern, opts.directory]
+    """Build and run the fd command line."""
+    args: list[str] = ["fd"]
 
     if opts.file_type:
         args += ["--type", opts.file_type]
@@ -263,17 +309,24 @@ def search_with_fd(opts: Options) -> int:
         args += ["--size", opts.size_filter]
     if opts.use_glob:
         args.append("--glob")
-    if opts.exec_cmd:
-        # fd expands {} inside the command and passes the file name safely.
-        args += ["--exec", "sh", "-c", opts.exec_cmd, "sh"]
     if opts.print_null:
         args.append("--print0")
+    if opts.exec_cmd:
+        # Pass the matched path strictly as $1; terminate --exec with ';' so
+        # '--' and positional pattern/directory can safely follow.
+        safe_cmd = prepare_exec_shell_cmd(opts.exec_cmd, escape_fd_braces=True)
+        args += ["--exec", "sh", "-c", safe_cmd, "sh", "{}", ";"]
+
+    fd_pattern = opts.pattern
+    if opts.use_glob and not fd_pattern:
+        fd_pattern = "*"
+    args += ["--", fd_pattern, opts.directory]
 
     return run_backend(args, opts.count_only)
 
 
 def search_with_find(opts: Options) -> int:
-    """Build and run the find command line (argument order matches the original)."""
+    """Build and run the find command line."""
     args: list[str] = ["find", opts.directory]
 
     # Depth options must come early in a find command line.
@@ -302,7 +355,7 @@ def search_with_find(opts: Options) -> int:
     name_flag = "-iname" if opts.ignore_case else "-name"
     if opts.extension:
         args += [name_flag, f"*.{opts.extension}"]
-    else:
+    if opts.pattern and opts.pattern != "*":
         args += [name_flag, opts.pattern]
 
     if opts.size_filter:
@@ -310,7 +363,8 @@ def search_with_find(opts: Options) -> int:
 
     if opts.exec_cmd:
         # Safe exec: the file name is passed as "$1" to sh -c, never interpolated.
-        args += ["-exec", "sh", "-c", opts.exec_cmd, "sh", "{}", ";"]
+        safe_cmd = prepare_exec_shell_cmd(opts.exec_cmd, escape_fd_braces=False)
+        args += ["-exec", "sh", "-c", safe_cmd, "sh", "{}", ";"]
     elif opts.print_null:
         args.append("-print0")
     else:
@@ -324,6 +378,7 @@ def parse_args(argv: list[str]) -> Options:
     opts = Options()
     positionals: list[str] = []
     index = 0
+    saw_end_of_opts = False
 
     def require_value(flag: str, position: int) -> str:
         if position + 1 >= len(argv):
@@ -371,6 +426,7 @@ def parse_args(argv: list[str]) -> Options:
                 opts.use_glob = True
                 index += 1
             case "--":
+                saw_end_of_opts = True
                 index += 1
                 break
             case _ if arg.startswith("-"):
@@ -384,9 +440,27 @@ def parse_args(argv: list[str]) -> Options:
     # Everything after "--" is positional.
     positionals.extend(argv[index:])
 
-    if positionals:
+    has_filter = bool(
+        opts.file_type or opts.extension or opts.size_filter or opts.max_depth
+    )
+    if len(positionals) == 1:
+        sole = positionals[0]
+        is_dir_target = (
+            has_filter
+            and not saw_end_of_opts
+            and Path(sole).is_dir()
+            and (
+                bool(opts.extension or opts.size_filter)
+                or os.sep in sole
+                or sole in (".", "..")
+            )
+        )
+        if is_dir_target:
+            opts.directory = sole
+        else:
+            opts.pattern = sole
+    elif len(positionals) > 1:
         opts.pattern = positionals[0]
-    if len(positionals) > 1:
         # Like the original, later positionals overwrite the directory.
         opts.directory = positionals[-1]
 
@@ -402,7 +476,10 @@ def main(argv: list[str] | None = None) -> int:
 
     opts = parse_args(args)
 
-    if not opts.pattern:
+    has_filter = bool(
+        opts.file_type or opts.extension or opts.size_filter or opts.max_depth
+    )
+    if not opts.pattern and not has_filter:
         print_error("Missing required argument: pattern")
         print("Use -h or --help for usage information")
         return 1

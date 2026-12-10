@@ -179,7 +179,7 @@ local function validate_options(options)
         return err .. 'path is missing'
       elseif type(hop.path) ~= 'string' or string.len(hop.path) == 0 then
         return err .. 'path must be non-empty string'
-      elseif hop.desc and (type(hop.desc) ~= 'string' or string.len(hop.path) == 0) then
+      elseif hop.desc and (type(hop.desc) ~= 'string' or string.len(hop.desc) == 0) then
         return err .. 'desc must be non-empty string'
       end
       -- Check for duplicate keys
@@ -195,9 +195,9 @@ local function validate_options(options)
   -- Validate other options
   if desc_strategy ~= nil and desc_strategy ~= 'path' and desc_strategy ~= 'filename' then
     return 'Invalid "desc_strategy" config value'
-  elseif tabs ~= nil and type(notify) ~= 'boolean' then
+  elseif tabs ~= nil and type(tabs) ~= 'boolean' then
     return 'Invalid "tabs" config value'
-  elseif ephemeral ~= nil and type(notify) ~= 'boolean' then
+  elseif ephemeral ~= nil and type(ephemeral) ~= 'boolean' then
     return 'Invalid "ephemeral" config value'
   elseif fuzzy_cmd ~= nil and type(fuzzy_cmd) ~= 'string' then
     return 'Invalid "fuzzy_cmd" config value'

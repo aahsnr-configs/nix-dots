@@ -23,8 +23,10 @@
     runtimeInputs = with pkgs; [
       coreutils
       gawk
+      gnugrep
       iproute2
       systemd
+      util-linux
     ];
     text = builtins.readFile ./vpn-dns-fanout-dispatcher.sh;
   };
