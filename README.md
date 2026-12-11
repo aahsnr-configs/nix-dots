@@ -25,30 +25,34 @@ Both the **NixOS Graphical ISO (GUI)** and the **NixOS Minimal ISO (TUI)** work 
 
 ### 1. Boot the Live ISO and Connect to the Network
 
-- **Graphical ISO (GUI):** Close the Calamares installer when it opens (do not run it; Disko manages partitioning and encryption). Connect to Ethernet or Wi-Fi from the desktop network menu, then open **Terminal** (GNOME) or **Konsole** (Plasma).
-- **Minimal ISO (TUI):** You are logged in automatically as `nixos` with passwordless `sudo`. Ethernet connects via DHCP; for Wi-Fi, run `nmtui` (or `nmcli device wifi connect "<SSID>" password "<PASSWORD>"`).
+Boot a **NixOS 25.11+ live ISO in UEFI mode** (both hosts use `systemd-boot`; confirm UEFI with `ls /sys/firmware/efi/efivars`):
 
-Verify your target NVMe device IDs:
+- **Graphical ISO (GUI):** Close the Calamares installer when it opens (do not run it; Disko manages partitioning and encryption). Connect to Ethernet or Wi-Fi from the desktop network menu, then open **Terminal** (GNOME) or **Konsole** (Plasma).
+- **Minimal ISO (TUI):** You are logged in automatically as `nixos` with passwordless `sudo`. Ethernet connects via DHCP; for Wi-Fi, run `nmtui` or `nmcli device wifi connect "<SSID>" password "<PASSWORD>"` (on older `<=25.05` Minimal ISOs without NetworkManager, run `sudo systemctl start wpa_supplicant` and configure Wi-Fi via `wpa_cli`).
+
+Verify your whole-disk NVMe device IDs (exclude `-part*` partition entries):
 
 ```bash
-ls -la /dev/disk/by-id/nvme-*
+ls -la /dev/disk/by-id/nvme-* | grep -v -- '-part'
 ```
 
 ### 2. Set Login Credentials Before Installing
 
 Because `/` is an ephemeral `tmpfs` (reset on every reboot without persisting `/etc/shadow`), running `passwd` inside `nixos-enter` after install will not survive reboot.
 
-- **Phase 1 (first install before enabling `agenix` secrets):** Generate a password hash on the live ISO so `disko-install` bakes it into the first boot via `--system-config`:
+- **Phase 1 (first install before enabling `agenix` secrets):** Generate a password hash on the live ISO (`mkpasswd` is preinstalled) so `disko-install` bakes it into Generation 1 via `--system-config`:
 
   ```bash
-  PASS_HASH=$(nix --extra-experimental-features "nix-command flakes" run nixpkgs#mkpasswd -- -m yescrypt)
+  PASS_HASH=$(mkpasswd -m yescrypt)
   ```
 
-- **Phase 2 (`nixDots.secrets.enable = true`):** Skip `PASS_HASH` / `--system-config` below and instead pass `--extra-files /path/to/ssh_host_ed25519_key /persist/etc/ssh/ssh_host_ed25519_key` (with `chmod 600` on the key) so `agenix` can decrypt `secrets/ahsan-password.age` at boot.
+  > **Note:** `--system-config` only applies to Generation 1. After first boot, set up Phase 2 (`agenix`) or add a declarative password/SSH key in your local flake **before** running `nixos-rebuild switch` or letting the 04:00 `nixos-upgrade` timer build Generation 2, otherwise rebooting into Generation 2 will lock you out (you can still roll back to Generation 1 in the `systemd-boot` menu).
+
+- **Phase 2 (`nixDots.secrets.enable = true`):** Point `--flake` at your branch/clone where `nixDots.secrets.enable = true` and `secrets/ahsan-password.age` are committed, skip `PASS_HASH` / `--system-config`, set `sudo chown root:root /path/to/ssh_host_ed25519_key && sudo chmod 600 /path/to/ssh_host_ed25519_key` (`disko-install --extra-files` preserves source ownership), and pass `--extra-files /path/to/ssh_host_ed25519_key /persist/etc/ssh/ssh_host_ed25519_key`.
 
 ### 3. Configure Binary Caches and Run `disko-install`
 
-Export the binary caches once so the live ISO downloads pre-built CachyOS kernel, Emacs, and extra packages instead of compiling them from source:
+Set the binary caches in the same shell (do not switch to `sudo -i` between steps) so the live ISO downloads pre-built CachyOS kernel, Emacs, and extra packages instead of compiling them from source:
 
 ```bash
 EXTRA_SUBS="https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian"
@@ -68,12 +72,12 @@ sudo nix --extra-experimental-features "nix-command flakes" \
   --disk secondary /dev/disk/by-id/nvme-INTEL_SSDPEKNU512GZ_BTKA120508QF512A_1 \
   --option extra-substituters "$EXTRA_SUBS" \
   --option extra-trusted-public-keys "$EXTRA_KEYS" \
-  --system-config "{\"users\":{\"users\":{\"ahsan\":{\"initialHashedPassword\":\"$PASS_HASH\"}}}}"
+  --system-config "{\"users\":{\"users\":{\"ahsan\":{\"initialHashedPassword\":\"${PASS_HASH:?Run mkpasswd first}\"}}}}"
 ```
 
 #### Install `zephyrus` (single NVMe)
 
-Replace `<YOUR_ZEPHYRUS_NVME_ID>` with the real ID from `ls -la /dev/disk/by-id/nvme-*` (this overrides the safety placeholder in `hosts/zephyrus/disko.nix`):
+Replace `<YOUR_ZEPHYRUS_NVME_ID>` with the real whole-disk ID from Step 1 (this overrides the safety placeholder in `hosts/zephyrus/disko.nix`; update that file in your clone later if you plan to run standalone `disko` without `--disk`):
 
 ```bash
 sudo nix --extra-experimental-features "nix-command flakes" \
@@ -83,7 +87,7 @@ sudo nix --extra-experimental-features "nix-command flakes" \
   --disk primary /dev/disk/by-id/nvme-<YOUR_ZEPHYRUS_NVME_ID> \
   --option extra-substituters "$EXTRA_SUBS" \
   --option extra-trusted-public-keys "$EXTRA_KEYS" \
-  --system-config "{\"users\":{\"users\":{\"ahsan\":{\"initialHashedPassword\":\"$PASS_HASH\"}}}}"
+  --system-config "{\"users\":{\"users\":{\"ahsan\":{\"initialHashedPassword\":\"${PASS_HASH:?Run mkpasswd first}\"}}}}"
 ```
 
 When the command prints `disko-install succeeded`, reboot and unplug the USB drive:
@@ -96,7 +100,7 @@ sudo reboot
 
 ## Day-to-Day Rebuilds & Checks
 
-After booting into the installed system (with the repo cloned locally):
+After booting into the installed system with the repo cloned locally (if you used Phase 1 `--system-config`, configure Phase 2 `agenix` or a declarative password/SSH key first so the new generation does not lock you out on reboot):
 
 ```bash
 # Apply changes for this machine
