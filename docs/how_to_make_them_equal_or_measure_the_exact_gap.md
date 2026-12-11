@@ -1,4 +1,0 @@
-# How to Make Them Equal (or Measure the Exact Gap)
-
-* **Inspect the exact `agy` baseline:** Right after sending `"Hello"` in an empty `agy` CLI session, run `/context` to see the exact token breakdown across System prompt, System tools, Rules, Skills, Plugins, and MCP tools. Even an "empty" `agy` session carries all globally enabled plugins and MCP schemas on Turn 1.
-* **Strip Paseo's overhead to match `agy`:** Turn off **Enable tools** under `Settings → Host → Tools & prompts`, leave the orchestration and profile system prompts blank, and point `Settings → Host → Workspaces → Metadata generation` to a cheap model (or disable it where supported) so the workspace title call does not burn quota on your primary model. With those disabled on the `antigravity` provider in an empty directory, the per-turn token count for `"Hello"` should converge to match bare `agy` CLI.

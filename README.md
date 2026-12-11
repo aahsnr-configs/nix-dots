@@ -1,113 +1,195 @@
 # nix-dots
 
-Personal NixOS and Home Manager flake (`x86_64-linux`) for my desktop (`aevora`) and laptop (`zephyrus`). Both machines share an ephemeral `tmpfs` root (`/`) with Disko-managed LUKS2 + LVM + Btrfs storage, a Wayland desktop built around Hyprland and Noctalia v5, a CachyOS kernel with gaming tuning, strict AppArmor/nftables/NixPak hardening, and declarative setups for Emacs (`emacs-igc-pgtk`), Nixvim, VS Code, TeX Live, and AI coding tools.
+Personal NixOS and Home Manager flake (`x86_64-linux`) for two machines: **`aevora`** (desktop) and **`zephyrus`** (laptop). Both hosts share a Hyprland + Noctalia Wayland desktop styled with Stylix, the CachyOS LTO kernel, LUKS2 + LVM + Btrfs storage with an ephemeral `tmpfs` root (`preservation`), AppArmor + NixPak + Bubblewrap sandboxing, Emacs (`emacs-igc-pgtk`), Nixvim, VS Code, TeX Live, QEMU/KVM, Podman, and optional `agenix` secrets.
 
 ## Hosts
 
-- **`aevora` (Desktop):** Intel 13th-gen + RTX 2080 Ti, dual-NVMe LUKS2/LVM/Btrfs pool, `tuned-ppd`, strict DNS-over-TLS + egress DNS guard, LACT, and OpenRGB.
-- **`zephyrus` (ASUS ROG Zephyrus G14):** AMD iGPU + RTX 3050 Ti (Optimus D3cold), single-NVMe LUKS2/LVM/Btrfs pool, `power-profiles-daemon`, roaming Wi-Fi/captive-portal DNS posture, and AC-gated background upgrades/dedup.
+| Host | Machine | Storage (Disko) | Host-specific setup |
+| :--- | :--- | :--- | :--- |
+| `aevora` | Intel 13th-gen + RTX 2080 Ti desktop | Dual NVMe -> LUKS2 -> LVM `vg0` (16 GiB swap + Btrfs) + `tmpfs` `/` | `tuned-ppd`, strict DNS-over-TLS + egress DNS guard, gaming stack with `scx`, LACT, and OpenRGB |
+| `zephyrus` | ASUS ROG Zephyrus G14 GA401 (AMD + RTX 3050 Ti) | Single NVMe -> LUKS2 -> LVM `vg0` (16 GiB swap + Btrfs) + `tmpfs` `/` | `power-profiles-daemon`, Optimus iGPU-first DRM rules, roaming Wi-Fi/DNS posture, AC-gated `beesd` & `nixos-upgrade`, gaming stack with `scx` (LACT/OpenRGB off) |
 
-## Repository Layout
+## Repository layout
 
-- `flake.nix` / `flake.lock` - Flake inputs, outputs, devShell, and updater apps.
-- `hosts/` - Host definitions (`aevora`, `zephyrus`), hardware configs, Disko layouts, and per-host persistence.
-- `modules/system/` - Shared NixOS modules (kernel, storage/preservation, networking/PIA VPN, AppArmor/auditd, gaming, virtualization).
-- `modules/home/` - Shared Home Manager modules (Hyprland, Noctalia, NixPak/bwrap sandboxes, Emacs, Nixvim, VS Code, TeX Live, shell/CLI, custom scripts).
-- `pkgs/` & `overlays/` - Manifest-driven upstream package overrides (`pkgs/manifest.nix`, `pkgs/lock.json`).
-- `nix/` & `tests/` - Host factory (`nix/lib/`), local verification checks (`nix/checks/`), and closure cache auditor (`nix/cache/`).
-- `docs/` - Full handbook ([`docs/Instructions.md`](docs/Instructions.md)), install & VM runbook ([`docs/INSTALL_RUNBOOK.md`](docs/INSTALL_RUNBOOK.md)), and testing guides ([`docs/TESTING.md`](docs/TESTING.md), [`docs/VM.md`](docs/VM.md)).
+- [`flake.nix`](flake.nix) / [`flake.lock`](flake.lock): Flake inputs, NixOS hosts, pure Nix checks, dev shell, and package updater apps.
+- [`hosts/`](hosts/): Per-host configurations, Disko layouts, hardware configs, and host-specific persistence (`aevora` and `zephyrus`).
+- [`modules/system/`](modules/system/): Shared NixOS modules (kernel/boot, storage/preservation, networking, security, virtualization, gaming, `agenix`).
+- [`modules/home/`](modules/home/): Shared Home Manager modules for user `ahsan` (Hyprland, Noctalia, Emacs, Nixvim, sandboxing, shell, scripts).
+- [`pkgs/`](pkgs/) & [`overlays/`](overlays/): Upstream-pinned custom package overrides and updater script.
+- [`nix/`](nix/) & [`tests/`](tests/): Host builder (`nix/lib/mkHost.nix`), pure Nix checks (`nix/checks/`), cache audit apps, and eval tests.
+- [`secrets.nix`](secrets.nix): Recipient public-key rules template for `agenix`.
 
 ## Installing from a NixOS Live ISO (GUI or TUI)
 
-Both the **NixOS Graphical ISO (GUI)** and the **NixOS Minimal ISO (TUI)** work with the exact same `disko-install` flake commands below.
+### Before you start
 
-> **Warning:** `disko-install` permanently wipes the target NVMe drive(s) you pass with `--disk`.
+- Download a **NixOS 25.11 or newer** Live ISO (Graphical GUI or Minimal TUI) and boot it in **UEFI mode** with **Secure Boot disabled**.
+- Have wired Ethernet or Wi-Fi credentials ready.
+- Back up anything on the target NVMe drive(s). Disko wipes the entire drive(s) and does not preserve existing partitions.
 
-### 1. Boot the Live ISO and Connect to the Network
+### Step 1: Boot the Live ISO, connect to the internet, and open a root shell
 
-Boot a **NixOS 25.11+ live ISO in UEFI mode** (both hosts use `systemd-boot`; confirm UEFI with `ls /sys/firmware/efi/efivars`):
+- **Graphical (GUI) ISO:** Close the Calamares installer window (do not use it), connect to Ethernet or Wi-Fi from the desktop network menu, then open a terminal.
+- **Minimal (TUI) ISO:** You are logged in automatically as `nixos`. Ethernet connects via DHCP; for Wi-Fi, run `nmtui`, select **Activate a connection**, and connect.
 
-- **Graphical ISO (GUI):** Close the Calamares installer when it opens (do not run it; Disko manages partitioning and encryption). Connect to Ethernet or Wi-Fi from the desktop network menu, then open **Terminal** (GNOME) or **Konsole** (Plasma).
-- **Minimal ISO (TUI):** You are logged in automatically as `nixos` with passwordless `sudo`. Ethernet connects via DHCP; for Wi-Fi, run `nmtui` or `nmcli device wifi connect "<SSID>" password "<PASSWORD>"` (on older `<=25.05` Minimal ISOs without NetworkManager, run `sudo systemctl start wpa_supplicant` and configure Wi-Fi via `wpa_cli`).
-
-Verify your whole-disk NVMe device IDs (exclude `-part*` partition entries):
+Verify UEFI boot mode and internet access:
 
 ```bash
+[ -d /sys/firmware/efi/efivars ] && echo "UEFI OK" || echo "ERROR: reboot in UEFI mode"
+ping -c 1 cache.nixos.org
+```
+
+Do not continue if the first command prints `ERROR: reboot in UEFI mode` or if `ping` fails.
+
+Once both checks succeed, open a root shell and stay in it for Steps 2 through 6:
+
+```bash
+sudo -i
+```
+
+### Step 2: Clone the repo and check your NVMe disk ID(s)
+
+```bash
+git clone https://github.com/aahsnr-configs/nix-dots.git /tmp/nix-dots
+cd /tmp/nix-dots
 ls -la /dev/disk/by-id/nvme-* | grep -v -- '-part'
 ```
 
-### 2. Set Login Credentials Before Installing
+- **`aevora` (dual NVMe):** Confirm that `primary` and `secondary` in [`hosts/aevora/disko.nix`](hosts/aevora/disko.nix) match your two `/dev/disk/by-id/nvme-...` paths. Edit `hosts/aevora/disko.nix` only if you replaced a drive.
+- **`zephyrus` (single NVMe):** [`hosts/zephyrus/disko.nix`](hosts/zephyrus/disko.nix) ships with a placeholder (`nvme-REPLACE_WITH_ZEPHYRUS_NVME_ID`). Run `nano /tmp/nix-dots/hosts/zephyrus/disko.nix` and replace it with your real `/dev/disk/by-id/nvme-...` path from the command above.
 
-Because `/` is an ephemeral `tmpfs` (reset on every reboot without persisting `/etc/shadow`), running `passwd` inside `nixos-enter` after install will not survive reboot.
+### Step 3: Partition, encrypt, format, and mount the disk(s)
 
-- **Phase 1 (first install before enabling `agenix` secrets):** Generate a password hash on the live ISO (`mkpasswd` is preinstalled) so `disko-install` bakes it into Generation 1 via `--system-config`:
+Run **only** the command for the host you are installing. This wipes the target NVMe drive(s), creates GPT + 2 GiB EFI (`/boot`) + LUKS2 + LVM (`vg0`) + 16 GiB swap + Btrfs subvolumes (`@home`, `@nix`, `@persist`, `@log`, `@tmp`, snapshots), and mounts everything under `/mnt`.
 
+- **`aevora`:**
   ```bash
-  PASS_HASH=$(mkpasswd -m yescrypt)
+  nix --extra-experimental-features "nix-command flakes" run github:nix-community/disko/latest -- \
+    --mode destroy,format,mount ./hosts/aevora/disko.nix
+  ```
+  Disko prompts for a LUKS2 passphrase twice (once per NVMe). Enter the **same passphrase** for both drives so `systemd-cryptsetup` unlocks both with a single prompt at boot.
+
+- **`zephyrus`:**
+  ```bash
+  nix --extra-experimental-features "nix-command flakes" run github:nix-community/disko/latest -- \
+    --mode destroy,format,mount ./hosts/zephyrus/disko.nix
+  ```
+  Disko prompts once for the LUKS2 passphrase.
+
+### Step 4: Set `ahsan`'s login password
+
+Both hosts mount `/` on `tmpfs` (reset on every reboot), so `passwd` does not survive a reboot, and this repo ships with `nixDots.secrets.enable = false`. Save a salted password hash on the encrypted `/persist` volume and point the host config at it:
+
+```bash
+install -d -m 0700 /mnt/persist/passwords
+mkpasswd -m yescrypt > /mnt/persist/passwords/ahsan
+chmod 600 /mnt/persist/passwords/ahsan
+test -s /mnt/persist/passwords/ahsan && echo "Password hash saved"
+```
+
+Confirm that it prints `Password hash saved`. Next, open your host's configuration file:
+
+- **`aevora`:** `nano /tmp/nix-dots/hosts/aevora/configuration.nix`
+- **`zephyrus`:** `nano /tmp/nix-dots/hosts/zephyrus/configuration.nix`
+
+Add this single line right before the final `}`, then save and exit:
+
+```nix
+  users.users.ahsan.hashedPasswordFile = "/persist/passwords/ahsan";
+```
+
+*(If you are reinstalling from a repository that already has `nixDots.secrets.enable = true` and committed `secrets/*.age` files, skip Step 4 and follow [Reinstalling with existing `agenix` secrets](#reinstalling-with-existing-agenix-secrets) before Step 5.)*
+
+### Step 5: Install NixOS
+
+Run **only** the block for your host. Setting `TMPDIR=/mnt/tmp` keeps temporary build files on the NVMe `@tmp` subvolume instead of the 4 GiB `tmpfs` `/mnt`, `--no-channel-copy` skips copying legacy channels, and `--option` enables this flake's binary caches so the CachyOS kernel and Emacs download pre-built. (Ignore Nix's `Git tree '/tmp/nix-dots' is dirty` warning; Nix includes your tracked-file edits automatically.)
+
+- **`aevora`:**
+  ```bash
+  chmod 1777 /mnt/tmp
+  TMPDIR=/mnt/tmp nixos-install --root /mnt --no-root-passwd --no-channel-copy --no-write-lock-file \
+    --flake /tmp/nix-dots#aevora \
+    --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian" \
+    --option extra-trusted-public-keys "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
   ```
 
-  > **Note:** `--system-config` only applies to Generation 1. After first boot, set up Phase 2 (`agenix`) or add a declarative password/SSH key in your local flake **before** running `nixos-rebuild switch` or letting the 04:00 `nixos-upgrade` timer build Generation 2, otherwise rebooting into Generation 2 will lock you out (you can still roll back to Generation 1 in the `systemd-boot` menu).
+- **`zephyrus`:**
+  ```bash
+  chmod 1777 /mnt/tmp
+  TMPDIR=/mnt/tmp nixos-install --root /mnt --no-root-passwd --no-channel-copy --no-write-lock-file \
+    --flake /tmp/nix-dots#zephyrus \
+    --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian" \
+    --option extra-trusted-public-keys "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
+  ```
 
-- **Phase 2 (`nixDots.secrets.enable = true`):** Point `--flake` at your branch/clone where `nixDots.secrets.enable = true` and `secrets/ahsan-password.age` are committed, skip `PASS_HASH` / `--system-config`, set `sudo chown root:root /path/to/ssh_host_ed25519_key && sudo chmod 600 /path/to/ssh_host_ed25519_key` (`disko-install --extra-files` preserves source ownership), and pass `--extra-files /path/to/ssh_host_ed25519_key /persist/etc/ssh/ssh_host_ed25519_key`.
-
-### 3. Configure Binary Caches and Run `disko-install`
-
-Set the binary caches in the same shell (do not switch to `sudo -i` between steps) so the live ISO downloads pre-built CachyOS kernel, Emacs, and extra packages instead of compiling them from source:
+### Step 6: Copy the flake to `/home/ahsan`, unmount, and reboot
 
 ```bash
-EXTRA_SUBS="https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian"
-EXTRA_KEYS="nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
+install -d -m 0700 -o 1000 -g 100 /mnt/home/ahsan
+cp -a /tmp/nix-dots /mnt/home/ahsan/nix-dots
+chown -R 1000:100 /mnt/home/ahsan/nix-dots
+umount -R /mnt
+reboot
 ```
 
-#### Install `aevora` (dual NVMe)
+Remove the USB drive when the machine restarts. Unlock LUKS2 with the passphrase from Step 3, then sign in at the Noctalia greeter as `ahsan` with the password from Step 4.
 
-Disko will prompt for a LUKS2 passphrase on both `primary` and `secondary`: enter the **same passphrase** for both so `systemd-cryptsetup` unlocks both drives with one prompt at boot:
+## After first boot
 
-```bash
-sudo nix --extra-experimental-features "nix-command flakes" \
-  run 'github:nix-community/disko/latest#disko-install' -- \
-  --write-efi-boot-entries \
-  --flake 'github:aahsnr-configs/nix-dots#aevora' \
-  --disk primary /dev/disk/by-id/nvme-Corsair_MP400_20428274000129552382_1 \
-  --disk secondary /dev/disk/by-id/nvme-INTEL_SSDPEKNU512GZ_BTKA120508QF512A_1 \
-  --option extra-substituters "$EXTRA_SUBS" \
-  --option extra-trusted-public-keys "$EXTRA_KEYS" \
-  --system-config "{\"users\":{\"users\":{\"ahsan\":{\"initialHashedPassword\":\"${PASS_HASH:?Run mkpasswd first}\"}}}}"
-```
+### Keep nightly `nixos-upgrade` from dropping your password
 
-#### Install `zephyrus` (single NVMe)
+[`modules/system/nix/default.nix`](modules/system/nix/default.nix) schedules a nightly `04:00` `nixos-rebuild boot` against `github:aahsnr-configs/nix-dots`. Before that timer runs, pick one:
 
-Replace `<YOUR_ZEPHYRUS_NVME_ID>` with the real whole-disk ID from Step 1 (this overrides the safety placeholder in `hosts/zephyrus/disko.nix`; update that file in your clone later if you plan to run standalone `disko` without `--disk`):
+- Commit and push your Step 4 `hashedPasswordFile` line (it only stores a path, not your password hash) and any `hosts/zephyrus/disko.nix` edit to your repository.
+- Switch to `agenix` below and push.
+- Point `system.autoUpgrade.flake` at your own fork or set `system.autoUpgrade.enable = false;` in [`modules/system/nix/default.nix`](modules/system/nix/default.nix).
+
+### Day-to-day rebuilds and checks
 
 ```bash
-sudo nix --extra-experimental-features "nix-command flakes" \
-  run 'github:nix-community/disko/latest#disko-install' -- \
-  --write-efi-boot-entries \
-  --flake 'github:aahsnr-configs/nix-dots#zephyrus' \
-  --disk primary /dev/disk/by-id/nvme-<YOUR_ZEPHYRUS_NVME_ID> \
-  --option extra-substituters "$EXTRA_SUBS" \
-  --option extra-trusted-public-keys "$EXTRA_KEYS" \
-  --system-config "{\"users\":{\"users\":{\"ahsan\":{\"initialHashedPassword\":\"${PASS_HASH:?Run mkpasswd first}\"}}}}"
-```
-
-When the command prints `disko-install succeeded`, reboot and unplug the USB drive:
-
-```bash
-sudo reboot
-```
-
-> **Low-RAM live ISO tip (`<16 GiB` RAM or VM):** `disko-install` builds the closure in live-ISO RAM before formatting the disk. If you hit an OOM or full `/nix/store`, use the 2-step `disko` + `nixos-install --flake` procedure in [`docs/INSTALL_RUNBOOK.md`](docs/INSTALL_RUNBOOK.md) so packages write directly to the NVMe `@nix` subvolume.
-
-## Day-to-Day Rebuilds & Checks
-
-After booting into the installed system with the repo cloned locally (if you used Phase 1 `--system-config`, configure Phase 2 `agenix` or a declarative password/SSH key first so the new generation does not lock you out on reboot):
-
-```bash
-# Apply changes for this machine
-sudo nixos-rebuild switch --flake .#aevora    # or .#zephyrus
-
-# Run fast local evaluation & contract checks
+cd ~/nix-dots
+nixos-rebuild switch --sudo --flake .#aevora   # or .#zephyrus
 nix flake check --no-build --no-write-lock-file
 ```
 
-See [`docs/Instructions.md`](docs/Instructions.md) for secrets setup (`agenix`), PIA VPN configuration, sandboxing, and maintenance commands.
+### Optional: Switch to `agenix` secrets
+
+First boot generates the host SSH keypair at `/persist/etc/ssh/ssh_host_ed25519_key{,.pub}`. Once booted, you can move `ahsan`'s password and your GitHub SSH keys into `agenix`:
+
+1. Read the host public key (`cat /persist/etc/ssh/ssh_host_ed25519_key.pub`) and replace the `REPLACE_WITH_*` placeholders in [`secrets.nix`](secrets.nix) with your admin recovery SSH public key and your host public key(s). *(If you have only installed one host so far, remove the uninstalled host from `allSystems` in `secrets.nix` until you install it and rekey with `agenix -r`.)*
+2. From `~/nix-dots`, create the six encrypted files required when `nixDots.secrets.enable = true` (defined in [`modules/system/secrets/default.nix`](modules/system/secrets/default.nix)) and stage them in Git:
+   ```bash
+   cd ~/nix-dots
+   mkpasswd -m yescrypt | agenix -e secrets/ahsan-password.age
+   agenix -e secrets/ssh-key-configs.age
+   agenix -e secrets/ssh-key-personal.age
+   agenix -e secrets/ssh-key-work.age
+   agenix -e secrets/ssh-key-common.age
+   agenix -e secrets/ssh-key-halcyon.age
+   git add secrets.nix secrets/
+   ```
+   *(Pass `EDITOR=nano` before `agenix -e` if you prefer `nano`, or pipe an existing private key via `agenix -e secrets/ssh-key-<account>.age < /path/to/key`.)*
+3. In `hosts/<host>/configuration.nix`, remove the temporary `users.users.ahsan.hashedPasswordFile = "/persist/passwords/ahsan";` line and add:
+   ```nix
+   nixDots.secrets.enable = true;
+   ```
+4. Rebuild, confirm `agenix` decrypted your password, and delete the temporary password hash file:
+   ```bash
+   nixos-rebuild switch --sudo --flake ~/nix-dots#aevora   # or #zephyrus
+   sudo test -s /run/agenix/ahsan-password && sudo rm -rf /persist/passwords
+   ```
+
+## Reinstalling with existing `agenix` secrets
+
+Follow this **only** if your repository already has `nixDots.secrets.enable = true` and committed `secrets/*.age` files, and you have a backup of the host's `/persist/etc/ssh/ssh_host_ed25519_key` private key:
+
+1. Complete **Steps 1 through 3** above (clone your own repository URL in Step 2 if you maintain a fork).
+2. **Skip Step 4** and restore your backed-up host SSH private key onto `/mnt/persist` instead:
+   ```bash
+   install -d -m 0755 /mnt/persist/etc/ssh
+   install -m 0600 -o root -g root /path/to/ssh_host_ed25519_key /mnt/persist/etc/ssh/ssh_host_ed25519_key
+   ssh-keygen -y -f /mnt/persist/etc/ssh/ssh_host_ed25519_key > /mnt/persist/etc/ssh/ssh_host_ed25519_key.pub
+   chmod 644 /mnt/persist/etc/ssh/ssh_host_ed25519_key.pub
+   ```
+   *(Replace `/path/to/ssh_host_ed25519_key` with the path to your backed-up key on your USB stick or recovery media.)*
+3. Continue with **Step 5** and **Step 6**. On boot, `agenix` reads `/persist/etc/ssh/ssh_host_ed25519_key` (`nixDots.secrets.usePersistHostKey = true`) and decrypts `secrets/ahsan-password.age` automatically.
