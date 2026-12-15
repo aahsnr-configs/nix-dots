@@ -92,7 +92,9 @@ in {
         mutableUsers = lib.mkDefault false;
         users = {
           root.hashedPassword = lib.mkDefault "!";
-          ahsan.hashedPasswordFile = config.age.secrets.ahsan-password.path;
+          # Outrank a Phase-1 `hashedPasswordFile` in `hosts/<host>/configuration.nix`
+          # so `contract-phase2-agenix` never conflicts while still allowing `lib.mkForce`.
+          ahsan.hashedPasswordFile = lib.mkOverride 90 config.age.secrets.ahsan-password.path;
         };
       };
 

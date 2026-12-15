@@ -4,8 +4,7 @@ let
   # Offline recovery / admin SSH key (keep private key in your password manager / offline backup).
   admin = "ssh-ed25519 REPLACE_WITH_ADMIN_RECOVERY_PUBKEY admin@recovery";
 
-  # Host SSH public keys (/persist/etc/ssh/ssh_host_ed25519_key.pub on aevora,
-  # /etc/ssh/ssh_host_ed25519_key.pub on zephyrus).
+  # Host SSH public keys (/persist/etc/ssh/ssh_host_ed25519_key.pub on both aevora and zephyrus).
   aevora = "ssh-ed25519 REPLACE_WITH_AEVORA_HOST_PUBKEY root@aevora";
   zephyrus = "ssh-ed25519 REPLACE_WITH_ZEPHYRUS_HOST_PUBKEY root@zephyrus";
 
@@ -15,7 +14,7 @@ let
     zephyrus
   ];
 in {
-  # Required for ephemeral root (/) on aevora (users.users.ahsan.hashedPasswordFile)
+  # Required for ephemeral root (/) on aevora and zephyrus (users.users.ahsan.hashedPasswordFile)
   "secrets/ahsan-password.age".publicKeys = allSystems;
 
   # Multi-account GitHub Ed25519 SSH private keys (from git-setup v7.0.0)
