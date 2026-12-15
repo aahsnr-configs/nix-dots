@@ -34,7 +34,7 @@ Authoritative operational handbook for the `nix-dots` NixOS + Home Manager flake
 
 ### Fresh Bare-Metal / VirtualBox Install (`aevora` & `zephyrus`)
 
-See [`docs/INSTALL_RUNBOOK.md`](INSTALL_RUNBOOK.md) for the full LUKS2 `disko-install` steps on dual-NVMe `aevora` and single-NVMe `zephyrus` (including the required Phase-1 login-credential step before `disko-install` and replacing `nvme-REPLACE_WITH_ZEPHYRUS_NVME_ID` in [`hosts/zephyrus/disko.nix`](../hosts/zephyrus/disko.nix)), [`docs/VM.md`](VM.md) for step-by-step VirtualBox 7.x hardware emulation (`VBoxManage` script, dual NVMe/SATA SSDs, `x86_64-v3` CPU profile, TPM 2.0, and the Hyprland + Noctalia `VMSVGA` VM override), and [`docs/TESTING.md`](TESTING.md) for the plain-English non-VM testing, `nixos-rebuild test`, `specialisation`, external-SSD rehearsal, and rollback guide.
+See [`docs/INSTALL_RUNBOOK.md`](INSTALL_RUNBOOK.md) for the full LUKS2 `disko-install` steps on dual-NVMe `aevora` and single-NVMe `zephyrus` (including the required Phase-1 login-credential step before `disko-install`), [`docs/VM.md`](VM.md) for step-by-step VirtualBox 7.x hardware emulation (`VBoxManage` script, dual NVMe/SATA SSDs, `x86_64-v3` CPU profile, TPM 2.0, and the Hyprland + Noctalia `VMSVGA` VM override), and [`docs/TESTING.md`](TESTING.md) for the plain-English non-VM testing, `nixos-rebuild test`, `specialisation`, external-SSD rehearsal, and rollback guide.
 
 ### Applying Configuration Changes
 

@@ -58,7 +58,7 @@ ls -1 /dev/disk/by-id/nvme-*_1
 This prints one canonical `/dev/disk/by-id/nvme-<MODEL>_<SERIAL>_1` path per installed NVMe SSD (`_1` is NVMe namespace 1, filtering out partitions, obsolete duplicates without `_1`, and `nvme-eui.*` / `nvme-nvme.*` aliases). Run `lsblk -No NAME,SIZE,MODEL` if you want to cross-check drive size and model.
 
 - **`aevora` (dual NVMe):** Confirm that `primary` and `secondary` in [`hosts/aevora/disko.nix`](hosts/aevora/disko.nix) match your two `/dev/disk/by-id/nvme-..._1` paths. Edit `hosts/aevora/disko.nix` only if you replaced a drive.
-- **`zephyrus` (single NVMe):** [`hosts/zephyrus/disko.nix`](hosts/zephyrus/disko.nix) ships with a placeholder (`nvme-REPLACE_WITH_ZEPHYRUS_NVME_ID`). Run `nano /tmp/nix-dots/hosts/zephyrus/disko.nix` and replace the placeholder with your real `/dev/disk/by-id/nvme-..._1` path from the command above.
+- **`zephyrus` (single NVMe):** Confirm that `primary` in [`hosts/zephyrus/disko.nix`](hosts/zephyrus/disko.nix) matches your `/dev/disk/by-id/nvme-..._1` path. Edit `hosts/zephyrus/disko.nix` only if you replaced the drive.
 
 ### Step 3: Partition, encrypt, format, and mount the disk(s)
 

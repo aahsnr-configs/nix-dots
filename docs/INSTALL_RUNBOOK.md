@@ -45,7 +45,7 @@ This runbook covers:
 
 ### Bare-Metal Live-ISO Install (`zephyrus`)
 
-> **Important (`hosts/zephyrus/disko.nix` device placeholder):** [`hosts/zephyrus/disko.nix`](../hosts/zephyrus/disko.nix) contains the safety placeholder `/dev/disk/by-id/nvme-REPLACE_WITH_ZEPHYRUS_NVME_ID` so it cannot accidentally target an arbitrary drive. Before installing `zephyrus`, inspect `ls -la /dev/disk/by-id/nvme-*`, replace that placeholder with your laptop's real NVMe `/dev/disk/by-id/nvme-...` path (or override it via `--disk primary /dev/disk/by-id/nvme-<REAL_ID>`), and complete Step 2 above (Phase-1 credentials or Phase-2 `agenix` host key) before running `disko-install`:
+> **Caution:** This permanently wipes the NVMe drive declared in [`hosts/zephyrus/disko.nix`](../hosts/zephyrus/disko.nix) (`nvme-WD_Blue_SN570_500GB_SSD_23184F801615_1`). Confirm with `ls -1 /dev/disk/by-id/nvme-*_1` and complete Step 2 above (Phase-1 credentials or Phase-2 `agenix` host key) before running `disko-install`:
 
 ```bash
 sudo nix --extra-experimental-features "nix-command flakes" \
@@ -53,7 +53,7 @@ sudo nix --extra-experimental-features "nix-command flakes" \
   run 'github:nix-community/disko/latest#disko-install' -- \
   --write-efi-boot-entries \
   --flake '/path/to/nix-dots#zephyrus' \
-  --disk primary /dev/disk/by-id/nvme-<YOUR_ZEPHYRUS_NVME_ID>
+  --disk primary /dev/disk/by-id/nvme-WD_Blue_SN570_500GB_SSD_23184F801615_1
 ```
 
 ### Alternative 2-Step Install (Inspect `/mnt` Before Installing)
