@@ -4,7 +4,7 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 
 ## Repository Map
 
-- `flake.nix` / `flake.lock` — Flake inputs (tracked lockfile) and `nixosConfigurations` entry point.
+- `flake.nix` — Flake inputs and `nixosConfigurations` entry point (`flake.lock` is intentionally gitignored and must never be created or committed to GitHub).
 - `hosts/default.nix` — Authoritative host definitions (`aevora`, `zephyrus`) wired via `nix/lib/mkHost.nix`.
 - `hosts/<host>/configuration.nix` — Host-specific NixOS configuration (`tuned-ppd`, strict DoT/egress DNS guard, LACT + OpenRGB on `aevora`; `power-profiles-daemon`, Optimus DRM rules, roaming network/SSH posture, AC-gated `beesd`/`nixos-upgrade` on `zephyrus`). Both hosts share Disko LUKS2/LVM/Btrfs + ephemeral `tmpfs` `/` via `modules/system/storage/{btrfs,preservation}.nix` (dual-NVMe on `aevora`, single-NVMe on `zephyrus`) and `nixDots.gaming`.
 - `hosts/<host>/hardware-configuration.nix` — Generated machine-specific disk UUIDs and boot config.
@@ -33,7 +33,7 @@ Global approved skills are managed declaratively in `modules/home/skills/approve
 - **Verify active imports first**: Check `hosts/default.nix`, `modules/system/default.nix`, and `modules/home/default.nix` before assuming a module is enabled.
 - **Keep module boundaries clean**: NixOS options go in `modules/system/`; user options go in `modules/home/`. Read local `prompt.md`/docs before modifying Emacs, Nvim, Yazi, or scripts.
 - **Isolate host hardware**: Edit only the target host. Touch `hosts/*/hardware-configuration.nix` only when intentionally updating that machine; never copy disk UUIDs, LUKS devices, or credentials between hosts.
-- **Flake hygiene**: Add inputs to `flake.nix` only when needed; avoid unintended `flake.lock` churn during read-only evaluations (`--no-write-lock-file` when inspecting).
+- **Flake hygiene**: Add inputs to `flake.nix` only when needed. Never create, modify, update, stage, or commit `flake.lock`; always pass `--no-write-lock-file` on every `nix` command (`flake check`, `build`, `eval`, `develop`, `run`) and never run `nix flake lock` or `nix flake update`.
 - **Nix style**: Use `stdenv.hostPlatform.system` (not legacy `system`). Keep unused module arguments as `{...}:` rather than `_:`.
 - **Keep `docs/Instructions.md` in sync**: Whenever you add, remove, or change hosts, modules, packages, secrets, sandboxing rules, scripts, or manual setup/verification steps, always update `docs/Instructions.md` in the same task so it stays accurate and complete (and verify all relative file links still resolve).
 
@@ -42,6 +42,7 @@ Global approved skills are managed declaratively in `modules/home/skills/approve
 - **No live system mutations**: Treat users, networking, SSH, kernel, security, storage, and boot as access/boot-sensitive. Never run `nixos-rebuild switch` or `home-manager switch` unless explicitly requested.
 - **No destructive scripts**: Never run destructive/bootstrap scripts (`git-setup`, `7z-backup.sh`) during inspection or validation.
 - **No secret ingestion**: Never read, print, or commit `.env` files, private keys, tokens, or credentials without explicit user direction.
+- **No `flake.lock` creation or commits**: Never create, edit, regenerate, stage (`git add -f`), or commit `flake.lock`. Always pass `--no-write-lock-file` to all `nix` commands, and never run `nix flake lock` or `nix flake update`. If any command accidentally creates `flake.lock`, delete it immediately and never stage or push it.
 
 ## Validation
 
