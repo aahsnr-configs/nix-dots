@@ -47,6 +47,14 @@ Once both checks succeed, open a root shell and stay in it for Steps 2 through 6
 sudo -i
 ```
 
+Because this repository intentionally omits `flake.lock`, resolving its 35+ `github:` flake inputs exceeds GitHub's 60 requests/hour unauthenticated API limit (HTTP `403`). Export a GitHub Personal Access Token (a fine-grained PAT with default **Public repositories (read-only)** access is sufficient; raises the limit to 5,000 requests/hour) in the root shell so Steps 3 and 5 authenticate automatically:
+
+```bash
+read -rs -p "GitHub token: " GH_TOKEN; echo
+export NIX_CONFIG="access-tokens = github.com=$GH_TOKEN"
+unset GH_TOKEN
+```
+
 ### Step 2: Clone the repo and check your NVMe disk ID(s)
 
 ```bash
@@ -98,6 +106,16 @@ Add this single line right before the final `}`, then save and exit:
 
 ```nix
   users.users.ahsan.hashedPasswordFile = "/persist/passwords/ahsan";
+```
+
+Also persist the GitHub access token from Step 1 on `/persist` (auto-loaded via `!include /persist/etc/nix/access-tokens.conf` in [`modules/system/nix/default.nix`](modules/system/nix/default.nix)) so post-boot rebuilds and nightly `nixos-upgrade` do not hit HTTP `403` rate limits:
+
+```bash
+install -d -m 0750 -o root -g wheel /mnt/persist/etc/nix
+printf '%s\n' "$NIX_CONFIG" > /mnt/persist/etc/nix/access-tokens.conf
+chown root:wheel /mnt/persist/etc/nix/access-tokens.conf
+chmod 640 /mnt/persist/etc/nix/access-tokens.conf
+grep -q '^access-tokens = github\.com=.' /mnt/persist/etc/nix/access-tokens.conf && echo "GitHub token saved"
 ```
 
 *(If you are reinstalling from a repository that already has `nixDots.secrets.enable = true` and committed `secrets/*.age` files, skip Step 4 and follow [Reinstalling with existing `agenix` secrets](#reinstalling-with-existing-agenix-secrets) before Step 5.)*
@@ -182,6 +200,7 @@ First boot generates the host SSH keypair at `/persist/etc/ssh/ssh_host_ed25519_
    nixos-rebuild switch --sudo --flake ~/nix-dots#aevora   # or #zephyrus
    sudo test -s /run/agenix/ahsan-password && sudo rm -rf /persist/passwords
    ```
+   *(Optional: you can also migrate `/persist/etc/nix/access-tokens.conf` into `agenix` via `secrets/nix-access-tokens.age` and `nixDots.secrets.nixAccessTokens.enable = true` in [`modules/system/secrets/default.nix`](modules/system/secrets/default.nix), then delete `/persist/etc/nix/access-tokens.conf`.)*
 
 ## Reinstalling with existing `agenix` secrets
 
