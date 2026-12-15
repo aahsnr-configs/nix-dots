@@ -41,6 +41,7 @@
       keep-derivations = false
       min-free = ${toString (1024 * 1024 * 1024)}
       max-free = ${toString (5 * 1024 * 1024 * 1024)}
+      !include /persist/etc/nix/access-tokens.conf
     '';
     settings = {
       flake-registry = "/etc/nix/registry.json";
