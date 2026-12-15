@@ -5,8 +5,6 @@
 # - Single NVMe holds `/boot` (2 GiB EFI, locked down with 0077 permissions) + LUKS2 `cryptlvm` -> LVM `vg0`.
 # - Inside `vg0`: 16 GiB encrypted swap (hibernation enabled) + one Btrfs pool split into
 #   `@home`, `@nix`, `@persist`, `@log`, `@tmp`, and Snapper snapshot subvolumes (matching `aevora`).
-# - Replace `nvme-REPLACE_WITH_ZEPHYRUS_NVME_ID` with the real `/dev/disk/by-id/nvme-...` path
-#   from `ls -l /dev/disk/by-id/` before running `disko` on the live ISO.
 {...}: let
   btrfsMountOptions = [
     "compress=zstd:3"
@@ -48,7 +46,7 @@ in {
 
     disk.primary = {
       type = "disk";
-      device = "/dev/disk/by-id/nvme-REPLACE_WITH_ZEPHYRUS_NVME_ID";
+      device = "/dev/disk/by-id/nvme-WD_Blue_SN570_500GB_SSD_23184F801615_1";
       content = {
         type = "gpt";
         partitions = {
