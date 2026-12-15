@@ -67,14 +67,14 @@ Run **only** the command for the host you are installing. This wipes the target 
   nix --extra-experimental-features "nix-command flakes" run github:nix-community/disko/latest -- \
     --mode destroy,format,mount ./hosts/aevora/disko.nix
   ```
-  Disko prompts for a LUKS2 passphrase twice (once per NVMe). Enter the **same passphrase** for both drives so `systemd-cryptsetup` unlocks both with a single prompt at boot.
+  Disko asks you to confirm wiping the drives, then prompts for a LUKS2 passphrase and confirmation for each NVMe. Enter the **same passphrase** for both drives so `systemd-cryptsetup` unlocks both with a single prompt at boot.
 
 - **`zephyrus`:**
   ```bash
   nix --extra-experimental-features "nix-command flakes" run github:nix-community/disko/latest -- \
     --mode destroy,format,mount ./hosts/zephyrus/disko.nix
   ```
-  Disko prompts once for the LUKS2 passphrase.
+  Disko asks you to confirm wiping the drive, then prompts for the LUKS2 passphrase and confirmation.
 
 ### Step 4: Set `ahsan`'s login password
 
@@ -87,7 +87,7 @@ chmod 600 /mnt/persist/passwords/ahsan
 test -s /mnt/persist/passwords/ahsan && echo "Password hash saved"
 ```
 
-Confirm that it prints `Password hash saved`. Next, open your host's configuration file:
+`mkpasswd` prompts only once with no confirmation (and `root` is locked with the `systemd-boot` editor disabled), so type carefully and confirm that the last command prints `Password hash saved`. Next, open your host's configuration file:
 
 - **`aevora`:** `nano /tmp/nix-dots/hosts/aevora/configuration.nix`
 - **`zephyrus`:** `nano /tmp/nix-dots/hosts/zephyrus/configuration.nix`
@@ -140,9 +140,9 @@ Remove the USB drive when the machine restarts. Unlock LUKS2 with the passphrase
 
 [`modules/system/nix/default.nix`](modules/system/nix/default.nix) schedules a nightly `04:00` `nixos-rebuild boot` against `github:aahsnr-configs/nix-dots`. Before that timer runs, pick one:
 
-- Commit and push your Step 4 `hashedPasswordFile` line (it only stores a path, not your password hash) and any `hosts/zephyrus/disko.nix` edit to your repository.
-- Switch to `agenix` below and push.
-- Point `system.autoUpgrade.flake` at your own fork or set `system.autoUpgrade.enable = false;` in [`modules/system/nix/default.nix`](modules/system/nix/default.nix).
+- **If pushing directly to `github:aahsnr-configs/nix-dots`:** Commit and push your Step 4 `hashedPasswordFile` line (it only stores a path, not your password hash) and any `hosts/zephyrus/disko.nix` edit, or switch to `agenix` below and push.
+- **If using your own fork:** Point `system.autoUpgrade.flake` in [`modules/system/nix/default.nix`](modules/system/nix/default.nix) at your fork, commit and push your changes there, then rebuild (`nixos-rebuild switch --sudo --flake .#<host>`).
+- **To disable automatic upgrades:** Set `system.autoUpgrade.enable = false;` in [`modules/system/nix/default.nix`](modules/system/nix/default.nix) and rebuild (`nixos-rebuild switch --sudo --flake .#<host>`).
 
 ### Day-to-day rebuilds and checks
 
@@ -156,11 +156,13 @@ nix flake check --no-build --no-write-lock-file
 
 First boot generates the host SSH keypair at `/persist/etc/ssh/ssh_host_ed25519_key{,.pub}`. Once booted, you can move `ahsan`'s password and your GitHub SSH keys into `agenix`:
 
-1. Read the host public key (`cat /persist/etc/ssh/ssh_host_ed25519_key.pub`) and replace the `REPLACE_WITH_*` placeholders in [`secrets.nix`](secrets.nix) with your admin recovery SSH public key and your host public key(s). *(If you have only installed one host so far, remove the uninstalled host from `allSystems` in `secrets.nix` until you install it and rekey with `agenix -r`.)*
+1. Read the host public key (`cat /persist/etc/ssh/ssh_host_ed25519_key.pub`) and replace the `REPLACE_WITH_*` placeholders in [`secrets.nix`](secrets.nix) with your admin recovery SSH public key and your host public key(s). *(If you have only installed one host so far, remove the uninstalled host from `allSystems` in `secrets.nix` until you install it and rekey with `agenix -r -i /path/to/admin_key`, or `sudo agenix -r -i /persist/etc/ssh/ssh_host_ed25519_key`, since `agenix -r` only checks `~/.ssh/id_rsa` and `~/.ssh/id_ed25519` by default.)*
 2. From `~/nix-dots`, create the six encrypted files required when `nixDots.secrets.enable = true` (defined in [`modules/system/secrets/default.nix`](modules/system/secrets/default.nix)) and stage them in Git:
    ```bash
    cd ~/nix-dots
-   mkpasswd -m yescrypt | agenix -e secrets/ahsan-password.age
+   PASS_HASH="$(mkpasswd -m yescrypt)"
+   test -n "$PASS_HASH" && printf '%s\n' "$PASS_HASH" | agenix -e secrets/ahsan-password.age
+   unset PASS_HASH
    agenix -e secrets/ssh-key-configs.age
    agenix -e secrets/ssh-key-personal.age
    agenix -e secrets/ssh-key-work.age
@@ -168,7 +170,7 @@ First boot generates the host SSH keypair at `/persist/etc/ssh/ssh_host_ed25519_
    agenix -e secrets/ssh-key-halcyon.age
    git add secrets.nix secrets/
    ```
-   *(Pass `EDITOR=nano` before `agenix -e` if you prefer `nano`, or pipe an existing private key via `agenix -e secrets/ssh-key-<account>.age < /path/to/key`.)*
+   *(Pass `EDITOR=nano` before `agenix -e` if you prefer `nano`, or pipe an existing private key via `agenix -e secrets/ssh-key-<account>.age < /path/to/key`. Back up any existing plaintext keys at `~/.ssh/id_ed25519_aahsnr_*` before Step 4, as `systemd-tmpfiles` `L+` rules replace them with symlinks to `/run/agenix/`.)*
 3. In `hosts/<host>/configuration.nix`, remove the temporary `users.users.ahsan.hashedPasswordFile = "/persist/passwords/ahsan";` line and add:
    ```nix
    nixDots.secrets.enable = true;
