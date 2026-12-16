@@ -128,7 +128,12 @@ in {
         pkgs.brave
         pkgs.brave-origin
         pkgs.obsidian
-        (pkgs.zoom-us.override {hyprlandXdgDesktopPortalSupport = true;})
+        (pkgs.zoom-us.override {
+          targetPkgs = p: [
+            p.xdg-desktop-portal
+            p.xdg-desktop-portal-hyprland
+          ];
+        })
         pkgs.ferdium
         pkgs.ticktick
         pkgs.appflowy

@@ -10,7 +10,10 @@
   appId = "us.zoom.Zoom";
 
   zoomPkg = pkgs.zoom-us.override {
-    hyprlandXdgDesktopPortalSupport = true;
+    targetPkgs = p: [
+      p.xdg-desktop-portal
+      p.xdg-desktop-portal-hyprland
+    ];
     buildFHSEnv = args:
       pkgs.buildFHSEnv (
         args
