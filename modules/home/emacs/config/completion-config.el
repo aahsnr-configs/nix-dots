@@ -354,7 +354,6 @@
   (add-to-list 'dabbrev-ignored-buffer-regexps
                "\\(?:\\(?:[EG]?\\|GR\\)TAGS\\|e?tags\\|GPATH\\)\\(<[0-9]+>\\)?")
   (dolist (mode '(doc-view-mode
-                  pdf-view-mode
                   dirvish-directory-view-mode
                   vterm-mode
                   term-mode

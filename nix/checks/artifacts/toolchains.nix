@@ -84,11 +84,18 @@
                     hideshow
                     grep
                     xref
-                    flymake))
+                    flymake
+                    treemacs-scope))
       (require feat))
+
+    (unless (assq 'Frames treemacs-scope-types)
+      (error "Expected treemacs 'Frames scope type"))
 
     (dolist (fn '(ar/flymake-toggle-inline-diagnostic
                   flymake--update-current-eol-overlay
+                  ar/consult-buffer-all
+                  tab-bar-history-back
+                  tab-bar-history-forward
                   igc-start-idle-timer
                   igc-stats
                   igc-describe-arena

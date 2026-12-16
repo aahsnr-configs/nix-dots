@@ -17,6 +17,7 @@
 (defvar ar/config-dir)
 (defvar ediff-control-buffer)
 (defvar consult-buffer-sources)
+(defvar ar/consult-source-bufferlo-other)
 
 (declare-function git-timemachine-quit "git-timemachine")
 (declare-function dired-virtual-revert "dired-x")
@@ -36,6 +37,7 @@
 (declare-function magit-run-git "magit-process")
 (declare-function ibuffer-vc-set-filter-groups-by-vc-root "ibuffer-vc")
 (declare-function treemacs-set-scope-type "treemacs-scope")
+(declare-function consult-buffer "consult")
 (declare-function consult--buffer-state "consult")
 (declare-function consult--buffer-query "consult")
 (declare-function bufferlo-mode "bufferlo")
@@ -459,8 +461,7 @@
   :defer t
   :commands (treemacs treemacs-find-file treemacs-select-window)
   :init
-  (setq treemacs-follow-after-init t
-        treemacs-is-never-other-window t
+  (setq treemacs-is-never-other-window t
         treemacs-sorting 'alphabetic-case-insensitive-asc
         treemacs-persist-file (ar/var-file "treemacs/persist")
         treemacs-last-error-persist-file (ar/var-file "treemacs/persist-error"))
@@ -477,7 +478,7 @@
           (if (memq effective-mode '(extended deferred))
               3
             0)))
-  (treemacs-set-scope-type 'Tabs))
+  (treemacs-set-scope-type 'Frames))
 
 (use-package treemacs-nerd-icons
   :after treemacs
@@ -708,6 +709,18 @@
                               consult-buffer-sources)))))
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/consult-buffer-all ()
+  "Switch across buffers from all `bufferlo' frames and tabs."
+  (interactive)
+  (require 'consult)
+  (let* ((ar/consult-source-bufferlo-other
+          (plist-put (copy-sequence ar/consult-source-bufferlo-other) :hidden nil))
+         (consult-buffer-sources
+          (list 'ar/consult-source-bufferlo-local
+                'ar/consult-source-bufferlo-other)))
+    (consult-buffer)))
+
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/workspace-project-switch ()
   "Open a project in a new isolated workspace tab."
   (interactive)
@@ -727,7 +740,7 @@
   "TAB k"     '(tab-close :wk "Close workspace")
   "TAB K"     '(tab-close-other :wk "Close other workspaces")
   "TAB b"     '(bufferlo-switch-to-buffer :wk "Switch buffer (local)")
-  "TAB B"     '(switch-to-buffer :wk "Switch buffer (global)")
+  "TAB B"     '(ar/consult-buffer-all :wk "Switch buffer (global)")
   "TAB i"     '(bufferlo-ibuffer :wk "Ibuffer (local)")
   "TAB s"     '(bufferlo-bm-frame-save :wk "Save frame bookmark")
   "TAB l"     '(bufferlo-bm-frame-load :wk "Load frame bookmark")

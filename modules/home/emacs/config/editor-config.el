@@ -332,15 +332,20 @@
        (verify-visited-file-modtime (current-buffer))))
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
-(defun ar/save-modified-local-buffers (&rest _)
-  "Silently save all modified local writable file buffers."
-  (unless (or noninteractive (active-minibuffer-window))
-    (dolist (buf (buffer-list))
-      (with-current-buffer buf
-        (when (and (buffer-modified-p)
-                   (ar/auto-save-local-buffer-p))
-          (let ((inhibit-message t))
-            (save-buffer)))))))
+(defun ar/save-modified-local-buffers (&optional frame)
+  "Silently save modified local writable file buffers, skipping popups/child-frames."
+  (let ((target (or frame (selected-frame))))
+    (unless (or noninteractive
+                (active-minibuffer-window)
+                (frame-parent target)
+                (and (fboundp 'ar/popup-p)
+                     (ar/popup-p (frame-selected-window target))))
+      (dolist (buf (buffer-list))
+        (with-current-buffer buf
+          (when (and (buffer-modified-p)
+                     (ar/auto-save-local-buffer-p))
+            (let ((inhibit-message t))
+              (save-buffer))))))))
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/save-on-focus-out ()

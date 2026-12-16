@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Unified escape/minibuffer plumbing, global/local leader trees, Gemini AI
-;; leader bindings (`SPC o a'), transient, which-key, and winner.
+;; leader bindings (`SPC o a'), transient, which-key, and window management.
 
 ;;; Code:
 
@@ -185,19 +185,6 @@
   :config
   (which-key-mode 1))
 
-(use-package winner
-  :custom
-  (winner-boring-buffers '("*Completions*"
-                           "*Compile-Log*"
-                           "*Apropos*"
-                           "*Help*"
-                           "*Buffer List*"
-                           "*Ibuffer*"
-                           "*Messages*"
-                           "*Warnings*"))
-  :config
-  (winner-mode 1))
-
 (setopt windmove-wrap-around t)
 
 (ar/global-leader
@@ -217,8 +204,8 @@
   "w S-<up>"    '(evil-window-move-very-top :wk "Move top")
   "w S-<right>" '(evil-window-move-far-right :wk "Move far right")
   "w ="         '(balance-windows :wk "Balance windows")
-  "w u"         '(winner-undo :wk "Winner undo")
-  "w r"         '(winner-redo :wk "Winner redo")
+  "w u"         '(tab-bar-history-back :wk "Window history undo")
+  "w r"         '(tab-bar-history-forward :wk "Window history redo")
   "w t"         '(ar/window-toggle-split-direction :wk "Toggle split"))
 
 (provide 'keybinds-config)

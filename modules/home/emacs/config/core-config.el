@@ -35,6 +35,7 @@
 (defvar ar/var-dir)
 (defvar ar/etc-dir)
 (defvar clean-buffer-list-kill-never-buffer-names)
+(defvar midnight-period)
 
 ;; Customization group for the `ar/' namespace.
 (defgroup ar nil
@@ -133,7 +134,7 @@ pick up updated store derivations."
 
 ;; Scrolling and redisplay tuning.
 (setopt highlight-nonselected-windows nil
-        window-resize-pixelwise nil
+        window-resize-pixelwise t
         jit-lock-defer-time 0.05
         auto-mode-case-fold nil)
 (setq auto-window-vscroll nil)
@@ -155,9 +156,6 @@ pick up updated store derivations."
         use-dialog-box nil
         use-file-dialog nil
         epg-pinentry-mode 'loopback)
-
-(unless (member '(comp) warning-suppress-types)
-  (push '(comp) warning-suppress-types))
 
 (when (daemonp)
   (require 'server))
@@ -267,7 +265,7 @@ pick up updated store derivations."
           '("/\\.?cache/" "/\\.cask/" "/url/" "COMMIT_EDITMSG\\'" "/bookmarks\\'"
             "\\.\\(?:gz\\|gif\\|svg\\|png\\|jpe?g\\|bmp\\|xpm\\)$"
             "\\.?ido\\.last$" "\\.revive$" "/G?TAGS$" "/.elfeed/"
-            "^/tmp/" "^/var/folders/.+$" "^/nix/store/" "/persp-confs/"))
+            "^/tmp/" "^/var/folders/.+$" "^/nix/store/"))
   :config
   (setq recentf-filename-handlers '(abbreviate-file-name))
   (add-to-list 'recentf-exclude
@@ -278,9 +276,13 @@ pick up updated store derivations."
                (concat "\\`" (regexp-quote (recentf-expand-file-name ar/etc-dir))))
   (add-to-list 'recentf-exclude #'file-remote-p)
   (recentf-mode 1)
+  (defun ar/recentf-save-silently ()
+    "Persist `recentf-list' without echoing into the minibuffer."
+    (let ((inhibit-message t))
+      (recentf-save-list)))
   (unless (or noninteractive (timerp ar/recentf-flush-timer))
     (setq ar/recentf-flush-timer
-          (run-at-time 300 300 #'recentf-save-list))))
+          (run-with-idle-timer 300 t #'ar/recentf-save-silently))))
 
 (use-package savehist
   :init
@@ -359,22 +361,29 @@ pick up updated store derivations."
   (add-hook 'post-self-insert-hook #'ar/elec-pair-multi-char-prose))
 
 ;; Electric words re-indentation in prog modes.
+(defvar ar/electric-indent-words-regexp nil
+  "Cached regexp compiled from `ar/electric-indent-words'.")
+
 (defcustom ar/electric-indent-words
   '("else" "elif" "elseif" "catch" "finally" "except")
   "Words that trigger immediate re-indentation when typed at EOL."
   :type '(repeat string)
+  :set (lambda (sym val)
+         (set-default sym val)
+         (setq ar/electric-indent-words-regexp
+               (when val
+                 (concat "\\<" (regexp-opt val) "\\>[[:space:]]*$"))))
   :group 'ar)
 
 (defun ar/electric-indent-words-fn (_char)
   "Force re-indentation when an electric word is completed at EOL."
   (when (and (derived-mode-p 'prog-mode)
              (eolp)
-             ar/electric-indent-words
+             ar/electric-indent-words-regexp
              (not (nth 8 (syntax-ppss))))
     (save-excursion
       (backward-word)
-      (looking-at-p (concat "\\<" (regexp-opt ar/electric-indent-words)
-                            "\\>[[:space:]]*$")))))
+      (looking-at-p ar/electric-indent-words-regexp))))
 
 (add-hook 'electric-indent-functions #'ar/electric-indent-words-fn)
 
@@ -467,11 +476,12 @@ pick up updated store derivations."
   :custom
   (clean-buffer-list-delay-general 1)
   (clean-buffer-list-delay-special (* 30 60))
-  (midnight-period (* 60 60))
+  (midnight-delay "1 hour")
   :config
+  (setq midnight-period (* 60 60))
   (add-to-list 'clean-buffer-list-kill-never-buffer-names "*ahsan*")
   (unless noninteractive
-    (setopt midnight-mode t)))
+    (midnight-mode 1)))
 
 (provide 'core-config)
 ;;; core-config.el ends here

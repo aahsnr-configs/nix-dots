@@ -112,19 +112,23 @@
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/python-detect-project-venv ()
-  "Configure buffer-local virtualenv paths for a project `.venv' without `.envrc'."
+  "Configure buffer-local virtualenv paths for a local `.venv' without `.envrc'."
   (when (and buffer-file-name
+             (not (file-remote-p buffer-file-name))
              (not (locate-dominating-file buffer-file-name ".envrc")))
     (when-let* ((root (locate-dominating-file buffer-file-name ".venv"))
                 (venv (expand-file-name ".venv" root))
                 (bin-dir (expand-file-name "bin" venv)))
       (when (file-directory-p bin-dir)
         (setq-local python-shell-virtualenv-root venv)
-        (setq-local exec-path (cons bin-dir exec-path))
-        (setq-local process-environment
-                    (cons (concat "VIRTUAL_ENV=" venv)
-                          (cons (concat "PATH=" bin-dir path-separator (getenv "PATH"))
-                                process-environment)))))))
+        (unless (member bin-dir exec-path)
+          (setq-local exec-path (cons bin-dir exec-path))
+          (setq-local process-environment
+                      (cons (concat "VIRTUAL_ENV=" venv)
+                            (cons (concat "PATH=" bin-dir path-separator (getenv "PATH"))
+                                  (seq-remove (lambda (e)
+                                                (string-prefix-p "VIRTUAL_ENV=" e))
+                                              process-environment)))))))))
 
 (add-hook 'python-base-mode-hook #'ar/python-detect-project-venv)
 

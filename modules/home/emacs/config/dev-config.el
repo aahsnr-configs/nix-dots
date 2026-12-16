@@ -84,14 +84,30 @@
   :config
   (define-key eglot-mode-map [remap xref-find-apropos] #'consult-eglot-symbols))
 
+;; Built-in ElDoc: keep echo area single-line while typing; full docs via `K'.
+(use-package eldoc
+  :defer t
+  :custom
+  (eldoc-echo-area-use-multiline-p nil)
+  (eldoc-echo-area-prefer-doc-buffer t))
+
 ;; Diagnostics: built-in flymake with manual-only Emacs 32 inline diagnostics.
 (defvar ar/flymake--manual-inline-request nil
   "Non-nil only while manually displaying inline Flymake diagnostics.")
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (define-advice flymake--update-current-eol-overlay (:before-while (&rest _) manual-only)
-  "Suppress automatic inline diagnostic display unless invoked manually."
-  ar/flymake--manual-inline-request)
+  "Suppress automatic inline display; dismiss an open overlay after leaving its line."
+  (if ar/flymake--manual-inline-request
+      t
+    (when (and (bound-and-true-p flymake--eol-current-overlay)
+               (overlay-buffer flymake--eol-current-overlay)
+               (not (<= (line-beginning-position)
+                        (overlay-start flymake--eol-current-overlay)
+                        (line-end-position))))
+      (overlay-put flymake--eol-current-overlay 'display nil)
+      (setq flymake--eol-current-overlay nil))
+    nil))
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/flymake-toggle-inline-diagnostic ()
@@ -157,6 +173,8 @@
     (user-error "ruff executable not found on PATH"))
   (when (buffer-modified-p)
     (save-buffer))
+  (with-current-buffer (get-buffer-create "*ruff-fix*")
+    (erase-buffer))
   (let ((exit-code (call-process "ruff" nil "*ruff-fix*" nil
                                  "check" "--fix" buffer-file-name)))
     (revert-buffer t t t)
