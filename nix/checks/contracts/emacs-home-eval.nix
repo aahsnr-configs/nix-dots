@@ -92,6 +92,7 @@
     "eros"
     "evil-markdown"
     "flymake-popon"
+    "gcmh"
     "highlight-quoted"
     "ibuffer-projectile"
     "json-mode"

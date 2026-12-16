@@ -22,6 +22,7 @@
 (declare-function electric-pair-conservative-inhibit "elec-pair")
 (declare-function global-hl-line-highlight "hl-line")
 (declare-function global-hl-line-unhighlight "hl-line")
+(declare-function igc-start-idle-timer "igc")
 
 (defvar compilation-always-kill)
 (defvar compilation-scroll-output)
@@ -107,8 +108,14 @@ pick up updated store derivations."
              (float-time (time-subtract (current-time) start-time)))))
 
 ;; Memory management: Emacs IGC (MPS incremental/generational GC) manages
-;; collection automatically; `gcmh' is intentionally not loaded.
-;; Inspect live MPS stats with `M-x igc-info' if tuning later.
+;; collection automatically; `gcmh' is intentionally not installed because
+;; `gc-cons-threshold'/`gc-cons-percentage' are no-ops under MPS and forced
+;; full `garbage-collect' cycles fight incremental pacing.
+;; Enable built-in opportunistic idle stepping (`mps_arena_step' in 10ms
+;; slices via `igc.el', yielding immediately on input/process output).
+;; Inspect live MPS stats with `M-x igc-stats' or `M-x igc-describe-arena'.
+(when (and (featurep 'mps) (not noninteractive))
+  (igc-start-idle-timer))
 
 ;; Long-line optimizations (Emacs 29+).
 (setq-default long-line-threshold 1000

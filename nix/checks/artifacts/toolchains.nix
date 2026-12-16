@@ -68,6 +68,7 @@
       (error "Expected MPS/IGC-enabled Emacs"))
 
     (dolist (feat '(org
+                    igc
                     elisp-mode
                     visual-wrap
                     eglot
@@ -88,6 +89,9 @@
 
     (dolist (fn '(ar/flymake-toggle-inline-diagnostic
                   flymake--update-current-eol-overlay
+                  igc-start-idle-timer
+                  igc-stats
+                  igc-describe-arena
                   refactor
                   refactor-rename
                   refactor-organize-imports
