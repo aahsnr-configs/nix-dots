@@ -15,6 +15,8 @@
 (declare-function windmove-find-other-window "windmove")
 (declare-function pgtk-use-im-context "pgtk")
 (declare-function org-in-src-block-p "org")
+(declare-function markdown-ts-at-code-block-p "markdown-ts-mode")
+(declare-function treesit-node-at "treesit")
 (declare-function recentf-expand-file-name "recentf")
 (declare-function recentf-save-list "recentf")
 (declare-function electric-pair-conservative-inhibit "elec-pair")
@@ -31,6 +33,7 @@
 (defvar ar/config-dir)
 (defvar ar/var-dir)
 (defvar ar/etc-dir)
+(defvar clean-buffer-list-kill-never-buffer-names)
 
 ;; Customization group for the `ar/' namespace.
 (defgroup ar nil
@@ -200,7 +203,7 @@ pick up updated store derivations."
                 ("\\.args\\'" . text-mode)
                 ("\\.bb\\'" . shell-script-mode)
                 ("\\.bbclass\\'" . shell-script-mode)
-                ("\\.Rmd\\'" . markdown-mode)))
+                ("\\.Rmd\\'" . markdown-ts-mode)))
   (add-to-list 'auto-mode-alist pair))
 
 (defun ar/show-trailing-whitespace ()
@@ -315,13 +318,15 @@ pick up updated store derivations."
 ;; O(1) multi-character emphasis pairs in prose.
 (defun ar/elec-pair-multi-char-prose ()
   "Insert a matching emphasis pair after doubled punctuation in prose."
-  (when (and (derived-mode-p 'text-mode 'org-mode 'markdown-mode)
+  (when (and (derived-mode-p 'text-mode 'org-mode 'markdown-ts-mode)
              (not (and (derived-mode-p 'org-mode) (org-in-src-block-p)))
-             (not (and (derived-mode-p 'markdown-mode)
-                       (or (and (fboundp 'markdown-code-block-at-point-p)
-                                (markdown-code-block-at-point-p))
-                           (and (fboundp 'markdown-inline-code-at-point-p)
-                                (markdown-inline-code-at-point-p))))))
+             (not (and (derived-mode-p 'markdown-ts-mode)
+                       (or (and (fboundp 'markdown-ts-at-code-block-p)
+                                (markdown-ts-at-code-block-p))
+                           (and (fboundp 'treesit-parser-list)
+                                (treesit-parser-list)
+                                (when-let* ((node (treesit-node-at (point))))
+                                  (equal (treesit-node-type node) "code_span")))))))
     (let* ((c1 (char-before))
            (c2 (char-before (1- (point))))
            (before-pair (char-before (- (point) 2)))
@@ -398,7 +403,7 @@ pick up updated store derivations."
 
 (use-package display-line-numbers
   :defer t
-  :hook ((prog-mode conf-mode yaml-mode yaml-ts-mode LaTeX-mode tex-mode)
+  :hook ((prog-mode conf-mode yaml-ts-mode LaTeX-mode tex-mode)
          . display-line-numbers-mode)
   :custom
   (display-line-numbers-width-start t)
@@ -451,14 +456,15 @@ pick up updated store derivations."
   (add-hook 'evil-visual-state-exit-hook #'ar/hl-line-visual-exit-h)
   (global-hl-line-mode 1))
 
-(use-package buffer-terminator
-  :defer 60
+(use-package midnight
   :custom
-  (buffer-terminator-verbose nil)
-  (buffer-terminator-inactivity-timeout (* 30 60))
-  (buffer-terminator-interval (* 10 60))
+  (clean-buffer-list-delay-general 1)
+  (clean-buffer-list-delay-special (* 30 60))
+  (midnight-period (* 60 60))
   :config
-  (buffer-terminator-mode 1))
+  (add-to-list 'clean-buffer-list-kill-never-buffer-names "*ahsan*")
+  (unless noninteractive
+    (setopt midnight-mode t)))
 
 (provide 'core-config)
 ;;; core-config.el ends here

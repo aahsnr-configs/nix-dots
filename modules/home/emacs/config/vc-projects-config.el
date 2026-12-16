@@ -2,10 +2,10 @@
 
 ;;; Commentary:
 
-;; Version control (magit, forge, blamer, git-link, git-timemachine),
-;; project management (project.el + Projectile compat), Dired/Dirvish,
-;; Treemacs, ibuffer, persp-mode workspaces, ediff, woman, and Nix-prebuilt
-;; ghostel (libghostty-vt native Zig module).
+;; Version control (magit, forge, git-link, git-timemachine, vc-annotate),
+;; project management (project.el), Dired/Dirvish, Treemacs, ibuffer,
+;; tab-bar + bufferlo workspaces, ediff, woman, and Nix-prebuilt ghostel
+;; (libghostty-vt native Zig module).
 
 ;;; Code:
 
@@ -15,8 +15,8 @@
 
 (defvar native-comp-jit-compilation-deny-list)
 (defvar ar/config-dir)
-(defvar projectile-cache-file)
 (defvar ediff-control-buffer)
+(defvar consult-buffer-sources)
 
 (declare-function git-timemachine-quit "git-timemachine")
 (declare-function dired-virtual-revert "dired-x")
@@ -30,17 +30,32 @@
 (declare-function ar/etc-file "early-init")
 (declare-function project-current "project" (&optional maybe-prompt dir))
 (declare-function project-root "project" (project))
-(declare-function projectile-project-root "projectile" (&optional dir))
-(declare-function projectile-project-cache-file "projectile" (&optional project-root))
+(declare-function project-prompt-project-dir "project")
+(declare-function project-switch-project "project" (dir))
 (declare-function ediff-scroll-vertically "ediff")
 (declare-function magit-run-git "magit-process")
-(declare-function persp-switch "persp-mode")
-(declare-function persp-get-current "persp-mode")
-(declare-function persp-kill "persp-mode")
-(declare-function persp-name "persp-mode")
-(declare-function persp-names "persp-mode")
-(declare-function persp-next "persp-mode")
-(declare-function persp-prev "persp-mode")
+(declare-function ibuffer-vc-set-filter-groups-by-vc-root "ibuffer-vc")
+(declare-function treemacs-set-scope-type "treemacs-scope")
+(declare-function consult--buffer-state "consult")
+(declare-function consult--buffer-query "consult")
+(declare-function bufferlo-mode "bufferlo")
+(declare-function bufferlo-anywhere-mode "bufferlo")
+(declare-function bufferlo-local-buffer-p "bufferlo")
+(declare-function bufferlo-non-local-buffer-p "bufferlo")
+(declare-function bufferlo-switch-to-buffer "bufferlo")
+(declare-function bufferlo-ibuffer "bufferlo")
+(declare-function bufferlo-bm-frame-save "bufferlo")
+(declare-function bufferlo-bm-frame-load "bufferlo")
+(declare-function bufferlo-bm-load "bufferlo")
+(declare-function tab-bar-mode "tab-bar")
+(declare-function tab-bar-history-mode "tab-bar")
+(declare-function tab-new "tab-bar")
+(declare-function tab-rename "tab-bar")
+(declare-function tab-next "tab-bar")
+(declare-function tab-previous "tab-bar")
+(declare-function tab-close "tab-bar")
+(declare-function tab-close-other "tab-bar")
+(declare-function tab-switch "tab-bar")
 (declare-function ar/dired--no-revert-in-virtual-buffers-p "vc-projects-config")
 (declare-function ar/dired-strip-unsupported-ls-flags "vc-projects-config")
 (declare-function ar/ghostel-strip-direnv-h "vc-projects-config")
@@ -140,20 +155,6 @@
 (use-package git-modes
   :defer t)
 
-(use-package blamer
-  :defer t
-  :hook (prog-mode . blamer-mode)
-  :custom
-  (blamer-idle-time 0.5)
-  (blamer-view 'overlay)
-  (blamer-min-offset 40)
-  (blamer-max-commit-message-length 80)
-  (blamer-prettify-time-p t)
-  :custom-face
-  (blamer-face ((t (:inherit font-lock-comment-face :italic t)))))
-
-(ar/define-large-file-guard blamer-mode)
-
 ;;; Version control dashboard transient and SPC g bindings
 (defun ar/magit-stage-all ()
   "Stage all changes in the repository (equivalent to `git add -A')."
@@ -212,6 +213,7 @@
   "g p" '(magit-push-current-to-pushremote :wk "Push")
   "g P" '(magit-pull-from-upstream :wk "Pull")
   "g b" '(magit-branch :wk "Branches")
+  "g B" '(vc-annotate :wk "Blame (vc-annotate)")
   "g l" '(magit-log-buffer-file :wk "Log current file")
   "g L" '(magit-log-current :wk "Log current branch")
   "g f" '(magit-fetch :wk "Fetch")
@@ -262,7 +264,7 @@
                              " "))))
   (add-hook 'dired-before-readin-hook #'ar/dired-strip-unsupported-ls-flags)
   (setq dired-guess-shell-alist-user
-        '(("\\.pdf\\'" "xdg-open" "evince" "zathura")
+        '(("\\.pdf\\'" "zathura" "xdg-open")
           ("\\.\\(?:jpe?g\\|png\\|gif\\|svg\\|webp\\)\\'" "xdg-open" "imv")
           ("\\.\\(?:mp4\\|mkv\\|webm\\|mov\\)\\'" "xdg-open" "mpv")
           ("\\.\\(?:mp3\\|flac\\|wav\\|ogg\\)\\'" "xdg-open"))))
@@ -474,15 +476,13 @@
     (setq treemacs-collapse-dirs
           (if (memq effective-mode '(extended deferred))
               3
-            0))))
+            0)))
+  (treemacs-set-scope-type 'Tabs))
 
 (use-package treemacs-nerd-icons
   :after treemacs
   :config
   (treemacs-nerd-icons-config))
-
-(use-package treemacs-projectile
-  :after (treemacs projectile))
 
 (use-package treemacs-magit
   :after (treemacs magit))
@@ -490,12 +490,7 @@
 (use-package treemacs-evil
   :after (treemacs evil))
 
-(use-package treemacs-persp
-  :after (treemacs persp-mode)
-  :config
-  (treemacs-set-scope-type 'Perspectives))
-
-;;; project.el + Projectile compatibility
+;;; project.el
 (use-package project
   :defer t
   :custom
@@ -544,54 +539,6 @@
               (project-root proj)))))
   (with-eval-after-load 'consult-dir
     (setq consult-dir-project-list-function #'project-known-project-roots)))
-
-(defun ar/projectile-project-root-from-project (dir)
-  "Return the project.el root for DIR without recursing via Projectile."
-  (let ((project-find-functions (remq #'project-projectile
-                                      project-find-functions)))
-    (when-let* ((project (project-current nil dir)))
-      (project-root project))))
-
-(defun ar/projectile-project-cache-file-a (original &optional project-root)
-  "Store each Projectile project cache under `ar/var-dir'."
-  (let* ((root (or project-root (projectile-project-root) default-directory))
-         (name (file-name-nondirectory (directory-file-name root)))
-         (projectile-cache-file
-          (expand-file-name
-           (format "%s-%s" name (secure-hash 'sha1 root))
-           (ar/var-file "projectile/"))))
-    (funcall original root)))
-
-(use-package projectile
-  :commands (projectile-project-root
-             projectile-project-name
-             projectile-project-p
-             projectile-locate-dominating-file
-             projectile-relevant-known-projects)
-  :after project
-  :custom
-  (projectile-project-search-path '("~/projects/" "~/work/" "~/Git/"))
-  (projectile-indexing-method 'hybrid)
-  (projectile-enable-caching (if noninteractive t 'persistent))
-  (projectile-globally-ignored-files '(".DS_Store" "TAGS"))
-  (projectile-globally-ignored-file-suffixes '(".elc" ".pyc" ".o"))
-  (projectile-kill-buffers-filter 'kill-only-files)
-  (projectile-ignored-projects '("~/"))
-  (projectile-known-projects-file (ar/var-file "projectile/projects.eld"))
-  (projectile-project-root-functions
-   '(projectile-root-local
-     ar/projectile-project-root-from-project
-     projectile-root-marked
-     projectile-root-bottom-up
-     projectile-root-top-down
-     projectile-root-top-down-recurring))
-  :config
-  (make-directory (ar/var-file "projectile/") t)
-  (unless (advice-member-p #'ar/projectile-project-cache-file-a
-                           'projectile-project-cache-file)
-    (advice-add 'projectile-project-cache-file :around
-                #'ar/projectile-project-cache-file-a))
-  (projectile-mode +1))
 
 (defun ar/find-file-in-emacs-config ()
   "Search the NixOS Emacs configuration directory."
@@ -692,77 +639,98 @@
 
 (use-package ibuffer-vc
   :defer t
-  :after ibuffer)
-
-(defun ar/ibuffer-project-filter-groups-h ()
-  "Set projectile filter groups, loading `ibuffer-projectile' on demand."
-  (when (require 'ibuffer-projectile nil t)
-    (ibuffer-projectile-set-filter-groups)))
-
-(use-package ibuffer-projectile
-  :defer t
   :after ibuffer
-  :hook (ibuffer . ar/ibuffer-project-filter-groups-h))
+  :hook (ibuffer . ar/ibuffer-vc-filter-groups-h)
+  :preface
+  ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+  (defun ar/ibuffer-vc-filter-groups-h ()
+    "Group Ibuffer entries by VC root via `ibuffer-vc'."
+    (when (require 'ibuffer-vc nil t)
+      (ibuffer-vc-set-filter-groups-by-vc-root))))
 
-;;; Workspaces: persp-mode
-(use-package persp-mode
-  :demand t
-  :init
-  (setq persp-keymap-prefix (kbd "C-c w")
-        persp-auto-save-opt 3
-        persp-auto-resume-time 0.0
-        persp-save-dir (ar/var-file "persp/")
-        persp-auto-save-fname "persp-auto-save"
-        persp-set-last-persp-for-new-frames t)
+;;; Workspaces: built-in tab-bar + bufferlo (per-frame & per-tab buffer isolation)
+(use-package tab-bar
+  :custom
+  (tab-bar-show 1)
+  (tab-bar-close-button-show nil)
+  (tab-bar-new-button-show nil)
+  (tab-bar-tab-hints t)
+  (tab-bar-new-tab-choice "*ahsan*")
   :config
   (unless noninteractive
-    (persp-mode 1)))
+    (tab-bar-mode 1)
+    (tab-bar-history-mode 1)))
 
+(use-package bufferlo
+  :demand t
+  :custom
+  (bufferlo-prefer-local-buffers 'tabs)
+  (bufferlo-bookmarks-load-tabs-make-frame t)
+  :config
+  (unless noninteractive
+    (bufferlo-mode 1)
+    (bufferlo-anywhere-mode 1))
+  (with-eval-after-load 'consult
+    (defvar ar/consult-source-bufferlo-local
+      `(:name "Local Buffers"
+        :narrow ?l
+        :category buffer
+        :face consult-buffer
+        :history buffer-name-history
+        :state ,#'consult--buffer-state
+        :default t
+        :items ,(lambda ()
+                  (consult--buffer-query
+                   :predicate #'bufferlo-local-buffer-p
+                   :sort 'visibility
+                   :as #'buffer-name)))
+      "Consult source for buffers local to the current `bufferlo' tab/frame.")
+    (defvar ar/consult-source-bufferlo-other
+      `(:name "Other Buffers"
+        :narrow ?o
+        :hidden t
+        :category buffer
+        :face consult-buffer
+        :history buffer-name-history
+        :state ,#'consult--buffer-state
+        :items ,(lambda ()
+                  (consult--buffer-query
+                   :predicate #'bufferlo-non-local-buffer-p
+                   :sort 'visibility
+                   :as #'buffer-name)))
+      "Consult source for buffers outside the current `bufferlo' tab/frame.")
+    (setq consult-buffer-sources
+          (append '(ar/consult-source-bufferlo-local
+                    ar/consult-source-bufferlo-other)
+                  (seq-remove (lambda (src)
+                                (memq src '(consult-source-buffer
+                                            consult--source-buffer)))
+                              consult-buffer-sources)))))
+
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/workspace-project-switch ()
-  "Switch project and open it in a new workspace."
+  "Open a project in a new isolated workspace tab."
   (interactive)
-  (let ((directory (project-prompt-project-dir)))
-    (persp-switch (abbreviate-file-name (directory-file-name directory)))
+  (let* ((directory (project-prompt-project-dir))
+         (name (file-name-nondirectory (directory-file-name directory))))
+    (tab-new)
+    (tab-rename name)
     (project-switch-project directory)))
-
-(defun ar/workspace-kill ()
-  "Kill the current workspace."
-  (interactive)
-  (let ((persp (persp-get-current)))
-    (when persp
-      (persp-kill (persp-name persp)))))
-
-(defun ar/workspace-kill-others ()
-  "Kill every workspace except the current one."
-  (interactive)
-  (let ((current (persp-name (persp-get-current))))
-    (dolist (name (persp-names))
-      (unless (equal name current)
-        (persp-kill name)))))
-
-(defun ar/workspace-next ()
-  "Switch to the next workspace."
-  (interactive)
-  (persp-next))
-
-(defun ar/workspace-prev ()
-  "Switch to the previous workspace."
-  (interactive)
-  (persp-prev))
 
 (ar/global-leader
   "TAB"       '(:ignore t :wk "workspace")
-  "TAB TAB"   '(persp-switch :wk "Switch/create workspace")
-  "TAB n"     '(ar/workspace-next :wk "Next workspace")
-  "TAB N"     '(persp-add-new :wk "New workspace")
-  "TAB p"     '(ar/workspace-prev :wk "Previous workspace")
-  "TAB r"     '(persp-rename :wk "Rename workspace")
-  "TAB k"     '(ar/workspace-kill :wk "Kill workspace")
-  "TAB K"     '(ar/workspace-kill-others :wk "Kill other workspaces")
-  "TAB b"     '(persp-switch-to-buffer :wk "Switch to buffer (local)")
+  "TAB TAB"   '(tab-switch :wk "Switch workspace tab")
+  "TAB n"     '(tab-next :wk "Next workspace")
+  "TAB N"     '(tab-new :wk "New workspace")
+  "TAB p"     '(tab-previous :wk "Previous workspace")
+  "TAB r"     '(tab-rename :wk "Rename workspace")
+  "TAB k"     '(tab-close :wk "Close workspace")
+  "TAB K"     '(tab-close-other :wk "Close other workspaces")
+  "TAB b"     '(bufferlo-switch-to-buffer :wk "Switch buffer (local)")
   "TAB B"     '(switch-to-buffer :wk "Switch buffer (global)")
-  "TAB s"     '(persp-save-to-file-by-names :wk "Save workspace state")
-  "TAB l"     '(persp-load-from-file-by-names :wk "Load workspace state")
+  "TAB i"     '(bufferlo-ibuffer :wk "Ibuffer (local)")
+  "TAB s"     '(bufferlo-bm-frame-save :wk "Save frame bookmark")
+  "TAB l"     '(bufferlo-bm-frame-load :wk "Load frame bookmark")
   "TAB P s"   '(ar/workspace-project-switch :wk "Switch project"))
 
 ;;; Ediff

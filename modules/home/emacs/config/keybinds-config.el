@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Unified escape/minibuffer plumbing, global/local leader trees, Gemini AI
-;; leader bindings (`SPC o a'), transient, which-key, ace-window, and winner.
+;; leader bindings (`SPC o a'), transient, which-key, and winner.
 
 ;;; Code:
 
@@ -86,9 +86,9 @@
   "q q"   '(save-buffers-kill-terminal :wk "Quit Emacs")
   "q Q"   '(kill-emacs :wk "Quit (no save)")
   "q f"   '(delete-frame :wk "Delete frame")
-  "q s"   '(persp-save-to-file-by-names :wk "Save session")
-  "q l"   '(persp-load-from-file-by-names :wk "Load session")
-  "q L"   '(ar/dashboard-load-session :wk "Reload last session")
+  "q s"   '(bufferlo-bm-frame-save :wk "Save frame bookmark")
+  "q l"   '(bufferlo-bm-frame-load :wk "Load frame bookmark")
+  "q L"   '(bufferlo-bm-load :wk "Load workspace bookmark")
   "RET"   '(bookmark-jump :wk "Jump to bookmark")
   ;; Open / applications (SPC o) additions.
   "o b"   '(browse-url-of-file :wk "Browser")
@@ -131,7 +131,7 @@
    :prefix "SPC m"
    :global-prefix "C-SPC m"
    "f" '(ar/python-ruff-fix-all :wk "Ruff fix all")
-   "i" '(lsp-organize-imports :wk "Organize imports")
+   "i" '(refactor-organize-imports :wk "Organize imports")
    "r" '(jupyter-run-repl :wk "Run Jupyter REPL")
    "c" '(jupyter-connect-repl :wk "Connect to kernel")
    "a" '(jupyter-repl-associate-buffer :wk "Associate with REPL")
@@ -185,26 +185,6 @@
   :config
   (which-key-mode 1))
 
-(use-package ace-window
-  :commands (ace-window
-             ace-swap-window
-             ace-delete-window
-             ace-delete-other-windows)
-  :custom
-  (aw-keys '(?a ?s ?d ?f ?g ?h ?j ?k ?l))
-  (aw-scope 'frame)
-  (aw-background nil)
-  (aw-dispatch-always t)
-  (aw-ignored-buffers '("*Calc Trail*" " *LV*"
-                        treemacs-mode
-                        dirvish-mode
-                        dirvish-directory-view-mode
-                        "*which-key*"))
-  :config
-  (custom-set-faces
-   `(aw-leading-char-face ((t (:foreground ,ar/color-base00 :background ,ar/color-base0D :weight bold :height 2.5)))))
-  (ace-window-display-mode 1))
-
 (use-package winner
   :custom
   (winner-boring-buffers '("*Completions*"
@@ -222,10 +202,10 @@
 
 (ar/global-leader
   "w"           '(:ignore t :wk "window")
-  "w w"         '(ace-window :wk "Ace window")
-  "w d"         '(ace-delete-window :wk "Ace delete window")
-  "w m"         '(ace-delete-other-windows :wk "Maximize")
-  "w x"         '(ace-swap-window :wk "Ace swap window")
+  "w w"         '(other-window :wk "Other window")
+  "w d"         '(delete-window :wk "Delete window")
+  "w m"         '(delete-other-windows :wk "Maximize")
+  "w x"         '(window-swap-states :wk "Swap window")
   "w s"         '(split-window-below :wk "Split below")
   "w v"         '(split-window-right :wk "Split right")
   "w <left>"    '(evil-window-left :wk "Window left")

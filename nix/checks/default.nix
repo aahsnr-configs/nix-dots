@@ -15,6 +15,7 @@
 
   # Pure imports of existing focused test suites (zero duplication).
   agentHomeTests = import ./contracts/agent-home-eval.nix {flake = self;};
+  emacsHomeTests = import ./contracts/emacs-home-eval.nix {flake = self;};
   skillsHomeTests = import ./contracts/skills-home-eval.nix {flake = self;};
   vscodeHomeTests = import ./contracts/vscode-home-eval.nix {flake = self;};
   apparmorTests = import ../../tests/apparmor-profiles.nix {flake = self;};
@@ -33,6 +34,7 @@
 
   toolchains = import ./artifacts/toolchains.nix {
     inherit self pkgs aevoraHm;
+    inherit (emacsHomeTests) emacsHm;
   };
 in {
   # --- Pillar 1: Formal Nix Graph & Contract Provers ---
@@ -43,6 +45,8 @@ in {
 
   # Pure wrappers around the focused invariant suites
   eval-agent-home = mkEvalDrv "eval-agent-home" (agentHomeTests == true);
+  eval-emacs-home = emacsHomeTests.evalCheck;
+  emacs-nix-lint = emacsHomeTests.lintCheck;
   eval-skills-home = mkEvalDrv "eval-skills-home" (skillsHomeTests == true);
   eval-vscode-home = vscodeHomeTests;
   eval-apparmor = mkEvalDrv "eval-apparmor" apparmorTests.evalChecks;

@@ -3,14 +3,13 @@
 ;;; Commentary:
 
 ;; Per-language major modes and tooling.  Tree-sitter remapping is owned by
-;; dev-config (`treesit-enabled-modes t') and LSP auto-start by `lsp-mode'.
+;; dev-config (`treesit-enabled-modes t') and LSP auto-start by `eglot'.
 
 ;;; Code:
 
-(defvar json-mode-map)
+(defvar json-ts-mode-map)
+(defvar python-shell-virtualenv-root)
 (declare-function LaTeX-math-mode "latex")
-(declare-function bash-completion-capf-nonexclusive "bash-completion")
-(declare-function pyvenv-activate "pyvenv")
 
 ;; data
 (use-package csv-mode
@@ -22,58 +21,21 @@
 ;; emacs-lisp
 (use-package elisp-mode
   :defer t
+  :bind (:map emacs-lisp-mode-map
+         ("C-c e" . pp-macroexpand-last-sexp))
   :custom
   (lisp-indent-offset nil)
-  :config
-  (add-hook 'emacs-lisp-mode-hook #'highlight-quoted-mode))
-
-(use-package highlight-quoted
-  :defer t)
-
-(use-package macrostep
-  :defer t
-  :commands (macrostep-expand macrostep-mode)
-  :bind (:map emacs-lisp-mode-map
-         ("C-c e" . macrostep-expand)))
-
-(use-package overseer
-  :defer t
-  :commands (overseer-test
-             overseer-test-run-test
-             overseer-test-this-buffer
-             overseer-test-file
-             overseer-help))
-
-(use-package elisp-def
-  :defer t
-  :hook ((emacs-lisp-mode ielm-mode) . elisp-def-mode))
-
-(use-package let-completion
-  :defer t
-  :hook ((emacs-lisp-mode lisp-interaction-mode) . let-completion-mode))
-
-(use-package package-lint-flymake
-  :defer t
-  :after flymake
-  :hook (emacs-lisp-mode . package-lint-flymake-setup))
-
-(use-package buttercup
-  :defer t
-  :commands (buttercup-run-discover buttercup-run-at-point))
+  (elisp-fontify-semantically t))
 
 ;; json
-(use-package json-mode
+(use-package json-ts-mode
+  :if (treesit-available-p)
   :defer t
-  :mode ("\\.json\\'" . json-mode)
+  :mode ("\\.json\\'" . json-ts-mode)
+  :bind (:map json-ts-mode-map
+         ("C-c C-p" . json-ts-jq-path-at-point))
   :custom
-  (js-indent-level 2))
-
-(use-package json-snatcher
-  :defer t
-  :after json-mode
-  :commands (jsons-print-path)
-  :bind (:map json-mode-map
-         ("C-c C-p" . jsons-print-path)))
+  (json-ts-indent-offset 2))
 
 ;; latex (AUCTeX registers `.tex' -> `LaTeX-mode' via `tex-site')
 (use-package tex
@@ -87,8 +49,7 @@
   (TeX-source-correlate-mode t)
   (TeX-source-correlate-start-server nil)
   (TeX-PDF-mode t)
-  (TeX-view-program-selection '((output-pdf "PDF Tools")))
-  (TeX-view-program-list '(("PDF Tools" TeX-pdf-tools-sync-view)))
+  (TeX-view-program-selection '((output-pdf "Zathura")))
   (reftex-plug-into-AUCTeX t)
   :config
   (add-hook 'LaTeX-mode-hook #'LaTeX-math-mode)
@@ -110,29 +71,19 @@
   :commands (evil-tex-mode)
   :hook (LaTeX-mode . evil-tex-mode))
 
-;; markdown (`markdown-ts-mode' is built into Emacs 31+)
-(use-package markdown-mode
+;; markdown (built-in Emacs 32 `markdown-ts-mode' + `markdown-ts-mode-x')
+(use-package markdown-ts-mode
+  :if (treesit-available-p)
   :defer t
-  :mode (("\\.markdown\\'" . markdown-mode)
-         ("\\.md\\'" . markdown-mode)
-         ("README\\.md\\'" . gfm-mode))
+  :mode (("\\.markdown\\'" . markdown-ts-mode)
+         ("\\.md\\'" . markdown-ts-mode))
   :custom
-  (markdown-fontify-code-blocks-natively t)
-  (markdown-header-scaling t)
-  (markdown-enable-math t))
+  (markdown-ts-fontify-code-blocks-natively t))
 
-(use-package markdown-toc
-  :defer t
-  :commands (markdown-toc-generate-toc markdown-toc-generate-or-refresh-toc))
-
-(use-package edit-indirect
-  :defer t
-  :after markdown-mode)
-
-(use-package evil-markdown
-  :after evil
-  :commands (evil-markdown-mode)
-  :hook ((markdown-mode markdown-ts-mode gfm-mode) . evil-markdown-mode))
+(use-package markdown-ts-mode-x
+  :if (treesit-available-p)
+  :after markdown-ts-mode
+  :commands (markdown-ts-toc-generate))
 
 ;; nix (matches nix-dots's alejandra formatter)
 (use-package nix-mode
@@ -159,31 +110,23 @@
   :defer t
   :mode ("/requirements\\(\\.\\(in\\|txt\\)\\)?\\'" . pip-requirements-mode))
 
-(use-package pipenv
-  :defer t
-  :commands (pipenv-activate pipenv-deactivate pipenv-shell)
-  :custom
-  (pipenv-executable "pipenv"))
-
-(defun ar/pyvenv-activate-project-venv ()
-  "Activate a project-local .venv when present and not managed by `.envrc'."
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/python-detect-project-venv ()
+  "Configure buffer-local virtualenv paths for a project `.venv' without `.envrc'."
   (when (and buffer-file-name
              (not (locate-dominating-file buffer-file-name ".envrc")))
     (when-let* ((root (locate-dominating-file buffer-file-name ".venv"))
-                (venv (expand-file-name ".venv" root)))
-      (when (file-directory-p venv)
-        (pyvenv-activate venv)))))
+                (venv (expand-file-name ".venv" root))
+                (bin-dir (expand-file-name "bin" venv)))
+      (when (file-directory-p bin-dir)
+        (setq-local python-shell-virtualenv-root venv)
+        (setq-local exec-path (cons bin-dir exec-path))
+        (setq-local process-environment
+                    (cons (concat "VIRTUAL_ENV=" venv)
+                          (cons (concat "PATH=" bin-dir path-separator (getenv "PATH"))
+                                process-environment)))))))
 
-(use-package pyvenv
-  :defer t
-  :commands (pyvenv-activate pyvenv-deactivate pyvenv-workon)
-  :hook (python-base-mode . ar/pyvenv-activate-project-venv))
-
-(use-package conda
-  :defer t
-  :commands (conda-env-activate conda-env-deactivate conda-env-list)
-  :custom
-  (conda-anaconda-home (expand-file-name "~/miniconda3")))
+(add-hook 'python-base-mode-hook #'ar/python-detect-project-venv)
 
 (use-package python-pytest
   :defer t
@@ -205,34 +148,18 @@
   :defer t
   :mode ("\\.qml\\'" . qml-ts-mode))
 
-;; sh
-(defun ar/sh-bash-completion-setup ()
-  "Add the bash completion CAPF buffer-locally in shell buffers."
-  (add-hook 'completion-at-point-functions
-            #'bash-completion-capf-nonexclusive nil t))
-
-(use-package bash-completion
-  :defer t
-  :commands (bash-completion-capf-nonexclusive)
-  :hook ((bash-ts-mode sh-mode) . ar/sh-bash-completion-setup))
-
 ;; web
-(use-package web-mode
+(use-package mhtml-ts-mode
+  :if (treesit-available-p)
   :defer t
-  :mode ("\\.phtml\\'" "\\.tpl\\.php\\'" "\\.[gj]sp\\'" "\\.as[cp]x\\'"
-         "\\.erb\\'" "\\.mustache\\'" "\\.handlebars\\'" "\\.hbs\\'"
-         "\\.vue\\'" "\\.html?\\'")
+  :mode ("\\.html?\\'" . mhtml-ts-mode)
   :custom
-  (web-mode-markup-indent-offset 2)
-  (web-mode-css-indent-offset 2)
-  (web-mode-code-indent-offset 2)
-  (web-mode-enable-auto-closing t)
-  (web-mode-enable-auto-quoting t)
-  (web-mode-enable-current-element-highlight t))
+  (html-ts-indent-offset 2)
+  (mhtml-ts-js-css-indent-offset 2))
 
 (use-package emmet-mode
   :defer t
-  :hook ((web-mode css-mode html-mode) . emmet-mode)
+  :hook ((mhtml-ts-mode html-ts-mode html-mode css-ts-mode css-mode) . emmet-mode)
   :custom
   (emmet-move-cursor-between-quotes t))
 
@@ -269,9 +196,10 @@
   :commands (rainbow-mode))
 
 ;; yaml
-(use-package yaml-mode
+(use-package yaml-ts-mode
+  :if (treesit-available-p)
   :defer t
-  :mode ("\\.ya?ml\\'" . yaml-mode))
+  :mode ("\\.ya?ml\\'" . yaml-ts-mode))
 
 (provide 'lang-config)
 ;;; lang-config.el ends here

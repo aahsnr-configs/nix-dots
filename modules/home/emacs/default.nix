@@ -82,10 +82,6 @@
       configModuleFiles)}
   '';
 in {
-  home.sessionVariables = {
-    LSP_USE_PLISTS = "true";
-  };
-
   # Emacs-specific runtime tools not already provided by dev/python/ripgrep/fd-find/texlive.
   home.packages = with pkgs; [
     enchant
@@ -113,7 +109,6 @@ in {
           pname = "ar-emacs-config";
           version = "1.0.0";
           src = configSrc;
-          env.LSP_USE_PLISTS = "true";
           packageRequires = emacsPackagesLib.select final;
         };
       };

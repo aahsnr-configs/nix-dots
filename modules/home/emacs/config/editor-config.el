@@ -226,9 +226,7 @@
     (embrace-add-pair ?* "*" "*")
     (embrace-add-pair ?_ "_" "_")
     (embrace-add-pair ?` "`" "`"))
-  (add-hook 'markdown-mode-hook #'ar/embrace-markdown-setup)
-  (add-hook 'markdown-ts-mode-hook #'ar/embrace-markdown-setup)
-  (add-hook 'gfm-mode-hook #'ar/embrace-markdown-setup))
+  (add-hook 'markdown-ts-mode-hook #'ar/embrace-markdown-setup))
 
 (use-package evil-textobj-anyblock
   :after evil
@@ -322,19 +320,40 @@
  "o" #'ar/evil-open-below-smart
  "O" #'ar/evil-open-above-smart)
 
-(use-package super-save
-  :hook (after-init . super-save-mode)
-  :custom
-  (super-save-auto-save-when-idle t)
-  (super-save-idle-duration 10)
-  (super-save-remote-files nil)
-  (super-save-triggers
-   '(other-window
-     windmove-up
-     windmove-down
-     windmove-left
-     windmove-right
-     ace-window)))
+;; Auto-save modified local file-visiting buffers when idle or switching focus/windows.
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/auto-save-local-buffer-p ()
+  "Return non-nil when the current buffer is a writable existing local file."
+  (and buffer-file-name
+       (not buffer-read-only)
+       (not (file-remote-p buffer-file-name))
+       (file-exists-p buffer-file-name)
+       (file-writable-p buffer-file-name)
+       (verify-visited-file-modtime (current-buffer))))
+
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/save-modified-local-buffers (&rest _)
+  "Silently save all modified local writable file buffers."
+  (unless (or noninteractive (active-minibuffer-window))
+    (dolist (buf (buffer-list))
+      (with-current-buffer buf
+        (when (and (buffer-modified-p)
+                   (ar/auto-save-local-buffer-p))
+          (let ((inhibit-message t))
+            (save-buffer)))))))
+
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/save-on-focus-out ()
+  "Save modified local buffers when Emacs loses frame focus."
+  (unless (frame-focus-state)
+    (ar/save-modified-local-buffers)))
+
+(setopt auto-save-visited-interval 10
+        auto-save-visited-predicate #'ar/auto-save-local-buffer-p)
+(unless noninteractive
+  (auto-save-visited-mode 1))
+(add-hook 'window-selection-change-functions #'ar/save-modified-local-buffers)
+(add-function :after after-focus-change-function #'ar/save-on-focus-out)
 
 (setq delete-pair-blink-delay 0.1
       delete-pair-push-mark t)
@@ -462,7 +481,7 @@
              evil-ts-obj-slurp
              evil-ts-obj-barf)
   :hook ((prog-mode . ar/evil-ts-obj-maybe-enable)
-         ((LaTeX-mode markdown-mode markdown-ts-mode yaml-mode yaml-ts-mode) . evil-ts-obj-mode)))
+         ((LaTeX-mode markdown-ts-mode yaml-ts-mode) . evil-ts-obj-mode)))
 
 (ar/define-large-file-guard evil-ts-obj-mode)
 
@@ -773,8 +792,7 @@ tramp ssh json yaml toml dap ast"
     (setq-local jinx-local-words ar/jinx-personal-words))
   (dolist (mode '(org-mode
                   LaTeX-mode
-                  markdown-mode
-                  gfm-mode
+                  markdown-ts-mode
                   text-mode))
     (add-hook (intern (format "%s-hook" mode)) #'ar/jinx-personal-words-h))
   :custom
@@ -857,16 +875,9 @@ tramp ssh json yaml toml dap ast"
   :defer t
   :commands (aya-create aya-expand aya-open-line))
 
-(use-package sudo-edit
+(use-package visual-wrap
   :defer t
-  :commands (sudo-edit))
-
-(ar/global-leader
-  "f E" '(sudo-edit :wk "Sudo edit"))
-
-(use-package adaptive-wrap
-  :defer t
-  :hook (visual-line-mode . adaptive-wrap-prefix-mode))
+  :hook (visual-line-mode . visual-wrap-prefix-mode))
 
 (use-package visual-fill-column
   :defer t

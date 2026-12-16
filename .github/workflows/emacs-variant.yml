@@ -1,0 +1,50 @@
+# Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+name: Emacs Home Manager CI (emacs-variant)
+
+on:
+  push:
+    branches:
+      - emacs-variant
+  pull_request:
+    branches:
+      - emacs-variant
+  workflow_dispatch:
+
+concurrency:
+  group: emacs-variant-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  emacs-home-check:
+    name: Emacs Home Manager (lint, eval & batch-load)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            extra-substituters = https://nix-community.cachix.org
+            extra-trusted-public-keys = nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
+
+      - name: Cache Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: emacs-nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'modules/home/emacs/**', 'nix/checks/default.nix', 'nix/checks/contracts/emacs-home-eval.nix', 'nix/checks/artifacts/toolchains.nix') }}
+          restore-prefixes-first-match: emacs-nix-${{ runner.os }}-
+          gc-max-store-size-linux: 4G
+
+      - name: Lint Emacs Nix files
+        run: nix build --no-link --no-write-lock-file --print-build-logs .#checks.x86_64-linux.emacs-nix-lint
+
+      - name: Evaluate standalone Emacs Home Manager contracts
+        run: nix build --no-link --no-write-lock-file --print-build-logs .#checks.x86_64-linux.eval-emacs-home
+
+      - name: Build ar-emacs-config and run Emacs 32.0.50 IGC batch-load check
+        run: nix build --no-link --no-write-lock-file --print-build-logs .#checks.x86_64-linux.emacs-batch-load

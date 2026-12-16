@@ -21,7 +21,8 @@
 (declare-function ar/cape-file-local-h "completion-config")
 (declare-function ar/cape-file-in-string "completion-config")
 (declare-function ar/cape-dabbrev-3 "completion-config")
-(declare-function lsp-completion-at-point "lsp-completion")
+(declare-function eglot-completion-at-point "eglot")
+(declare-function evil-set-initial-state "evil-core")
 
 ;; Orderless: multi-component matching for minibuffer and in-buffer completion.
 (use-package orderless
@@ -189,17 +190,6 @@
   (setq consult-narrow-key "<")
   (define-key consult-narrow-map (vconcat consult-narrow-key "?") #'consult-narrow-help))
 
-(use-package wgrep
-  :defer t
-  :hook (grep-mode . wgrep-setup)
-  :custom
-  (wgrep-auto-save-buffer t)
-  (wgrep-change-readonly-file nil)
-  :config
-  (with-eval-after-load 'grep
-    (evil-set-initial-state 'grep-mode 'normal)
-    (evil-set-initial-state 'grep-edit-mode 'normal)))
-
 (use-package consult-dir
   :after consult
   :commands (consult-dir
@@ -322,7 +312,7 @@
   (add-hook 'minibuffer-setup-hook #'ar/cape-history-local-h)
   (add-hook 'sh-mode-hook #'ar/cape-file-local-h)
   (add-hook 'bash-ts-mode-hook #'ar/cape-file-local-h)
-  (advice-add #'lsp-completion-at-point :around #'cape-wrap-nonexclusive)
+  (advice-add #'eglot-completion-at-point :around #'cape-wrap-nonexclusive)
   (advice-add #'comint-completion-at-point :around #'cape-wrap-nonexclusive)
   (advice-add #'pcomplete-completions-at-point :around #'cape-wrap-nonexclusive))
 
@@ -395,7 +385,14 @@
                         (format "%s -nH --null --no-heading --color=never -e <R> <F>" rg))
     (grep-apply-setting 'grep-find-command (format "%s -nH --null --no-heading --color=never -e " rg))
     (grep-apply-setting 'grep-find-template
-                        (format "find <D> <X> -type f <F> -exec %s -nH --null --no-heading --color=never -e <R> {} +" rg))))
+                        (format "find <D> <X> -type f <F> -exec %s -nH --null --no-heading --color=never -e <R> {} +" rg)))
+  (with-eval-after-load 'evil
+    (evil-set-initial-state 'grep-mode 'normal)
+    (evil-set-initial-state 'grep-edit-mode 'normal)))
+
+(with-eval-after-load 'xref
+  (with-eval-after-load 'evil
+    (evil-set-initial-state 'xref-edit-mode 'normal)))
 
 (provide 'completion-config)
 ;;; completion-config.el ends here

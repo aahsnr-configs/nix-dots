@@ -395,22 +395,6 @@
         "type": "github"
       }
     },
-    "emacs-evil-markdown": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1626852210,
-        "narHash": "sha256-HBBuZ1VWIn6kwK5CtGIvHM1+9eiNiKPH0GUsyvpUVN8=",
-        "owner": "Somelauw",
-        "repo": "evil-markdown",
-        "rev": "8e6cc68af83914b2fa9fd3a3b8472573dbcef477",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Somelauw",
-        "repo": "evil-markdown",
-        "type": "github"
-      }
-    },
     "emacs-evil-quick-diff": {
       "flake": false,
       "locked": {
@@ -1936,7 +1920,6 @@
         "emacs-denote-merge": "emacs-denote-merge",
         "emacs-doom-dashboard": "emacs-doom-dashboard",
         "emacs-doom-snippets": "emacs-doom-snippets",
-        "emacs-evil-markdown": "emacs-evil-markdown",
         "emacs-evil-quick-diff": "emacs-evil-quick-diff",
         "emacs-evil-ts-obj": "emacs-evil-ts-obj",
         "emacs-gptel-quick": "emacs-gptel-quick",

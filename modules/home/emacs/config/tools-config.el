@@ -1,23 +1,15 @@
-;;; tools-config.el --- Jupyter, evaluation, lookup, gptel companions, pdf tooling -*- lexical-binding: t; -*-
+;;; tools-config.el --- Jupyter, evaluation, lookup, gptel companions -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
 ;; Notebooks (ein + emacs-jupyter with Nix-prebuilt zmq), code evaluation
-;; (quickrun + eros), jump-to-definition fallback (dumb-jump), gptel
-;; companion extensions (gptel-quick, gptel-magit, ob-gptel), and PDF
-;; viewing (Nix-prebuilt pdf-tools + epdfinfo).
+;; (quickrun), jump-to-definition fallback (dumb-jump), and gptel companion
+;; extensions (gptel-quick, gptel-magit, ob-gptel).
 
 ;;; Code:
 
 (require 'ar-macros)
-(eval-when-compile (require 'evil))
 
-(declare-function pdf-view-next-line-or-next-page "pdf-view")
-(declare-function pdf-view-previous-line-or-previous-page "pdf-view")
-(declare-function pdf-view-next-page "pdf-view")
-(declare-function pdf-view-previous-page "pdf-view")
-(declare-function pdf-view-scroll-up-or-next-page "pdf-view")
-(declare-function pdf-view-scroll-down-or-previous-page "pdf-view")
 (declare-function jupyter-run-repl "jupyter-repl"
                   (kernel-name &optional repl-name associate-buffer client-class display))
 (declare-function jupyter-connect-repl "jupyter-repl"
@@ -63,18 +55,13 @@
     (add-to-list 'savehist-additional-variables
                  'jupyter-server-kernel-names)))
 
-;; eval: quickrun + eros inline overlays.
+;; eval: quickrun.
 (use-package quickrun
   :defer t
   :commands (quickrun quickrun-region quickrun-replace-region
                       quickrun-compile-only quickrun-shell)
   :custom
   (quickrun-focus-p nil))
-
-(use-package eros
-  :hook (emacs-lisp-mode . eros-mode)
-  :custom
-  (eros-eval-result-prefix "⟹ "))
 
 (ar/global-leader
   "o r" '(quickrun :wk "Run code (quickrun)")
@@ -113,42 +100,6 @@
 (use-package ob-gptel
   :after (gptel org)
   :commands (org-babel-execute:gptel))
-
-;; pdf-tools: epdfinfo is prebuilt by Nix (never compile at runtime).
-(use-package pdf-tools
-  :defer t
-  :commands (pdf-tools-install pdf-tools-install-noverify))
-
-(use-package pdf-view
-  :defer t
-  :mode ("\\.pdf\\'" . pdf-view-mode)
-  :magic ("%PDF" . pdf-view-mode)
-  :custom
-  (pdf-view-display-size 'fit-page)
-  (pdf-view-use-scaling t)
-  (pdf-view-use-imagemagick nil)
-  (pdf-annot-activate-created-annotations t)
-  :config
-  (require 'pdf-info)
-  (when (and (boundp 'pdf-info-epdfinfo-program)
-             (file-exists-p pdf-info-epdfinfo-program))
-    (pdf-tools-install-noverify))
-  (evil-define-key 'normal pdf-view-mode-map
-    "j" #'pdf-view-next-line-or-next-page
-    "k" #'pdf-view-previous-line-or-previous-page
-    "l" #'pdf-view-next-page
-    "h" #'pdf-view-previous-page
-    "/" #'isearch-forward
-    "d" #'pdf-view-scroll-up-or-next-page
-    "u" #'pdf-view-scroll-down-or-previous-page))
-
-(use-package saveplace-pdf-view
-  :after pdf-view)
-
-(use-package org-pdftools
-  :after org
-  :config
-  (org-pdftools-setup-link))
 
 (provide 'tools-config)
 ;;; tools-config.el ends here

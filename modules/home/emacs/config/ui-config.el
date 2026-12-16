@@ -19,7 +19,7 @@
 (declare-function dashboard-open "dashboard")
 (declare-function dashboard-setup-startup-hook "dashboard")
 (declare-function dashboard-insert-startupify-lists "dashboard")
-(declare-function persp-load-state-from-file "persp-mode")
+(declare-function bufferlo-bm-load "bufferlo")
 (declare-function outline-cycle "outline")
 (declare-function outline-show-subtree "outline")
 (declare-function outline-hide-subtree "outline")
@@ -38,37 +38,34 @@
 (defvar dashboard-item-generators)
 (defvar doom-dashboard-set-widget-binding)
 (defvar server-after-make-frame-hook)
+(defvar bookmark-default-file)
 
 (ar/define-large-file-guard colorful-mode)
 (ar/define-large-file-guard rainbow-delimiters-mode)
 (ar/define-large-file-guard hs-minor-mode)
+(ar/define-large-file-guard hs-indentation-mode)
 (ar/define-large-file-guard vimish-fold-mode)
 
-(define-advice treesit-fold-mode (:before-while (&optional arg) guard-lisp-modes)
-  (or (and arg (< (prefix-numeric-value arg) 1))
-      (not (derived-mode-p 'lisp-mode 'emacs-lisp-mode
-                           'lisp-interaction-mode 'lisp-data-mode))))
-(ar/define-large-file-guard treesit-fold-mode)
+;; Theme (load Stylix Flamingo Haze early, falling back to built-in `modus-vivendi').
+(if (require 'base16-stylix-theme nil t)
+    (progn
+      (setq base16-theme-256-color-source 'colors)
+      (load-theme 'base16-stylix t))
+  (load-theme 'modus-vivendi t))
 
-;; Theme (load Stylix Flamingo Haze early before doom-themes/solaire/dashboard init).
-(when (require 'base16-stylix-theme nil t)
-  (setq base16-theme-256-color-source 'colors)
-  (load-theme 'base16-stylix t))
-
-(use-package doom-themes
-  :demand t
-  :custom
-  (doom-themes-enable-bold t)
-  (doom-themes-enable-italic t)
-  (doom-themes-treemacs-theme "doom-atom")
-  :config
-  (doom-themes-visual-bell-config)
-  (doom-themes-treemacs-config)
-  (doom-themes-org-config))
+;; (use-package doom-themes
+;;   :demand t
+;;   :custom
+;;   (doom-themes-enable-bold t)
+;;   (doom-themes-enable-italic t)
+;;   (doom-themes-treemacs-theme "doom-atom")
+;;   :config
+;;   (doom-themes-visual-bell-config)
+;;   (doom-themes-treemacs-config)
+;;   (doom-themes-org-config))
 
 (use-package solaire-mode
   :demand t
-  :after doom-themes
   :hook ((change-major-mode ghostel-mode ghostel-compile-view-mode after-revert
           ediff-prepare-buffer org-capture-mode)
          . turn-on-solaire-mode)
@@ -146,41 +143,17 @@
   (doom-modeline-env-version t)
   (doom-modeline-vcs-icon t)
   (doom-modeline-vcs-max-length 0)
-  (doom-modeline-persp-name t)
-  (doom-modeline-persp-icon t)
+  (doom-modeline-persp-name nil)
+  (doom-modeline-persp-icon nil)
   (doom-modeline-github nil)
   (doom-modeline-mu4e nil)
   (doom-modeline-minor-modes nil)
   :config
   (doom-modeline-mode 1))
 
-(defvar-local ar/saved-mode-line-format nil "Cached modeline format.")
-(defvar-local ar/saved-header-line-format nil "Cached header-line format.")
-(defvar-local ar/saved-tab-line-format nil "Cached tab-line format.")
-
-(define-minor-mode ar/hide-modeline-mode
-  "Conceal the modeline, header-line, and tab-line in specific buffers."
-  :init-value nil
-  :lighter nil
-  (if ar/hide-modeline-mode
-      (progn
-        (unless (eq mode-line-format nil)
-          (setq-local ar/saved-mode-line-format mode-line-format))
-        (unless (eq header-line-format nil)
-          (setq-local ar/saved-header-line-format header-line-format))
-        (unless (eq tab-line-format nil)
-          (setq-local ar/saved-tab-line-format tab-line-format))
-        (setq-local mode-line-format nil
-                    header-line-format nil
-                    tab-line-format nil))
-    (setq-local mode-line-format ar/saved-mode-line-format
-                header-line-format ar/saved-header-line-format
-                tab-line-format ar/saved-tab-line-format))
-  (force-mode-line-update))
-
 (defun ar/enable-hide-modeline ()
-  "Safely enable `ar/hide-modeline-mode' without toggling."
-  (ar/hide-modeline-mode 1))
+  "Safely enable built-in `mode-line-invisible-mode' without toggling."
+  (mode-line-invisible-mode 1))
 
 (dolist (mode '(eshell-mode
                 shell-mode
@@ -221,8 +194,9 @@
   :custom
   (colorful-only-strings 'only-prog)
   (css-fontify-colors nil)
-  :hook ((css-mode scss-mode less-css-mode html-mode web-mode
-          org-mode markdown-mode markdown-ts-mode gfm-mode prog-mode)
+  :hook ((css-mode css-ts-mode scss-mode less-css-mode
+          html-mode html-ts-mode mhtml-ts-mode
+          org-mode markdown-ts-mode prog-mode)
          . colorful-mode))
 
 (use-package rainbow-delimiters
@@ -252,8 +226,7 @@
 (defun ar/fold-toggle ()
   "Toggle code fold at point using the best available folding engine."
   (interactive)
-  (cond ((bound-and-true-p treesit-fold-mode) (treesit-fold-toggle))
-        ((bound-and-true-p outline-minor-mode) (outline-cycle))
+  (cond ((bound-and-true-p outline-minor-mode) (outline-cycle))
         ((bound-and-true-p hs-minor-mode)
          (if (fboundp 'hs-cycle) (hs-cycle) (hs-toggle-hiding)))
         ((fboundp 'vimish-fold-toggle)
@@ -264,8 +237,7 @@
 (defun ar/fold-open ()
   "Open code fold at point."
   (interactive)
-  (cond ((bound-and-true-p treesit-fold-mode) (treesit-fold-open))
-        ((bound-and-true-p outline-minor-mode) (outline-show-subtree))
+  (cond ((bound-and-true-p outline-minor-mode) (outline-show-subtree))
         ((bound-and-true-p hs-minor-mode) (hs-show-block))
         ((fboundp 'vimish-fold-unfold) (vimish-fold-unfold))
         (t (user-error "No foldable region at point"))))
@@ -273,8 +245,7 @@
 (defun ar/fold-close ()
   "Close code fold at point."
   (interactive)
-  (cond ((bound-and-true-p treesit-fold-mode) (treesit-fold-close))
-        ((bound-and-true-p outline-minor-mode) (outline-hide-subtree))
+  (cond ((bound-and-true-p outline-minor-mode) (outline-hide-subtree))
         ((bound-and-true-p hs-minor-mode) (hs-hide-block))
         ((fboundp 'vimish-fold-refold) (vimish-fold-refold))
         (t (user-error "No foldable region at point"))))
@@ -282,8 +253,7 @@
 (defun ar/fold-open-all ()
   "Open all code folds in the current buffer."
   (interactive)
-  (cond ((bound-and-true-p treesit-fold-mode) (treesit-fold-open-all))
-        ((bound-and-true-p outline-minor-mode) (outline-show-all))
+  (cond ((bound-and-true-p outline-minor-mode) (outline-show-all))
         ((bound-and-true-p hs-minor-mode) (hs-show-all))
         ((fboundp 'vimish-fold-unfold-all) (vimish-fold-unfold-all)))
   (message "All folds opened"))
@@ -291,15 +261,18 @@
 (defun ar/fold-close-all ()
   "Close all code folds in the current buffer."
   (interactive)
-  (cond ((bound-and-true-p treesit-fold-mode) (treesit-fold-close-all))
-        ((bound-and-true-p outline-minor-mode) (outline-hide-body))
+  (cond ((bound-and-true-p outline-minor-mode) (outline-hide-body))
         ((bound-and-true-p hs-minor-mode) (hs-hide-all))
         ((fboundp 'vimish-fold-refold-all) (vimish-fold-refold-all)))
   (message "All folds closed"))
 
 (use-package hideshow
   :defer t
-  :commands (hs-toggle-hiding
+  :hook ((prog-mode . hs-minor-mode)
+         ((python-base-mode yaml-ts-mode) . hs-indentation-mode))
+  :commands (hs-minor-mode
+             hs-indentation-mode
+             hs-toggle-hiding
              hs-hide-block
              hs-show-block
              hs-hide-all
@@ -312,15 +285,6 @@
   (hs-display-lines-hidden t)
   (hs-show-indicators t)
   (hs-indicator-type 'fringe))
-
-(use-package treesit-fold
-  :if (treesit-available-p)
-  :demand t
-  :custom
-  (treesit-fold-summary-show t)
-  (treesit-fold-line-count-show t)
-  :config
-  (global-treesit-fold-mode 1))
 
 (defvar evil-vimish-fold-mode-lighter)
 (defvar evil-vimish-fold-target-modes)
@@ -567,11 +531,11 @@
   (if ar/popup-buffer-mode
       (progn
         (setq-local ar/popup--hide-modeline-was-active
-                    (bound-and-true-p ar/hide-modeline-mode))
-        (ar/hide-modeline-mode 1))
+                    (bound-and-true-p mode-line-invisible-mode))
+        (mode-line-invisible-mode 1))
     (when (local-variable-p 'ar/popup--hide-modeline-was-active)
       (unless ar/popup--hide-modeline-was-active
-        (ar/hide-modeline-mode -1))
+        (mode-line-invisible-mode -1))
       (kill-local-variable 'ar/popup--hide-modeline-was-active))))
 
 (defun ar/popup-quit ()
@@ -694,10 +658,10 @@
       'face 'doom-dashboard-bindings-face))))
 
 (defun ar/dashboard-insert-session-shortmenu (&optional _)
-  "Insert the Reload last session button when a saved session exists."
-  (when (file-exists-p (ar/var-file "persp/persp-auto-save"))
+  "Insert the Load saved workspace button when bookmarks exist."
+  (when (file-exists-p bookmark-default-file)
     (ar/dashboard--insert-shortmenu
-     "Reload last session" #'ar/dashboard-load-session "nf-oct-history")))
+     "Load saved workspace" #'ar/dashboard-load-session "nf-oct-history")))
 
 (defun ar/dashboard-insert-agenda-shortmenu (&optional _)
   "Insert the Open org-agenda dashboard button."
@@ -730,9 +694,9 @@
    "Open documentation" #'info-emacs-manual "nf-oct-book"))
 
 (defun ar/dashboard-refresh-items ()
-  "Refresh the dashboard items, including session availability."
+  "Refresh the dashboard items, including saved workspace availability."
   (setq dashboard-items
-        (append (when (file-exists-p (ar/var-file "persp/persp-auto-save"))
+        (append (when (file-exists-p bookmark-default-file)
                   '((session . 1)))
                 '((agenda . 1)
                   (recents . 1)
@@ -833,9 +797,9 @@
       (setq initial-buffer-choice #'dashboard-open))))
 
 (defun ar/dashboard-load-session ()
-  "Restore the last saved persp-mode session from the auto-save file."
+  "Load a saved `bufferlo' workspace bookmark."
   (interactive)
-  (persp-load-state-from-file (ar/var-file "persp/persp-auto-save")))
+  (call-interactively #'bufferlo-bm-load))
 
 (defun ar/dashboard-open-config ()
   "Open the configuration root in Dired."

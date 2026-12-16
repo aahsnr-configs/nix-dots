@@ -43,13 +43,10 @@
       inhibit-default-init t
       native-comp-async-report-warnings-errors 'silent)
 
-;; Match the compile-time LSP_USE_PLISTS="true" set in programs.emacs.overrides.
-(setenv "LSP_USE_PLISTS" "true")
-
 ;; XDG-compliant directory split (immutable Nix store config vs. writable state):
 ;; - `ar/config-dir': editable NixOS module directory (fallback: XDG emacs config dir)
 ;; - `ar/etc-dir':    writable user data (custom.el, abbrev_defs)
-;; - `ar/var-dir':    writable runtime state (histories, caches, org-persist, persp)
+;; - `ar/var-dir':    writable runtime state (histories, caches, org-persist)
 ;; - `eln-cache':     XDG cache dir via `startup-redirect-eln-cache'
 (defvar ar/config-dir
   (file-name-as-directory
@@ -120,7 +117,6 @@
                    (ar/var-file "transient/")
                    (ar/var-file "eshell/")
                    (ar/var-file "org/")
-                   (ar/var-file "persp/")
                    ar/eln-cache-dir))
   (make-directory dir t))
 

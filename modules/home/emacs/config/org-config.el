@@ -25,6 +25,7 @@
 (defvar org-timegrid-org-tag-color-alist)
 (defvar denote-last-path nil)
 (defvar org-capture-templates)
+(defvar org-file-apps)
 
 (require 'ar-nix-env)
 (require 'ar-macros)
@@ -153,6 +154,7 @@
 
 (with-eval-after-load 'org
   (setopt org-list-allow-alphabetical t)
+  (add-to-list 'org-file-apps '("\\.pdf\\'" . "zathura %s"))
   (add-hook 'org-mode-hook #'visual-line-mode)
   (add-hook 'org-mode-hook #'ar/org-setup-yas-parents)
   (defun ar/org-babel-refresh-images ()
@@ -549,13 +551,6 @@
 (use-package org-cliplink
   :defer t
   :commands (org-cliplink))
-
-(use-package ob-async
-  :defer t
-  :after org)
-
-(with-eval-after-load 'ob-async
-  (add-to-list 'ob-async-no-async-languages-alist "jupyter-python"))
 
 (use-package evil-org
   :after org
