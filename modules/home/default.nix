@@ -92,6 +92,10 @@
     ./zoxide
   ];
 
+  # Disable unused River target so Stylix does not set deprecated
+  # `wayland.windowManager.river.settings` when `stylix.autoEnable = true`.
+  stylix.targets.river.enable = false;
+
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
 }
