@@ -1,5 +1,4 @@
-# Nix build outputs, lockfile, & Python bytecode caches
-flake.lock
+# Nix build outputs & Python bytecode caches
 result
 result-*
 __pycache__/

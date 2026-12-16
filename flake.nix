@@ -294,6 +294,11 @@
     apps.${system} =
       cacheApps
       // {
+        disko = {
+          type = "app";
+          program = pkgs.lib.getExe inputs.disko.packages.${system}.disko;
+          meta.description = "Run the flake-pinned Disko CLI without extra GitHub API calls";
+        };
         update-texlive-packages = {
           type = "app";
           program = "${updateTexlivePackages}/bin/update-texlive-packages";
