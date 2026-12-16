@@ -165,6 +165,34 @@ def eval_manifest(manifest_path: Path) -> dict:
     return json.loads(out)
 
 
+# Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+def eval_host_extra_packages(upstream_dir: Path) -> list[str]:
+    """Collect nixDots.texlive.extraPackages across all flake nixosConfigurations."""
+    resolved = upstream_dir.resolve()
+    repo_root = resolved.parents[3] if len(resolved.parents) >= 4 else None
+    if repo_root is None or not (repo_root / "flake.nix").is_file():
+        return []
+    if resolved != (repo_root / "modules/home/texlive/upstream").resolve():
+        return []
+    cmd = [
+        "nix",
+        "--extra-experimental-features",
+        "nix-command flakes",
+        "eval",
+        "--no-write-lock-file",
+        "--json",
+        f"{repo_root}#nixosConfigurations",
+        "--apply",
+        (
+            "hosts: builtins.concatLists ("
+            "map (h: h.config.home-manager.users.ahsan.nixDots.texlive.extraPackages or []) "
+            "(builtins.attrValues hosts))"
+        ),
+    ]
+    out = subprocess.check_output(cmd, text=True)
+    return json.loads(out)
+
+
 def fetch_bytes(url: str, timeout: int = 120, headers: dict[str, str] | None = None) -> bytes:
     req_headers = {"User-Agent": USER_AGENT}
     if headers:
@@ -627,14 +655,41 @@ def parse_tlpdb(text: str) -> dict[str, dict]:
     return records
 
 
+def _expand_collection_members(
+    records: dict[str, dict],
+    root: str,
+    skip_upstream: set[str],
+) -> list[str]:
+    members: list[str] = []
+    seen: set[str] = {root}
+    queue: deque[str] = deque(records[root]["deps"])
+    while queue:
+        dep = queue.popleft()
+        if dep in seen or dep in skip_upstream:
+            continue
+        seen.add(dep)
+        rec = records.get(dep)
+        if rec is None:
+            continue
+        if rec["category"] in {"Collection", "Scheme"}:
+            for sub in rec["deps"]:
+                if sub not in seen and sub not in skip_upstream:
+                    queue.append(sub)
+        else:
+            members.append(dep)
+    return sorted(members)
+
+
 def resolve_packages(
     records: dict[str, dict],
     requested: list[str],
     skip_upstream: set[str],
     script_packages: set[str],
-) -> dict[str, dict]:
+) -> tuple[dict[str, dict], dict[str, list[str]], list[str]]:
     """Resolve requested packages/collections + transitive pure-TeX dependencies."""
     locked: dict[str, dict] = {}
+    collections: dict[str, list[str]] = {}
+    nixpkgs_fallback: set[str] = set()
     visited: set[str] = set()
     requested_set = set(requested)
     queue: deque[str] = deque(requested)
@@ -645,6 +700,7 @@ def resolve_packages(
             continue
         if pkg in skip_upstream:
             if pkg in requested_set:
+                nixpkgs_fallback.add(pkg)
                 print(
                     f"  warning: '{pkg}' is listed in both packages and skipUpstream; keeping on Nixpkgs",
                     file=sys.stderr,
@@ -658,6 +714,8 @@ def resolve_packages(
             continue
 
         if rec["category"] in {"Collection", "Scheme"}:
+            if pkg in requested_set:
+                collections[pkg] = _expand_collection_members(records, pkg, skip_upstream)
             for dep in rec["deps"]:
                 if dep not in visited and dep not in skip_upstream:
                     queue.append(dep)
@@ -666,6 +724,8 @@ def resolve_packages(
         # Skip binary-shipping packages before queueing their transitive deps so
         # pure-TeX macros are not drifted ahead of Nixpkgs-pinned executables.
         if rec["hasBinfiles"] and pkg not in script_packages:
+            if pkg in requested_set:
+                nixpkgs_fallback.add(pkg)
             print(
                 f"  info: keeping '{pkg}' on Nixpkgs (ships CLI binaries; add to scriptPackages + overrides.nix to wrap upstream)",
                 file=sys.stderr,
@@ -722,7 +782,11 @@ def resolve_packages(
 
         locked[pkg] = entry
 
-    return dict(sorted(locked.items()))
+    filtered_collections = {
+        cname: [m for m in members if m in locked]
+        for cname, members in sorted(collections.items())
+    }
+    return dict(sorted(locked.items())), filtered_collections, sorted(nixpkgs_fallback)
 
 
 def _ls_remote_map(url: str, patterns: list[str]) -> dict[str, str]:
@@ -1049,7 +1113,11 @@ def main() -> int:
 
     skip = set(manifest.get("skipUpstream", []))
     script_pkgs = set(manifest.get("scriptPackages", []))
-    packages = resolve_packages(records, manifest.get("packages", []), skip, script_pkgs)
+    host_extra = eval_host_extra_packages(upstream_dir)
+    requested_packages = list(dict.fromkeys([*manifest.get("packages", []), *host_extra]))
+    packages, collections, nixpkgs_fallback = resolve_packages(
+        records, requested_packages, skip, script_pkgs
+    )
     custom = prefetch_custom_sources(
         manifest.get("customSources", {}),
         existing_lock.get("customSources", {}),
@@ -1057,12 +1125,23 @@ def main() -> int:
 
     old_pkgs = existing_lock.get("packages", {})
     old_custom = existing_lock.get("customSources", {})
+    old_collections = existing_lock.get("collections", {})
+    old_fallback = existing_lock.get("nixpkgsFallback", [])
     schema_changed = existing_lock.get("schemaVersion") != SCHEMA_VERSION
     added, updated, metadata_changed, removed = summarize_diff(old_pkgs, packages)
     custom_changed = old_custom != custom
     pkgs_changed = old_pkgs != packages
+    collections_changed = old_collections != collections
+    fallback_changed = old_fallback != nixpkgs_fallback
     archive_gained = archive_url is not None and not existing_lock.get("mirrors", {}).get("archive")
-    any_changed = schema_changed or pkgs_changed or custom_changed or archive_gained
+    any_changed = (
+        schema_changed
+        or pkgs_changed
+        or custom_changed
+        or collections_changed
+        or fallback_changed
+        or archive_gained
+    )
 
     if args.check:
         print(
@@ -1070,6 +1149,8 @@ def main() -> int:
             f"~{len(metadata_changed)} metadata, -{len(removed)} removed, "
             f"schema={'changed' if schema_changed else 'unchanged'}, "
             f"customSources={'changed' if custom_changed else 'unchanged'}, "
+            f"collections={'changed' if collections_changed else 'unchanged'}, "
+            f"nixpkgsFallback={'changed' if fallback_changed else 'unchanged'}, "
             f"archive={'added' if archive_gained else 'unchanged'}",
         )
         for name in added:
@@ -1096,13 +1177,17 @@ def main() -> int:
     if archive_url is not None:
         mirrors["archive"] = archive_url
 
-    lock_data = {
+    lock_data: dict = {
         "schemaVersion": SCHEMA_VERSION,
         "generatedAt": date_str,
         "mirrors": mirrors,
         "packages": packages,
         "customSources": custom,
     }
+    if collections:
+        lock_data["collections"] = collections
+    if nixpkgs_fallback:
+        lock_data["nixpkgsFallback"] = nixpkgs_fallback
 
     write_json_atomic(lock_path, lock_data)
     print(

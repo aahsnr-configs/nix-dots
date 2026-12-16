@@ -30,11 +30,14 @@
   isNewerThanNixpkgs = ps: name: drv:
     !(ps ? ${name}) || parseRev drv.revision > parseRev (ps.${name}.revision or 0);
 
+  preferUpstream = ps: name: drv:
+    !(ps ? ${name}) || parseRev drv.revision >= parseRev (ps.${name}.revision or 0);
+
   resolvePkg = ps: name:
     customPackages.${
       name
     } or (
-      if tlnetPackages ? ${name} && isNewerThanNixpkgs ps name tlnetPackages.${name}
+      if tlnetPackages ? ${name} && preferUpstream ps name tlnetPackages.${name}
       then tlnetPackages.${name}
       else ps.${name} or null
     );
@@ -350,6 +353,58 @@
   customPackages = lib.mapAttrs mkCustomPkg rawCustom;
   upstreamPackages = tlnetPackages // customPackages;
 
+  lockedCollections = lock.collections or {};
+  lockedNixpkgsFallback = lock.nixpkgsFallback or [];
+  skipUpstream = manifest.skipUpstream or [];
+
+  expandRequested = names:
+    lib.unique (
+      lib.concatMap (
+        name: lockedCollections.${name} or [name]
+      )
+      names
+    );
+
+  # Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+  selectFor = ps: extraRequested: let
+    roots = expandRequested ((manifest.packages or []) ++ builtins.attrNames rawCustom ++ extraRequested);
+    lockedRoots = lib.filter (n: tlnetPackages ? ${n} || customPackages ? ${n}) roots;
+    closure = builtins.genericClosure {
+      startSet = map (n: {key = n;}) lockedRoots;
+      operator = item: let
+        deps =
+          if rawPackages ? ${item.key}
+          then rawPackages.${item.key}.deps or []
+          else if rawCustom ? ${item.key}
+          then rawCustom.${item.key}.deps or []
+          else [];
+      in
+        map (d: {key = d;}) (lib.filter (d: tlnetPackages ? ${d} || customPackages ? ${d}) deps);
+    };
+    closureNames = map (x: x.key) closure;
+  in
+    builtins.listToAttrs (
+      lib.filter (e: e.value != null) (
+        map (name: {
+          inherit name;
+          value =
+            customPackages.${
+              name
+            } or (
+              if preferUpstream ps name tlnetPackages.${name}
+              then tlnetPackages.${name}
+              else ps.${name} or null
+            );
+        })
+        closureNames
+      )
+    );
+
+  isLocked = name:
+    tlnetPackages ? ${name}
+    || customPackages ? ${name}
+    || lockedCollections ? ${name};
+
   selectNewerAttrs = ps:
     lib.filterAttrs (isNewerThanNixpkgs ps) tlnetPackages // customPackages;
   selectNewer = ps: lib.attrValues (selectNewerAttrs ps);
@@ -361,6 +416,16 @@ in
   assert lib.assertMsg (invalidSentinelOrder == [])
   "modules/home/texlive/upstream: package names must sort before '${baseSchemeKey}': ${lib.concatStringsSep ", " invalidSentinelOrder}"; {
     packages = upstreamPackages;
-    inherit selectNewerAttrs selectNewer baseSchemeKey;
+    inherit
+      selectNewerAttrs
+      selectNewer
+      selectFor
+      isLocked
+      baseSchemeKey
+      skipUpstream
+      ;
     inherit (manifest) baseScheme;
+    nixpkgsPackages = manifest.nixpkgsPackages or [];
+    nixpkgsFallback = lockedNixpkgsFallback;
+    collections = lockedCollections;
   }

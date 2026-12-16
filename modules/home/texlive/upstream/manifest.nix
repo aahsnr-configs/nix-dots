@@ -1,7 +1,9 @@
 # Declarative upstream TeX Live package manifest.
 #
 # - `baseScheme`: Nixpkgs TeX Live scheme providing compiled C/C++ engines and
-#   fallback packages (`scheme-full` for maximum compatibility).
+#   fallback packages (`scheme-medium` for a compact full-featured base).
+# - `nixpkgsPackages`: additional Nixpkgs TeX Live packages (typically binary-
+#   or helper-coupled packages in `skipUpstream` absent from `baseScheme`).
 # - `skipUpstream`: engine-, kernel-, or binary-coupled packages kept on
 #   Nixpkgs so shared libraries, compiled helpers (`biber`, `latexminted`),
 #   `latex3/latex2e` required bundles, and `fmtutil` formats stay compatible.
@@ -19,7 +21,13 @@
 #   depth 2 (pruning docs/tests/examples/build/hidden dirs) and top-level
 #   `*.tex` files under `subdir` are installed into `$tex/tex/latex/<name>/`).
 {
-  baseScheme = "scheme-full";
+  baseScheme = "scheme-medium";
+
+  nixpkgsPackages = [
+    "biber"
+    "biblatex"
+    "minted"
+  ];
 
   skipUpstream = [
     "texlive.infra"
