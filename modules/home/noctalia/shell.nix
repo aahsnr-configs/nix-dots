@@ -20,6 +20,51 @@
       == "zephyrus"
       || (osConfig.hardware.nvidia.prime.offload.enable or false)
     );
+  lockscreenOutput =
+    if isLaptop
+    then "eDP-1"
+    else "HDMI-A-5";
+  loginBoxId = "lockscreen-login-box@${lockscreenOutput}";
+  lockscreenCardBg = {
+    background = true;
+    background_color = "surface_container";
+    background_opacity = 0.88;
+    background_radius = 12;
+    background_padding = 10;
+  };
+  mkLockscreenWidget = {
+    type,
+    cx,
+    cy,
+    box_width,
+    box_height,
+    settings,
+  }: {
+    inherit type cx cy box_width box_height settings;
+    output = lockscreenOutput;
+    placement_width = 1920.0;
+    placement_height = 1080.0;
+    rotation = 0.0;
+    flip_x = false;
+    flip_y = false;
+  };
+  mkLockscreenSysmon = cy: stat: stat2:
+    mkLockscreenWidget {
+      type = "sysmon";
+      cx = 524.0;
+      inherit cy;
+      box_width = 224.0;
+      box_height = 144.0;
+      settings =
+        lockscreenCardBg
+        // {
+          display = "graph";
+          inherit stat stat2;
+          color = "primary";
+          color2 = "secondary";
+          show_label = true;
+        };
+    };
 in {
   imports = [
     inputs.noctalia.homeModules.default
@@ -275,11 +320,23 @@ in {
         };
       };
 
+      lockscreen = {
+        blur_intensity = 0.65;
+        tint_intensity = 0.25;
+        tint_color = "surface";
+      };
+
       lockscreen_widgets = {
-        enabled = false;
+        enabled = true;
         schema_version = 2;
         widget_order = [
-          "lockscreen-login-box@FALLBACK"
+          "lockscreen_sysmon_cpu"
+          "lockscreen_sysmon_gpu"
+          "lockscreen_sysmon_mem"
+          "lockscreen_clock"
+          "lockscreen_audio_wave"
+          loginBoxId
+          "lockscreen_calendar"
         ];
         grid = {
           cell_size = 16;
@@ -287,12 +344,49 @@ in {
           visible = true;
         };
         widget = {
-          "lockscreen-login-box@FALLBACK" = {
-            output = "FALLBACK";
-            box_height = 196.0;
-            box_width = 810.0;
-            cx = 960.0;
-            cy = 898.0;
+          lockscreen_sysmon_cpu = mkLockscreenSysmon 380.0 "cpu_usage" "cpu_temp";
+          lockscreen_sysmon_gpu = mkLockscreenSysmon 540.0 "gpu_usage" "gpu_temp";
+          lockscreen_sysmon_mem = mkLockscreenSysmon 700.0 "ram_pct" "swap_pct";
+
+          lockscreen_clock = mkLockscreenWidget {
+            type = "clock";
+            cx = 868.0;
+            cy = 497.0;
+            box_width = 400.0;
+            box_height = 378.0;
+            settings =
+              lockscreenCardBg
+              // {
+                clock_style = "digital";
+                format = "{:%H:%M}";
+                center_text = true;
+                color = "on_surface";
+                background_padding = 20;
+              };
+          };
+
+          lockscreen_audio_wave = mkLockscreenWidget {
+            type = "audio_visualizer";
+            cx = 868.0;
+            cy = 644.0;
+            box_width = 400.0;
+            box_height = 84.0;
+            settings = {
+              show_wave = true;
+              mirrored = true;
+              show_when_idle = true;
+              color_1 = "primary";
+              color_2 = "secondary";
+              background = false;
+            };
+          };
+
+          ${loginBoxId} = {
+            output = lockscreenOutput;
+            box_height = 70.0;
+            box_width = 400.0;
+            cx = 868.0;
+            cy = 737.0;
             placement_height = 1080.0;
             placement_width = 1920.0;
             rotation = 0.0;
@@ -300,19 +394,35 @@ in {
             settings = {
               background_color = "surface_container";
               background_opacity = 0.88;
-              background_radius = 12.0;
-              center_password_text = false;
-              input_opacity = 1.0;
-              input_radius = 6.0;
-              layout = "regular";
+              background_radius =
+                if isLaptop
+                then 12
+                else 14;
+              center_password_text = true;
+              input_opacity = 0.85;
+              input_radius = 8;
+              layout = "compact";
               show_caps_lock = true;
-              show_keyboard_layout = true;
-              show_login_button = true;
-              show_media = true;
-              show_session_buttons = true;
-              show_unlock_hint = true;
-              show_weather = true;
+              show_keyboard_layout = false;
+              show_login_button = false;
+              show_password_reveal = false;
+              show_unlock_hint = false;
             };
+          };
+
+          lockscreen_calendar = mkLockscreenWidget {
+            type = "calendar";
+            cx = 1304.0;
+            cy = 540.0;
+            box_width = 408.0;
+            box_height = 464.0;
+            settings =
+              lockscreenCardBg
+              // {
+                show_events = false;
+                show_week_numbers = false;
+                show_events_location = false;
+              };
           };
         };
       };
@@ -352,6 +462,7 @@ in {
       };
 
       shell = {
+        date_format = "%A, %B %d, %Y";
         polkit_agent = true;
         animation.speed = 0.8;
         launcher.app_grid = true;
