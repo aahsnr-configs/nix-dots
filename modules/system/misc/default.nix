@@ -38,7 +38,11 @@
     # GTK/GNOME settings store, FUSE mounts for users (rclone/AppImages), and X11-on-Wayland.
     dconf.enable = true;
     fuse.userAllowOther = true;
-    xwayland.enable = true;
+    xwayland = {
+      enable = true;
+      # Keep defaultFontPath empty so xwayland substitutes from cache.nixos.org instead of rebuilding.
+      defaultFontPath = "";
+    };
 
     # Dynamic linker shim so prebuilt Linux binaries installed by pixi, asdf, and uv
     # (manylinux wheels) run cleanly on NixOS without "No such file or directory" errors.

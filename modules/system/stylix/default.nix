@@ -11,6 +11,10 @@
     # Keep our custom Plymouth boot splash (square_hud in kernel/bootloader.nix)
     # instead of letting Stylix override boot.plymouth.theme with "stylix".
     targets.plymouth.enable = false;
+    # Disable NixOS gtksourceview overlay (forces local rebuilds of gtksourceview4/5,
+    # bazaar, pods, virt-manager, and input-remapper). Home Manager's gtksourceview
+    # target still deploys stylix.xml under ~/.local/share/gtksourceview-*/styles/.
+    targets.gtksourceview.enable = false;
 
     # Distinctive Flamingo Haze palette (Base16 + Base24) inlined from Flamingo-Haze.json.
     # base0D uses Flamingo Pink (mPrimary) so UI accents across GTK, Qt, Hyprland,

@@ -1,4 +1,4 @@
-{pkgs, ...}: {
+{...}: {
   imports = [
     ./apparmor
     ./auditd.nix
@@ -64,7 +64,6 @@
     rtkit.enable = true;
     sudo = {
       execWheelOnly = true;
-      package = pkgs.sudo.override {withInsults = true;};
       extraConfig = ''
         Defaults use_pty
         Defaults timestamp_timeout=5
