@@ -7,8 +7,8 @@
 
 ;;; Code:
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 
 (declare-function too-long-file-p "core-config")
 (declare-function set-fontset-font "fontset")

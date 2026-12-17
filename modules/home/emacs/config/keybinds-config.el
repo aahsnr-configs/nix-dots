@@ -7,8 +7,8 @@
 
 ;;; Code:
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 
 (defvar ar/config-dir)
 

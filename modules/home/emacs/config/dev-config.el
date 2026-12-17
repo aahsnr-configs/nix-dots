@@ -12,7 +12,7 @@
 
 ;;; Code:
 
-(require 'ar-macros)
+(require 'macros-config)
 
 (declare-function eglot-ensure "eglot")
 (declare-function consult-eglot-symbols "consult-eglot")

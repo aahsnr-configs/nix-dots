@@ -1,4 +1,4 @@
-;;; ar-macros.el --- Shared compile-time macros and leader definers -*- lexical-binding: t; -*-
+;;; macros-config.el --- Shared compile-time macros and leader definers -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -54,5 +54,5 @@ finishes loading.  BODY is automatically wrapped in `with-no-warnings'.
     :prefix "SPC m"
     :global-prefix "C-SPC m"))
 
-(provide 'ar-macros)
-;;; ar-macros.el ends here
+(provide 'macros-config)
+;;; macros-config.el ends here

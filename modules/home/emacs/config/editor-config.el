@@ -8,8 +8,8 @@
 
 ;;; Code:
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 (eval-when-compile (require 'transient))
 
 (defvar which-key-replacement-alist)
@@ -264,7 +264,7 @@
   :commands (evil-quick-diff-install evil-quick-diff evil-quick-diff-cancel)
   :hook (prog-mode . ar/evil-quick-diff-install-maybe))
 
-;; general.el leader definers are declared in `ar-macros' for byte-compilation.
+;; general.el leader definers are declared in `macros-config' for byte-compilation.
 (use-package general
   :demand t
   :after evil)

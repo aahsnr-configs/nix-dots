@@ -9,8 +9,8 @@
 
 ;;; Code:
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 (eval-when-compile (require 'transient))
 
 (defvar native-comp-jit-compilation-deny-list)

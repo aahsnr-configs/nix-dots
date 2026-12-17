@@ -18,7 +18,7 @@
         config.lib.stylix.colors.withHashtag));
 
   nixEnvEl = ''
-    ;;; ar-nix-env.el --- Nix-generated Stylix palette and XDG paths -*- lexical-binding: t; -*-
+    ;;; nix-env.el --- Nix-generated Stylix palette and XDG paths -*- lexical-binding: t; -*-
 
     ;;; Commentary:
 
@@ -54,12 +54,12 @@
 
     ${stylixColorDefs}
 
-    (provide 'ar-nix-env)
-    ;;; ar-nix-env.el ends here
+    (provide 'nix-env)
+    ;;; nix-env.el ends here
   '';
 
   configModuleFiles = [
-    "ar-macros.el"
+    "macros-config.el"
     "core-config.el"
     "editor-config.el"
     "ui-config.el"
@@ -75,7 +75,7 @@
 
   configSrc = pkgs.runCommandLocal "ar-emacs-config-src" {} ''
     mkdir -p "$out"
-    cp ${pkgs.writeText "ar-nix-env.el" nixEnvEl} "$out/ar-nix-env.el"
+    cp ${pkgs.writeText "nix-env.el" nixEnvEl} "$out/nix-env.el"
     ${lib.concatStringsSep "\n" (map (file: ''
         cp ${./config + "/${file}"} "$out/${file}"
       '')
@@ -131,7 +131,7 @@ in {
   };
 
   xdg.configFile = {
-    "emacs/ar-nix-env.el".text = nixEnvEl;
+    "emacs/nix-env.el".text = nixEnvEl;
     "emacs/early-init.el".source = ./config/early-init.el;
     "emacs/init.el".source = ./config/init.el;
   };

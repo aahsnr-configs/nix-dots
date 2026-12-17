@@ -131,7 +131,7 @@
     assert emacsHm.services.emacs.enable;
     assert emacsHm.services.emacs.defaultEditor;
     assert !(emacsHm.home.sessionVariables ? LSP_USE_PLISTS);
-    assert emacsHm.xdg.configFile ? "emacs/ar-nix-env.el";
+    assert emacsHm.xdg.configFile ? "emacs/nix-env.el";
     assert emacsHm.xdg.configFile ? "emacs/early-init.el";
     assert emacsHm.xdg.configFile ? "emacs/init.el";
     assert builtins.elem "ar-emacs-config" installedNames;

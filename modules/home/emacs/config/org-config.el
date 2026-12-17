@@ -27,8 +27,8 @@
 (defvar org-capture-templates)
 (defvar org-file-apps)
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 (require 'cl-lib)
 (require 'subr-x)
 

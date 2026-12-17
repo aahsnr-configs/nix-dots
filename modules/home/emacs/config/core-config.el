@@ -9,8 +9,8 @@
 
 ;;; Code:
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 
 (declare-function windmove-find-other-window "windmove")
 (declare-function pgtk-use-im-context "pgtk")

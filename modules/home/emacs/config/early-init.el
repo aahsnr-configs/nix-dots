@@ -9,7 +9,7 @@
 
 ;;; Code:
 
-;; Load Nix-generated Stylix palette and XDG fallback paths (`ar-nix-env.el').
+;; Load Nix-generated Stylix palette and XDG fallback paths (`nix-env.el').
 ;; Loaded relative to this file because `site-start.el' has not added Nix
 ;; site-lisp packages to `load-path' yet during early-init.
 (defvar ar/nix-emacs-repo-dir)
@@ -19,12 +19,12 @@
 (defvar ar/nix-eln-cache-dir)
 
 (let ((env-file (and (or load-file-name buffer-file-name)
-                     (expand-file-name "ar-nix-env"
+                     (expand-file-name "nix-env"
                                        (file-name-directory
                                         (or load-file-name buffer-file-name))))))
   (if (and env-file (file-readable-p (concat env-file ".el")))
       (load env-file nil 'nomessage)
-    (require 'ar-nix-env)))
+    (require 'nix-env)))
 
 ;; GC deferral: on Emacs IGC (MPS incremental/generational GC, `(featurep 'mps)`),
 ;; `gc-cons-threshold' and `gc-cons-percentage' have no effect and `gcmh' is not used.

@@ -196,7 +196,7 @@ in {
       export XDG_DATA_HOME="$HOME/.local/share"
       export XDG_STATE_HOME="$HOME/.local/state"
       mkdir -p "$XDG_CONFIG_HOME/emacs" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
-      cp "${emacsHm.xdg.configFile."emacs/ar-nix-env.el".source}" "$XDG_CONFIG_HOME/emacs/ar-nix-env.el"
+      cp "${emacsHm.xdg.configFile."emacs/nix-env.el".source}" "$XDG_CONFIG_HOME/emacs/nix-env.el"
       cp "${emacsHm.xdg.configFile."emacs/early-init.el".source}" "$XDG_CONFIG_HOME/emacs/early-init.el"
       cp "${emacsHm.xdg.configFile."emacs/init.el".source}" "$XDG_CONFIG_HOME/emacs/init.el"
       emacs --batch \

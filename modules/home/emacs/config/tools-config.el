@@ -8,7 +8,7 @@
 
 ;;; Code:
 
-(require 'ar-macros)
+(require 'macros-config)
 
 (declare-function jupyter-run-repl "jupyter-repl"
                   (kernel-name &optional repl-name associate-buffer client-class display))
