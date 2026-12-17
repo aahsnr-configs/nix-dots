@@ -358,10 +358,10 @@
         ("q" "Quit Dirvish" dirvish-quit)
         ("<escape>" "" transient-quit-one :format " ")]])))
 
-(autoload #'dirvish-copy-file-true-path "dirvish-extras" nil t)
-(autoload #'dirvish-copy-remote-path "dirvish-extras" nil t)
-(autoload #'dirvish-emerge-next-group "dirvish-emerge" nil t)
-(autoload #'dirvish-emerge-previous-group "dirvish-emerge" nil t)
+(autoload 'dirvish-copy-file-true-path "dirvish-extras" nil t)
+(autoload 'dirvish-copy-remote-path "dirvish-extras" nil t)
+(autoload 'dirvish-emerge-next-group "dirvish-emerge" nil t)
+(autoload 'dirvish-emerge-previous-group "dirvish-emerge" nil t)
 
 (with-eval-after-load 'dirvish
   (general-define-key
@@ -724,6 +724,7 @@
 (defun ar/workspace-project-switch ()
   "Open a project in a new isolated workspace tab."
   (interactive)
+  (require 'project)
   (let* ((directory (project-prompt-project-dir))
          (name (file-name-nondirectory (directory-file-name directory))))
     (tab-new)
@@ -780,7 +781,7 @@
       (set-window-configuration ar/ediff-window-config)
       (setq ar/ediff-window-config nil)))
   (add-hook 'ediff-before-setup-hook #'ar/ediff-save-window-config)
-  (add-hook 'ediff-quit-hook #'ar/ediff-restore-window-config)
+  (add-hook 'ediff-quit-hook #'ar/ediff-restore-window-config t)
   (with-eval-after-load 'transient
     (defun ar/ediff-title ()
       "Title line for `ar/ediff-transient'."

@@ -312,8 +312,8 @@
   :config
   (global-evil-vimish-fold-mode 1))
 
-(autoload #'evil-vimish-fold/create "evil-vimish-fold" nil t)
-(autoload #'evil-vimish-fold/create-line "evil-vimish-fold" nil t)
+(autoload 'evil-vimish-fold/create "evil-vimish-fold" nil t)
+(autoload 'evil-vimish-fold/create-line "evil-vimish-fold" nil t)
 
 (general-define-key
  :states 'motion

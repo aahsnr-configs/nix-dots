@@ -161,7 +161,7 @@
 ;; Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
 ;; Bind gc/M-; explicitly instead of calling `evilnc-default-hotkeys', which
 ;; would claim `,` prefixes (colliding with `evil-snipe-override-mode') and
-;; `C-c {l,c,p}` (colliding with `lsp-ui' and `hl-todo').
+;; `C-c {l,c,p}` (colliding with `hl-todo' and mode-local `C-c' bindings).
 (use-package evil-nerd-commenter
   :after evil
   :commands (evilnc-comment-operator
@@ -379,7 +379,8 @@
      ((nth 3 ppss)
       (let ((start (nth 8 ppss)))
         (goto-char start)
-        (unless (memq (char-after) '(?\" ?\|))
+        (unless (and (char-after)
+                     (memq (char-syntax (char-after)) '(?\" ?\|)))
           (forward-char 1))
         (delete-pair 1)))
      (t
@@ -434,9 +435,9 @@
                                      suffix)))
            (doc (format "Jump to %s %s node." (if previous "previous" "next") node)))
       (defalias cmd-name
-        `(lambda ()
-           (interactive)
-           (evil-textobj-tree-sitter-goto-textobj ,node ,previous))
+        (lambda ()
+          (interactive)
+          (evil-textobj-tree-sitter-goto-textobj node previous))
         doc)
       (general-define-key
        :states '(normal visual motion)
@@ -464,8 +465,8 @@
 (defun ar/evil-ts-obj-maybe-enable ()
   "Enable `evil-ts-obj-mode' in prog modes, excluding Lisp/Makefile/snippet/ron."
   (unless (derived-mode-p
-           'emacs-lisp-mode 'lisp-mode
-           'makefile-mode 'snippet-mode 'ron-mode)
+           'emacs-lisp-mode 'lisp-interaction-mode 'lisp-mode
+           'makefile-mode 'makefile-ts-mode 'snippet-mode 'ron-mode)
     (evil-ts-obj-mode)))
 
 (use-package evil-ts-obj
@@ -526,15 +527,17 @@
 
 (defun ar/treesit-goto-next-thing (thing)
   "Jump to the start of the next tree-sitter THING after point."
-  (when-let* ((node (ignore-errors
-                      (treesit-thing-next (min (point-max) (1+ (point))) thing))))
-    (goto-char (treesit-node-start node))))
+  (require 'treesit)
+  (when (treesit-parser-list)
+    (when-let* ((node (treesit-thing-next (min (point-max) (1+ (point))) thing)))
+      (goto-char (treesit-node-start node)))))
 
 (defun ar/treesit-goto-prev-thing (thing)
   "Jump to the start of the previous tree-sitter THING before point."
-  (when-let* ((node (ignore-errors
-                      (treesit-thing-prev (max (point-min) (1- (point))) thing))))
-    (goto-char (treesit-node-start node))))
+  (require 'treesit)
+  (when (treesit-parser-list)
+    (when-let* ((node (treesit-thing-prev (max (point-min) (1- (point))) thing)))
+      (goto-char (treesit-node-start node)))))
 
 (general-define-key
  :states '(normal visual motion)

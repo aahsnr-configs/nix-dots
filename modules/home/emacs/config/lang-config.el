@@ -10,6 +10,7 @@
 (defvar json-ts-mode-map)
 (defvar python-shell-virtualenv-root)
 (declare-function LaTeX-math-mode "latex")
+(declare-function TeX-fold-mode "tex-fold")
 
 ;; data
 (use-package csv-mode

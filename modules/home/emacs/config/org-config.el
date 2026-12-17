@@ -654,11 +654,11 @@
   (advice-add #'org-src--construct-edit-buffer-name
               :override #'ar/org-src-simplify-buffer-name))
 
-(autoload #'denote-org-capture "denote" nil t)
-(autoload #'denote-rename-file-keywords "denote" nil t)
-(autoload #'denote-dired "denote" nil t)
-(autoload #'denote-sequence-reparent "denote-sequence" nil t)
-(autoload #'list-denotes "denote-menu" nil t)
+(autoload 'denote-org-capture "denote" nil t)
+(autoload 'denote-rename-file-keywords "denote" nil t)
+(autoload 'denote-dired "denote" nil t)
+(autoload 'denote-sequence-reparent "denote-sequence" nil t)
+(autoload 'list-denotes "denote-menu" nil t)
 
 ;; Denote notes leader tree (SPC n).
 (ar/global-leader

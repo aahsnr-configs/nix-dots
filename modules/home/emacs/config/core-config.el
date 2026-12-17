@@ -382,7 +382,7 @@ pick up updated store derivations."
              ar/electric-indent-words-regexp
              (not (nth 8 (syntax-ppss))))
     (save-excursion
-      (backward-word)
+      (skip-syntax-backward "w_")
       (looking-at-p ar/electric-indent-words-regexp))))
 
 (add-hook 'electric-indent-functions #'ar/electric-indent-words-fn)

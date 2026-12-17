@@ -16,6 +16,7 @@
                   (file &optional repl-name associate-buffer client-class display))
 (declare-function jupyter-server-list-kernels "jupyter-server" (server))
 (declare-function jupyter-repl-associate-buffer "jupyter-repl" (client))
+(declare-function gptel-magit-install "gptel-magit")
 (defvar savehist-additional-variables)
 
 ;; ein: Jupyter notebooks inside Emacs.
@@ -47,8 +48,8 @@
   (jupyter-eval-use-overlays t)
   (jupyter-repl-history-maximum-length 1000))
 
-(autoload #'org-babel-jupyter-scratch-buffer "ob-jupyter" nil t)
-(autoload #'jupyter-org-toggle-request-queuing "jupyter-org-client" nil t)
+(autoload 'org-babel-jupyter-scratch-buffer "ob-jupyter" nil t)
+(autoload 'jupyter-org-toggle-request-queuing "jupyter-org-client" nil t)
 
 (with-eval-after-load 'jupyter-server
   (with-eval-after-load 'savehist
