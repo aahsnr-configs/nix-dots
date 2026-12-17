@@ -85,6 +85,7 @@
                     grep
                     xref
                     flymake
+                    eldoc-popup
                     treemacs-scope))
       (require feat))
 
@@ -92,6 +93,12 @@
       (error "Expected treemacs 'Frames scope type"))
 
     (dolist (fn '(ar/flymake-toggle-inline-diagnostic
+                  ar/eldoc-hover
+                  ar/eldoc-popup-hide
+                  ar/eldoc-popup-scroll-up
+                  ar/eldoc-popup-scroll-down
+                  ar/eldoc-popup--display
+                  set-frame-size-and-position-pixelwise
                   flymake--update-current-eol-overlay
                   ar/consult-buffer-all
                   tab-bar-history-back

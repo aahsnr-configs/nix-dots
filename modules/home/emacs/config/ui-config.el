@@ -438,7 +438,7 @@
     ("^\\*.*eshell.*\\*$"      :size 0.30 :select t :quit nil)
     ("^\\*.*shell.*\\*$"       :size 0.30 :select t :quit nil)
     ("^\\*.*terminal.*\\*$"    :size 0.30 :select t :quit nil)
-    ("^\\*eldoc\\*$"           :size 0.30 :select nil :quit t)
+    ("^\\*eldoc\\(?: for .*\\)?\\*$" :size 0.30 :select nil :quit t)
     ("^\\*ruff-fix\\*$"        :size 0.30 :select nil :quit t)
     ("^\\*vc-.*\\*$"           :size 0.40 :select t :quit t)
     ("^\\*diff-hl\\*$"         :size 0.30 :select t :quit t)

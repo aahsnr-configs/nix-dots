@@ -609,7 +609,7 @@
                 "^\\*Backtrace\\*$"
                 "^\\*Warnings\\*$"
                 "^\\*tramp/.*\\*$"
-                "^\\*eldoc\\*$"))
+                "^\\*eldoc\\(?: for .*\\)?\\*$"))
     (add-to-list 'ibuffer-maybe-show-predicates rx))
   (setq ibuffer-formats
         `((mark modified read-only locked " "

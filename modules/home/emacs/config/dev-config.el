@@ -14,12 +14,15 @@
 
 (require 'macros-config)
 
+(declare-function ar/eldoc-hover "eldoc-popup")
+(declare-function ar/eldoc-popup--display "eldoc-popup")
 (declare-function eglot-ensure "eglot")
 (declare-function consult-eglot-symbols "consult-eglot")
 (declare-function flymake--update-current-eol-overlay "flymake")
 
 (defvar eglot-mode-map)
 (defvar eglot-server-programs)
+(defvar eldoc-display-functions)
 (defvar flymake--eol-current-overlay)
 
 ;; Tree-sitter: use Nix-bundled grammars without overwriting `treesit-extra-load-path'.
@@ -84,12 +87,18 @@
   :config
   (define-key eglot-mode-map [remap xref-find-apropos] #'consult-eglot-symbols))
 
-;; Built-in ElDoc: keep echo area single-line while typing; full docs via `K'.
+;; Built-in ElDoc: keep echo area single-line while typing; PGTK child-frame on `K'.
+(autoload 'ar/eldoc-hover "eldoc-popup" nil t)
+
 (use-package eldoc
   :defer t
   :custom
   (eldoc-echo-area-use-multiline-p nil)
-  (eldoc-echo-area-prefer-doc-buffer t))
+  (eldoc-echo-area-prefer-doc-buffer t)
+  :config
+  (require 'eldoc-popup)
+  (setq eldoc-display-functions
+        '(eldoc-display-in-echo-area ar/eldoc-popup--display)))
 
 ;; Diagnostics: built-in flymake with manual-only Emacs 32 inline diagnostics.
 (defvar ar/flymake--manual-inline-request nil
@@ -208,6 +217,7 @@
   "c E"   '(flymake-show-project-diagnostics :wk "Project diagnostics")
   "c B"   '(flymake-show-buffer-diagnostics :wk "Buffer diagnostics")
   "c I"   '(ar/flymake-toggle-inline-diagnostic :wk "Toggle inline diagnostic")
+  "c K"   '(eldoc-doc-buffer :wk "ElDoc buffer")
   "c !"   '(flymake-start :wk "Force diagnostics run")
   "c H"   '(eglot-inlay-hints-mode :wk "Toggle inlay hints")
   "c T"   '(eglot-semantic-tokens-mode :wk "Toggle semantic tokens")
@@ -237,7 +247,7 @@
 
 (general-define-key
  :states 'normal
- "K" #'eldoc
+ "K" #'ar/eldoc-hover
  "<f2>" #'refactor-rename)
 
 (provide 'dev-config)

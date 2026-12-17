@@ -60,6 +60,7 @@
 
   configModuleFiles = [
     "macros-config.el"
+    "eldoc-popup.el"
     "core-config.el"
     "editor-config.el"
     "ui-config.el"
