@@ -4,8 +4,8 @@
 #   8-hourly upstream MELPA / GNU ELPA / NonGNU ELPA package sets (`epkgs`).
 # - `nativePackageNames`: C/C++/Zig Emacs modules built by Nix/emacs-overlay so
 #   shared libraries (enchant-2, zeromq, libghostty-vt) link cleanly.
-# - `mkCustomPackages`: builds the 8 upstream GitHub packages absent from
-#   MELPA / GNU ELPA / NonGNU ELPA via `epkgs.melpaBuild`, pinned in `flake.lock`.
+# - `mkCustomPackages`: builds the 9 upstream GitHub packages absent from
+#   our pinned MELPA / GNU ELPA / NonGNU ELPA sets via `epkgs.melpaBuild`, pinned in `flake.lock`.
 {
   inputs,
   lib,
@@ -141,7 +141,7 @@
     "gptel-magit"
 
     # Tools: notebooks, evaluation, lookup
-    "ein"
+    "code-cells"
     "quickrun"
     "dumb-jump"
     "request"
@@ -208,6 +208,11 @@
           exit 1
         fi
       '';
+    };
+    emjupy = {
+      repo = "mathren/emjupy";
+      requires = ["websocket"];
+      files = ''("src/*.el" "src/*.py" (:exclude "src/quicktry.el" "src/emjupy-pkg.el"))'';
     };
     evil-quick-diff = {
       repo = "rgrinberg/evil-quick-diff";

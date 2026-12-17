@@ -454,8 +454,11 @@
     ("^\\*Gemini"              :ignore t)
     ("^\\*agent-shell"         :ignore t)
     ("^\\*ielm\\*$"            :ignore t)
+    ("^\\*emjupy traceback\\*$" :size 0.35 :select t :quit t)
+    ("^\\*emjupy status\\*$"    :size 0.35 :select t :quit t)
+    ("^\\*emjupy variables\\*$" :size 0.35 :select nil :quit t)
     ("^\\*dape-"               :ignore t)
-    ("^\\*ein:"                :ignore t)
+    ("^\\*emjupy"              :ignore t)
     ("^\\*"                    :size 0.30 :select nil :quit t))
   "Ordered popup rules: (MATCHER . PLIST)."
   :type '(repeat sexp)

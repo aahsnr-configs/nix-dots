@@ -110,20 +110,22 @@
   "o a a" '(ar/llm-gptel-add :wk "Add Gemini context")
   "o a ?" '(ar/llm-check-prerequisites :wk "Check Gemini tools"))
 
-;; Jupyter REPLs, kernel servers, and EIN notebooks.
+;; Jupyter REPLs, code-cells, emjupy notebooks, and HTML viewer.
 (ar/global-leader
   "o j"   '(:ignore t :wk "Jupyter")
   "o j r" '(jupyter-run-repl :wk "Run kernel REPL")
   "o j c" '(jupyter-connect-repl :wk "Connect to kernel")
   "o j s" '(jupyter-server-list-kernels :wk "Manage server kernels")
   "o j a" '(jupyter-repl-associate-buffer :wk "Associate buffer with REPL")
-  "o j n" '(ein:run :wk "Start local notebook server")
-  "o j l" '(ein:login :wk "Connect to notebook server")
-  "o j R" '(ein:run-remote :wk "Connect to remote notebook server")
-  "o j b" '(ein:notebooklist-open :wk "Open notebook list")
-  "o j x" '(ein:stop :wk "Stop notebook server"))
+  "o j o" '(ar/emjupy-open-ipynb :wk "Open .ipynb in emjupy")
+  "o j l" '(emjupy-login :wk "Login to Jupyter server")
+  "o j d" '(emjupy-server-dashboard :wk "Server dashboard (emjupy)")
+  "o j b" '(emjupy-switch-notebook :wk "Switch emjupy notebook")
+  "o j n" '(emjupy-create-new-notebook :wk "New emjupy notebook")
+  "o j S" '(emjupy-status :wk "emjupy status")
+  "o j h" '(ar/jupyter-html-clean-cache :wk "Clean HTML output cache"))
 
-;; Python evaluation and REPL controls under SPC m.
+;; Python evaluation, code-cells, and REPL controls under SPC m.
 (with-eval-after-load 'python
   (general-define-key
    :states '(normal insert visual emacs)
@@ -144,9 +146,26 @@
    "h" '(jupyter-inspect-at-point :wk "Inspect at point")
    "o" '(jupyter-eval-remove-overlays :wk "Clear result overlays")
    "k" '(jupyter-repl-restart-kernel :wk "Restart kernel")
-   "x" '(jupyter-repl-interrupt-kernel :wk "Interrupt kernel")))
+   "x" '(jupyter-repl-interrupt-kernel :wk "Interrupt kernel")
+   "m" '(code-cells-mode :wk "Toggle code-cells mode")
+   "n" '(code-cells-forward-cell :wk "Next cell")
+   "p" '(code-cells-backward-cell :wk "Previous cell")
+   "N" '(code-cells-move-cell-down :wk "Move cell down")
+   "P" '(code-cells-move-cell-up :wk "Move cell up")
+   "RET" '(code-cells-eval-and-step :wk "Eval cell & step")
+   "v" '(code-cells-eval :wk "Eval cell/region")
+   "A" '(code-cells-eval-above :wk "Eval cells above")
+   "B" '(code-cells-eval-below :wk "Eval cells below")
+   "J" '(ar/emjupy-open-ipynb :wk "Open .ipynb in emjupy")))
 
-;; Jupyter Org Babel controls.
+(with-eval-after-load 'code-cells
+  (general-define-key
+   :states '(normal visual motion)
+   :keymaps 'code-cells-mode-map
+   "]j" #'code-cells-forward-cell
+   "[j" #'code-cells-backward-cell))
+
+;; Jupyter Org Babel and loopback HTML viewer controls.
 (with-eval-after-load 'org
   (general-define-key
    :states '(normal insert visual emacs)
@@ -155,7 +174,68 @@
    :global-prefix "C-SPC m"
    "j" '(:ignore t :wk "Jupyter")
    "j s" '(org-babel-jupyter-scratch-buffer :wk "Jupyter scratch buffer")
-   "j q" '(jupyter-org-toggle-request-queuing :wk "Toggle request queue")))
+   "j q" '(jupyter-org-toggle-request-queuing :wk "Toggle request queue")
+   "j v" '(ar/jupyter-html-open-at-point :wk "Open HTML output at point")
+   "j V" '(ar/jupyter-html-toggle-auto-open :wk "Toggle HTML auto-open")
+   "j x" '(ar/jupyter-html-stop-server :wk "Stop HTML viewer server")))
+
+;; emjupy notebook and server dashboard Evil bindings.
+(with-eval-after-load 'emjupy-mode
+  (general-define-key
+   :states '(normal insert visual emacs)
+   :keymaps 'emjupy-mode-map
+   :prefix "SPC m"
+   :global-prefix "C-SPC m"
+   "RET" '(emjupy-execute-cell-and-goto-next :wk "Run cell & next")
+   "e" '(emjupy-execute-cell-and-goto-next :wk "Run cell & next")
+   "E" '(emjupy-execute-cell-at-point :wk "Run cell (stay)")
+   "n" '(emjupy-next-cell :wk "Next cell")
+   "p" '(emjupy-previous-cell :wk "Previous cell")
+   "a" '(emjupy-insert-cell-above :wk "Insert cell above")
+   "b" '(emjupy-insert-cell-below :wk "Insert cell below")
+   "d" '(emjupy-delete-cell :wk "Delete cell")
+   "t" '(emjupy-cycle-cell-type :wk "Cycle cell type")
+   "s" '(emjupy-split-cell :wk "Split cell")
+   "j" '(emjupy-join-cell-above :wk "Join cell above")
+   "N" '(emjupy-move-cell-down :wk "Move cell down")
+   "P" '(emjupy-move-cell-up :wk "Move cell up")
+   "'" '(emjupy-edit-cell-externally :wk "Edit code in shadow/Eglot")
+   "f" '(emjupy-open-output :wk "Open figure/widget window")
+   "o" '(emjupy-toggle-cell-output :wk "Toggle cell output")
+   "i" '(emjupy-toggle-cell-code :wk "Toggle cell code")
+   "l" '(emjupy-clear-cell-output :wk "Clear cell output")
+   "L" '(emjupy-clear-all-outputs :wk "Clear all outputs")
+   "q" '(emjupy-toc :wk "Toggle outline TOC")
+   "w" '(emjupy-save-notebook :wk "Save notebook")
+   "k" '(emjupy-restart-kernel :wk "Restart kernel")
+   "x" '(emjupy-interrupt-kernel :wk "Interrupt kernel")
+   "r" '(emjupy-reconnect-kernel :wk "Reconnect kernel")
+   "K" '(emjupy-connect-kernel-interactive :wk "Select/switch kernel")
+   "S" '(emjupy-status :wk "Notebook status")
+   "?" '(emjupy-menu :wk "emjupy menu")
+   "X" '(emjupy-export-py :wk "Export to percent .py")
+   "T" '(emjupy-trust-notebook :wk "Trust notebook")
+   "D" '(emjupy-lsp-diagnose :wk "Diagnose LSP"))
+  (general-define-key
+   :states '(normal visual motion)
+   :keymaps 'emjupy-mode-map
+   "]j" #'emjupy-next-cell
+   "[j" #'emjupy-previous-cell
+   "S-<return>" #'emjupy-execute-cell-at-point))
+
+(with-eval-after-load 'emjupy-dashboard
+  (general-define-key
+   :states 'normal
+   :keymaps 'emjupy-list-mode-map
+   "RET" #'emjupy-list-open
+   "^" #'emjupy-list-up
+   "r" #'emjupy-list-refresh
+   "gr" #'emjupy-list-refresh
+   "x" #'emjupy-list-kill-kernel
+   "X" #'emjupy-list-kill-all-kernels
+   "d" #'emjupy-list-dired
+   "n" #'emjupy-create-new-notebook
+   "q" #'quit-window))
 
 ;; Global zoom bindings (ui-config).
 (general-define-key

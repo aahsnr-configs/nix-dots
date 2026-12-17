@@ -45,6 +45,9 @@
 (defun ar/eglot-ensure-maybe ()
   "Start Eglot for the current buffer unless its mode is excluded."
   (unless (or noninteractive
+              (and buffer-file-name
+                   (string-prefix-p ".emjupy_"
+                                    (file-name-nondirectory buffer-file-name)))
               (apply #'derived-mode-p ar/eglot-excluded-modes))
     (eglot-ensure)))
 

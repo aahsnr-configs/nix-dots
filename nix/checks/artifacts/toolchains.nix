@@ -75,6 +75,9 @@
                     refactor
                     consult-eglot
                     bufferlo
+                    code-cells
+                    emjupy
+                    jupyter-html
                     json-ts-mode
                     yaml-ts-mode
                     markdown-ts-mode
@@ -125,7 +128,21 @@
                   bufferlo-ibuffer
                   bufferlo-bm-frame-save
                   bufferlo-bm-frame-load
-                  bufferlo-bm-load))
+                  bufferlo-bm-load
+                  code-cells-mode
+                  code-cells-eval
+                  ar/code-cells-mode-maybe
+                  ar/code-cells-guess-mode
+                  emjupy-login
+                  emjupy-open-this-notebook
+                  emjupy-server-dashboard
+                  ar/emjupy-open-ipynb
+                  ar/jupyter-html-open-file
+                  ar/jupyter-html-open-at-point
+                  ar/jupyter-html-toggle-auto-open
+                  ar/jupyter-html-stop-server
+                  ar/jupyter-html-clean-cache
+                  httpd/jupyter-html))
       (unless (fboundp fn)
         (error "Missing expected function: %s" fn)))
 

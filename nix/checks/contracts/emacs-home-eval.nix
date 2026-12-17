@@ -75,6 +75,7 @@
   ep = pkgs.emacsPackagesFor emacsHm.programs.emacs.package;
   installed = emacsHm.programs.emacs.finalPackage.deps.explicitRequires;
   installedNames = map (x: x.pname or x.name or "") installed;
+  homePkgNames = map (x: x.pname or x.name or "") emacsHm.home.packages;
   findPkg = name: builtins.head (builtins.filter (x: (x.pname or "") == name) installed);
 
   removedPackages = [
@@ -88,6 +89,7 @@
     "consult-lsp"
     "doom-themes"
     "edit-indirect"
+    "ein"
     "elisp-def"
     "eros"
     "evil-markdown"
@@ -136,9 +138,14 @@
     assert emacsHm.xdg.configFile ? "emacs/init.el";
     assert builtins.elem "ar-emacs-config" installedNames;
     assert builtins.elem "bufferlo" installedNames;
+    assert builtins.elem "code-cells" installedNames;
     assert builtins.elem "consult-eglot" installedNames;
+    assert builtins.elem "emjupy" installedNames;
     assert (findPkg "bufferlo").drvPath == ep.elpaPackages.bufferlo.drvPath;
+    assert (findPkg "code-cells").drvPath == ep.melpaPackages.code-cells.drvPath;
     assert (findPkg "consult-eglot").drvPath == ep.melpaPackages.consult-eglot.drvPath;
+    assert builtins.elem "jupyter-html-viewer" homePkgNames;
+    assert builtins.elem "jupytext" homePkgNames;
     assert builtins.all (name: !(builtins.elem name installedNames)) removedPackages;
       pkgs.runCommandLocal "eval-emacs-home" {} ''
         echo "EMACS_HOME_EVAL_OK" > "$out"

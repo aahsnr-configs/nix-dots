@@ -68,7 +68,7 @@
       # C/native-comp rebuilds.
     };
 
-    # Upstream GitHub pins for the 8 Emacs packages absent from MELPA / GNU ELPA / NonGNU ELPA.
+    # Upstream GitHub pins for the 9 Emacs packages absent from our pinned MELPA / GNU ELPA / NonGNU ELPA sets.
     emacs-denote-merge = {
       url = "github:protesilaos/denote-merge";
       flake = false;
@@ -79,6 +79,10 @@
     };
     emacs-doom-snippets = {
       url = "github:doomemacs/snippets";
+      flake = false;
+    };
+    emacs-emjupy = {
+      url = "github:mathren/emjupy";
       flake = false;
     };
     emacs-evil-quick-diff = {
