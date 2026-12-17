@@ -1,23 +1,16 @@
-# NixOS display manager module for Noctalia Greeter.
+# NixOS display manager module for Noctalia Greeter (uses nixpkgs built-in module
+# so `pkgs.noctalia-greeter` substitutes cleanly from cache.nixos.org).
 # Imported from modules/system/default.nix because greetd, Polkit, and
 # AccountsService are system-level services.
-{
-  config,
-  inputs,
-  ...
-}: let
+{config, ...}: let
   c = config.lib.stylix.colors.withHashtag;
 in {
-  imports = [
-    inputs.noctalia-greeter.nixosModules.default
-  ];
-
   services.displayManager.noctalia-greeter = {
     enable = true;
 
     # Allow Noctalia Shell's constrained appearance sync to update wallpaper,
     # monitor layout, and runtime sync state without a Polkit password prompt.
-    passwordless-sync-users = ["ahsan"];
+    passwordlessSyncUsers = ["ahsan"];
 
     settings = {
       session = {

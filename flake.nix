@@ -7,6 +7,27 @@
 {
   description = "NixOS configuration of Ahsanur Rahman";
 
+  nixConfig = {
+    extra-substituters = [
+      "https://install.determinate.systems"
+      "https://nix-community.cachix.org"
+      "https://nixpkgs-unfree.cachix.org"
+      "https://cache.numtide.com"
+      "https://cache.lantian.pub/lantian"
+      "https://hyprland.cachix.org"
+      "https://noctalia.cachix.org"
+    ];
+    extra-trusted-public-keys = [
+      "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
+      "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+      "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs="
+      "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
+      "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
+      "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
+      "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
+    ];
+  };
+
   inputs = {
     agenix = {
       url = "github:ryantm/agenix";
@@ -106,9 +127,9 @@
       flake = false;
     };
 
+    # Keep Hyprland's own locked nixpkgs so hyprland/aquamarine/portal hit https://hyprland.cachix.org.
     hyprland = {
       url = "github:hyprwm/Hyprland";
-      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     hy3 = {
@@ -129,22 +150,16 @@
 
     llm-agents-nix.url = "github:numtide/llm-agents.nix";
 
+    # Track official /cachix branches without nixpkgs.follows so builds hit https://noctalia.cachix.org.
     luciole = {
-      url = "github:noctalia-dev/luciole";
-      inputs.nixpkgs.follows = "nixpkgs";
+      url = "github:noctalia-dev/luciole/cachix";
     };
 
     # Do not override nixpkgs on nix-cachyos-kernel so patches and binary cache match upstream.
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
     noctalia = {
-      url = "github:noctalia-dev/noctalia";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    noctalia-greeter = {
-      url = "github:noctalia-dev/noctalia-greeter";
-      inputs.nixpkgs.follows = "nixpkgs";
+      url = "github:noctalia-dev/noctalia/cachix";
     };
 
     noctalia-plugins = {
@@ -172,11 +187,6 @@
     nixos-hardware.url = "github:nixos/nixos-hardware";
 
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-
-    pyprland = {
-      url = "github:hyprland-community/pyprland";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
 
     nix-vscode-extensions = {
       url = "github:nix-community/nix-vscode-extensions";

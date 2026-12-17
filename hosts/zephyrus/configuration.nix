@@ -69,6 +69,12 @@
     peripherals.openRgb = false;
   };
 
+  # Keep laptop thermals and battery bounded if any local Nix build runs.
+  nix.settings = {
+    max-jobs = 1;
+    cores = 4;
+  };
+
   # Never trigger heavy nightly nixos-rebuild catch-up builds on battery power.
   # Note: with Persistent=true, a run skipped on battery does not retry later that day on AC.
   systemd.services.nixos-upgrade.unitConfig.ConditionACPower = true;

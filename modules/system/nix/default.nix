@@ -51,8 +51,9 @@
       # NixOS already includes "root" in nix.settings.trusted-users by default.
       trusted-users = ["@wheel"];
       sandbox = true;
-      max-jobs = "auto";
-      cores = 0;
+      # Cap local build parallelism so any unavoidable source build stays cool and responsive.
+      max-jobs = lib.mkDefault 2;
+      cores = lib.mkDefault 4;
       keep-going = true;
       download-buffer-size = 524288000;
       log-lines = 50;
@@ -70,6 +71,8 @@
         "https://nixpkgs-unfree.cachix.org"
         "https://cache.numtide.com"
         "https://cache.lantian.pub/lantian"
+        "https://hyprland.cachix.org"
+        "https://noctalia.cachix.org"
       ];
       trusted-public-keys = [
         "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
@@ -77,6 +80,8 @@
         "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
         "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
         "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
+        "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
+        "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
       ];
       extra-experimental-features = [
         "flakes"
@@ -101,12 +106,6 @@
       self.overlays.default
       emacs-overlay.overlays.package
       nix-cachyos-kernel.overlays.pinned
-      # Work around upstream nixpkgs gtksourceview4 checkPhase failing in sandbox without XDG_RUNTIME_DIR.
-      (_final: prev: {
-        gtksourceview4 = prev.gtksourceview4.overrideAttrs (_: {
-          doCheck = false;
-        });
-      })
     ];
 
     # hostPlatform = {
@@ -118,9 +117,10 @@
 
   documentation = {
     enable = true;
-    doc.enable = true;
+    # Disable uncached HTML/devdoc generation (determinate-nix API docs, python3-doc, nixvim-lib-docs).
+    doc.enable = false;
     man.enable = true;
-    dev.enable = true;
+    dev.enable = false;
   };
 
   system = {

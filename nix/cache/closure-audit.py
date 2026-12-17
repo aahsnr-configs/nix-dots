@@ -20,6 +20,8 @@ DEFAULT_SUBSTITUTERS = [
     "https://nixpkgs-unfree.cachix.org",
     "https://cache.numtide.com",
     "https://cache.lantian.pub/lantian",
+    "https://hyprland.cachix.org",
+    "https://noctalia.cachix.org",
 ]
 
 DEFAULT_PUBLIC_KEYS = [
@@ -29,6 +31,8 @@ DEFAULT_PUBLIC_KEYS = [
     "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM=",
     "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=",
     "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=",
+    "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc=",
+    "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4=",
 ]
 
 # Patterns for derivations whose outputs are unfree / non-distributable and must NEVER

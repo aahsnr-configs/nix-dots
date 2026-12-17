@@ -1,6 +1,5 @@
 {
   config,
-  inputs,
   pkgs,
   ...
 }: {
@@ -19,7 +18,7 @@
   ];
 
   home.packages = [
-    inputs.pyprland.packages.${pkgs.stdenv.hostPlatform.system}.pyprland
+    pkgs.pyprland
   ];
 
   gtk = {

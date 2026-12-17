@@ -3,13 +3,12 @@
 # - Starts `pypr` (Pyprland daemon for drop-down scratchpads, zoom, and expose).
 # - Noctalia, udiskie, and portals are started as systemd user services instead of here.
 {
-  inputs,
   lib,
   pkgs,
   ...
 }: let
   inherit (import ./vars.nix {inherit lib;}) inline lua;
-  pyprland = inputs.pyprland.packages.${pkgs.stdenv.hostPlatform.system}.pyprland;
+  inherit (pkgs) pyprland;
   commands = [
     (lib.getExe' pyprland "pypr")
   ];
