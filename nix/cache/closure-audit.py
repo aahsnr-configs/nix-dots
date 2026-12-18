@@ -18,7 +18,7 @@ DEFAULT_SUBSTITUTERS = [
     "https://install.determinate.systems",
     "https://nix-community.cachix.org",
     "https://nixpkgs-unfree.cachix.org",
-    "https://cache.numtide.com",
+    "https://cache.numtide.com?priority=50",
     "https://cache.lantian.pub/lantian",
     "https://hyprland.cachix.org",
     "https://noctalia.cachix.org",

@@ -57,6 +57,8 @@
       keep-going = true;
       download-buffer-size = 524288000;
       log-lines = 50;
+      # Avoid stale 30-day positive .narinfo entries against GC'd caches (e.g. niks3 / cache.numtide.com).
+      narinfo-cache-positive-ttl = 3600;
       system-features = [
         "benchmark"
         "big-parallel"
@@ -69,7 +71,9 @@
         "https://install.determinate.systems"
         "https://nix-community.cachix.org"
         "https://nixpkgs-unfree.cachix.org"
-        "https://cache.numtide.com"
+        # Demote below cache.nixos.org (40) and Cachix (41) because cache.numtide.com
+        # advertises Priority 30 and runs niks3 GC that can evict mirrored nixpkgs NARs.
+        "https://cache.numtide.com?priority=50"
         "https://cache.lantian.pub/lantian"
         "https://hyprland.cachix.org"
         "https://noctalia.cachix.org"
