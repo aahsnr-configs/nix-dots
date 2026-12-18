@@ -490,7 +490,6 @@
     ("^\\*agent-shell"         :ignore t)
     ("^\\*ielm\\*$"            :ignore t)
     ("^\\*dape-"               :ignore t)
-    ("^\\*ein:"                :ignore t)
     ("^\\*"                    :size 0.30 :select nil :quit t))
   "Ordered popup rules: (MATCHER . PLIST)."
   :type '(repeat sexp)

@@ -161,8 +161,7 @@
     "gptel"
     "gptel-magit"
 
-    # Tools: notebooks, evaluation, lookup, PDF helpers
-    "ein"
+    # Tools: evaluation, lookup, PDF helpers
     "quickrun"
     "eros"
     "dumb-jump"

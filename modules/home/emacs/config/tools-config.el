@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Notebooks (ein + emacs-jupyter with Nix-prebuilt zmq), code evaluation
+;; Notebooks (emacs-jupyter with Nix-prebuilt zmq), code evaluation
 ;; (quickrun + eros), jump-to-definition fallback (dumb-jump), gptel
 ;; companion extensions (gptel-quick, gptel-magit, ob-gptel), and PDF
 ;; viewing (Nix-prebuilt pdf-tools + epdfinfo).
@@ -25,14 +25,6 @@
 (declare-function jupyter-server-list-kernels "jupyter-server" (server))
 (declare-function jupyter-repl-associate-buffer "jupyter-repl" (client))
 (defvar savehist-additional-variables)
-
-;; ein: Jupyter notebooks inside Emacs.
-(use-package ein
-  :defer t
-  :commands (ein:run ein:login ein:run-remote ein:stop
-             ein:notebooklist-open)
-  :custom
-  (ein:output-area-inlined-images t))
 
 ;; emacs-jupyter: kernel REPLs, evaluation, and Org Babel (Nix prebuilds emacs-zmq).
 (use-package jupyter

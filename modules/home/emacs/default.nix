@@ -6,7 +6,7 @@
   ...
 }: let
   emacsPackagesLib = import ./packages.nix {inherit inputs lib pkgs;};
-  emacsOverrides = import ./overrides.nix {};
+  emacsOverrides = import ./overrides.nix {inherit pkgs;};
 
   # Single Nix-generated Elisp environment module exporting Stylix colors and
   # XDG/home paths so all config/*.el files remain pure native Emacs Lisp.

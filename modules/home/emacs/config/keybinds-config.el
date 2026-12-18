@@ -110,18 +110,13 @@
   "o a a" '(ar/llm-gptel-add :wk "Add Gemini context")
   "o a ?" '(ar/llm-check-prerequisites :wk "Check Gemini tools"))
 
-;; Jupyter REPLs, kernel servers, and EIN notebooks.
+;; Jupyter REPLs and kernel servers.
 (ar/global-leader
   "o j"   '(:ignore t :wk "Jupyter")
   "o j r" '(jupyter-run-repl :wk "Run kernel REPL")
   "o j c" '(jupyter-connect-repl :wk "Connect to kernel")
   "o j s" '(jupyter-server-list-kernels :wk "Manage server kernels")
-  "o j a" '(jupyter-repl-associate-buffer :wk "Associate buffer with REPL")
-  "o j n" '(ein:run :wk "Start local notebook server")
-  "o j l" '(ein:login :wk "Connect to notebook server")
-  "o j R" '(ein:run-remote :wk "Connect to remote notebook server")
-  "o j b" '(ein:notebooklist-open :wk "Open notebook list")
-  "o j x" '(ein:stop :wk "Stop notebook server"))
+  "o j a" '(jupyter-repl-associate-buffer :wk "Associate buffer with REPL"))
 
 ;; Python evaluation and REPL controls under SPC m.
 (with-eval-after-load 'python
