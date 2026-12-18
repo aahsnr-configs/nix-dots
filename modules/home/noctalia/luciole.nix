@@ -33,7 +33,9 @@
         context_menu_icons = true;
         show_close_buttons = true;
         show_folder_in_title = true;
-        background_opacity = 0.95;
+        background_opacity = 0.78;
+        date_format = "friendly";
+        time_format = "12h";
         corner_radius_scale = 1.0;
         sort_by = "name";
         group_by = "none";

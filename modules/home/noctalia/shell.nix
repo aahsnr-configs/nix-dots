@@ -102,7 +102,6 @@
 
   noctaliaFont = config.stylix.fonts.monospace.name;
   wallpaperDir = "${config.home.homeDirectory}/Pictures/Wallpapers";
-  defaultWallpaper = "${wallpaperDir}/wallpaper.png";
 
   pinnedApps =
     [
@@ -117,7 +116,7 @@
   lockscreenCardBg = {
     background = true;
     background_color = "surface_container";
-    background_opacity = 0.88;
+    background_opacity = 0.72;
     background_radius = 12;
     background_padding = 10;
   };
@@ -159,14 +158,11 @@ in {
     inputs.noctalia.homeModules.default
   ];
 
-  # Deploy the bundled NixOS catppuccin-mocha wallpaper into ~/Pictures/Wallpapers
-  # so fresh installs always have a valid default wallpaper out of the box.
-  home.file."Pictures/Wallpapers/wallpaper.png".source = ./wallpaper.png;
-
   # Stylix (stylix.autoEnable = true) natively manages Noctalia's "stylix"
   # custom palette, theme.source/mode/custom_palette, dock.background_opacity,
-  # notification.background_opacity, osd.background_opacity, and shell.font_family
-  # (we intentionally mkForce shell.font_family to JetBrainsMono Nerd Font below).
+  # notification.background_opacity, osd.background_opacity, and shell.font_family.
+  # We intentionally mkForce shell.font_family to JetBrainsMono Nerd Font and
+  # dock/notification/osd opacities below so Hyprland frosted blur stays visible.
   programs.noctalia = {
     enable = true;
     checkConfig = true;
@@ -203,7 +199,7 @@ in {
 
       backdrop = {
         enabled = true;
-        blur_intensity = 0.5;
+        blur_intensity = 0.75;
         tint_intensity = 0.3;
       };
 
@@ -222,7 +218,8 @@ in {
           padding = 10;
           widget_spacing = 6;
           font_family = noctaliaFont;
-          background_opacity = 0.88;
+          background_opacity = 0.72;
+          capsule_opacity = 0.72;
           compositor_blur = true;
           shadow = true;
           reserve_space = true;
@@ -463,7 +460,7 @@ in {
             flip_y = false;
             settings = {
               background = true;
-              background_opacity = 0.7;
+              background_opacity = 0.65;
               background_radius = 32.0;
               font_family = noctaliaFont;
               hide_when_no_media = false;
@@ -478,6 +475,7 @@ in {
         position = "left";
         icon_size = 40;
         layer = "overlay";
+        background_opacity = lib.mkForce 0.72;
         compositor_blur = true;
         shadow = true;
         show_running = true;
@@ -548,7 +546,7 @@ in {
         transition = ["fade"];
         transition_duration = 500;
         edge_smoothness = 0.3;
-        blur_intensity = 0.65;
+        blur_intensity = 0.80;
         tint_intensity = 0.25;
         tint_color = "surface";
       };
@@ -621,13 +619,13 @@ in {
             type = "login_box";
             settings = {
               background_color = "surface_container";
-              background_opacity = 0.88;
+              background_opacity = 0.72;
               background_radius =
                 if isLaptop
                 then 12
                 else 14;
               center_password_text = true;
-              input_opacity = 0.85;
+              input_opacity = 0.72;
               input_radius = 8;
               layout = "compact";
               show_caps_lock = true;
@@ -667,6 +665,7 @@ in {
         enable_daemon = true;
         position = "top_right";
         layer = "overlay";
+        background_opacity = lib.mkForce 0.76;
         show_app_name = true;
         show_actions = true;
         show_progress_bar = true;
@@ -687,6 +686,7 @@ in {
         position = "bottom_center";
         position_vertical = "bottom_center";
         orientation = "horizontal";
+        background_opacity = lib.mkForce 0.76;
         hide_delay_ms = 1400;
         border = true;
         border_color = "outline_variant";
@@ -748,6 +748,7 @@ in {
         telemetry_enabled = false;
         setup_wizard_enabled = false;
         settings_show_advanced = true;
+        settings_window_translucent = true;
         show_location = true;
         circular_avatar = true;
         polkit_agent = true;
@@ -815,7 +816,7 @@ in {
           auto_sync = true;
         };
         panel = {
-          transparency_mode = "soft";
+          transparency_mode = "glass";
           borders = true;
           border_color = "outline_variant";
           border_width = 1.0;
@@ -904,7 +905,7 @@ in {
         edge_smoothness = 0.3;
         transition_on_startup = false;
         sync_transitions = true;
-        default.path = defaultWallpaper;
+        default.path = "${./wallpaper.jpeg}";
       };
 
       weather = {
