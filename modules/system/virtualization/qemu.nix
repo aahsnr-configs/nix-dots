@@ -58,9 +58,9 @@
     "libvirtd"
   ];
 
-  # Popular QEMU, SPICE, disk-tool, and Windows guest driver packages.
+  # Popular QEMU, SPICE, and Windows guest driver packages.
+  # (`guestfs-tools` is omitted to avoid uncached libguestfs-with-appliance builds; run via `nix shell nixpkgs#guestfs-tools` when needed.)
   environment.systemPackages = with pkgs; [
-    guestfs-tools
     qemu_kvm
     spice
     spice-gtk

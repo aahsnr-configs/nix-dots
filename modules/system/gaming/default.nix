@@ -124,8 +124,8 @@ in {
 
       gamescope = {
         enable = true;
-        # Automatically registers the 32-bit + 64-bit gamescope Vulkan WSI layer (HDR/VRR).
-        enableWsi = true;
+        # Disabled to avoid uncached i686-linux gamescope-wsi builds; 64-bit gamescope hits cache.nixos.org.
+        enableWsi = false;
         # Keep false on NixOS Wayland to avoid nested Steam setcap failures; gamemode + rtkit handle priority.
         capSysNice = false;
       };

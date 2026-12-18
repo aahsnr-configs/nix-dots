@@ -107,7 +107,7 @@
     assert lib.any (lib.hasInfix "proton-ge") compatNames;
     assert lib.any (lib.hasInfix "proton-cachyos") compatNames;
     assert cfg.programs.gamescope.enable == true;
-    assert cfg.programs.gamescope.enableWsi == true;
+    assert cfg.programs.gamescope.enableWsi == false;
     assert cfg.programs.gamescope.capSysNice == false;
     assert cfg.programs.gamemode.enable == true;
     assert cfg.programs.gamemode.enableRenice == true;
