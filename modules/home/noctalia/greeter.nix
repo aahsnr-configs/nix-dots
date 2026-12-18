@@ -26,7 +26,7 @@ in {
       appearance = {
         scheme = "Synced";
         theme_mode = config.stylix.polarity;
-        font_family = config.stylix.fonts.sansSerif.name;
+        font_family = config.stylix.fonts.monospace.name;
         password_style = "default";
         hide_logo = false;
         power_buttons_position = "bottom-right";
@@ -54,8 +54,8 @@ in {
       clock = {
         enabled = true;
         position = "above-panel";
-        time_format = "{:%H:%M}";
-        date_format = "%A, %d %B";
+        time_format = "{:%I:%M %p}";
+        date_format = "%b %d, %Y";
         time_font_size = 48;
         date_font_size = 14;
       };
