@@ -162,6 +162,10 @@
       url = "github:noctalia-dev/noctalia/cachix";
     };
 
+    noctalia-greeter = {
+      url = "github:noctalia-dev/noctalia-greeter/cachix";
+    };
+
     noctalia-plugins = {
       url = "github:noctalia-dev/official-plugins";
       flake = false;
