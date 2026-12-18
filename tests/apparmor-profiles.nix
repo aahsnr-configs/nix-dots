@@ -313,6 +313,8 @@
     # 2b. Removable media (/run/media/*) & Determinate Nix daemon socket denies present.
     assert hasStr "/run/media/*/{,**} r," defaultPolicies."nixdots-unzip".profile;
     assert hasStr "deny /nix/var/determinate/{,**} rwklmx," defaultPolicies."nixdots-unzip".profile;
+    assert hasStr "${defaultEval.config.nixDots.apparmor.applications.unzip.package}/{bin/unzip,bin/zipinfo}" defaultPolicies."nixdots-unzip".profile;
+    assert !(hasStr "${pkgs.unzip}/bin/unzip" defaultPolicies."nixdots-unzip".profile);
     assert hasStr "deny /nix/var/determinate/{,**} rwklmx," defaultPolicies."nixdots-clamav-freshclam".profile;
     assert hasStr "${pkgs.p7zip.lib}/{lib/p7zip/7z,lib/p7zip/7za,lib/p7zip/7zr}" defaultPolicies."nixdots-p7zip".profile;
     assert hasStr "${pkgs.file}/bin/file" defaultPolicies."nixdots-file".profile;

@@ -3,7 +3,11 @@
 # - Uses `yy` shell wrapper so exiting Yazi changes your terminal directory.
 # - Opens images with NixPak-sandboxed `imv` and Office files with NixPak `onlyoffice-desktopeditors`.
 # - Enables local plugins: archive, bunny bookmarks, bypass, chmod, full-border, git, mount, smart-enter, starship.
-{pkgs, ...}: {
+{
+  pkgs,
+  osConfig ? null,
+  ...
+}: {
   programs.yazi = {
     enable = true;
     shellWrapperName = "yy";
@@ -13,7 +17,11 @@
       libarchive
       p7zip
       zip
-      unzip
+      (
+        if osConfig != null && (osConfig.nixDots.apparmor.applications.unzip.package or null) != null
+        then osConfig.nixDots.apparmor.applications.unzip.package
+        else pkgs.unzip
+      )
     ];
     settings = import ./settings.nix;
     keymap = import ./keymap.nix;

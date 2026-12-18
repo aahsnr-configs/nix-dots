@@ -1,7 +1,11 @@
 # Shared system-wide CLI packages, mouse daemon (`ratbagd`), and monitor I2C brightness (`ddcutil`).
 # Note: security tools (`bubblewrap`, `passt`) and media/archive parsers (`ffmpeg`, `imagemagick`,
 # `poppler-utils`, `resvg`, `unzip`, `file`) here are paired with enforce-only AppArmor profiles.
-{pkgs, ...}: {
+{
+  config,
+  pkgs,
+  ...
+}: {
   # Required for piper (gaming mouse configuration) and non-root ddcutil (monitor brightness).
   services.ratbagd.enable = true;
   hardware.i2c.enable = true;
@@ -30,7 +34,7 @@
     gcc
     tree
     typescript
-    unzip
+    (config.nixDots.apparmor.applications.unzip.package or pkgs.unzip)
     wget
     wl-clipboard
     aubio

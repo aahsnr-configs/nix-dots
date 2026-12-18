@@ -3,7 +3,13 @@
   lib,
   pkgs,
   ...
-}: {
+}: let
+  # Distinct store path from raw `pkgs.unzip` so kernel path-attachment confines
+  # interactive/Yazi usage without intercepting `nix-daemon` sandboxed builds.
+  unzipConfined = pkgs.runCommandLocal "unzip-confined-${pkgs.unzip.version}" {} ''
+    cp -a ${pkgs.unzip} "$out"
+  '';
+in {
   nixDots.apparmor.applications = {
     # Default enabled (read-only PDF metadata inspector, zero network, zero writes).
     poppler-info = {
@@ -91,7 +97,7 @@
     unzip = {
       enable = lib.mkDefault true;
       attachMode = "path";
-      package = pkgs.unzip;
+      package = unzipConfined;
       executable = "bin/unzip";
       extraAttachments = [
         "bin/zipinfo"
