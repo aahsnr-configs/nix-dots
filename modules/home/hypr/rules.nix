@@ -174,9 +174,9 @@ in {
     layer_rule = [
       {
         name = "noctalia";
-        match.namespace = "^noctalia-(bar-.+|notification|dock|panel|attached-panel|osd|window-switcher)$";
+        match.namespace = "^noctalia-(bar-.+|notification|dock|panel|attached-panel|osd|window-switcher|plugin:.+|desktop-widget-.+)$";
         no_anim = true;
-        ignore_alpha = 0.5;
+        ignore_alpha = 0.2;
         blur = true;
         blur_popups = true;
       }

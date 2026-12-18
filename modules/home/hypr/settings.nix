@@ -27,13 +27,13 @@
         };
         blur = {
           enabled = true;
-          size = 3;
-          passes = 2;
+          size = 6;
+          passes = 3;
           new_optimizations = true;
           ignore_opacity = true;
           xray = false;
           special = true;
-          vibrancy = 0.1696;
+          vibrancy = 0.2;
           popups = true;
         };
       };
