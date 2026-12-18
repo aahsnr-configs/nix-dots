@@ -274,7 +274,7 @@ in {
       })
       # Only disable the laptop screen when closing the lid if an external monitor is attached.
       (bindWith "switch:on:Lid Switch" (callback ''if #hl.get_monitors() > 1 then hl.monitor({output = "eDP-1", disabled = true}) end'') {locked = true;})
-      (bindWith "switch:off:Lid Switch" (callback ''hl.monitor({output = "eDP-1", mode = "preferred", position = "auto", scale = "auto", disabled = false})'') {locked = true;})
+      (bindWith "switch:off:Lid Switch" (callback ''hl.monitor({output = "eDP-1", mode = "2560x1440", position = "0x0", scale = "auto", disabled = false})'') {locked = true;})
     ]
     ++ map (submap: submap.bind) submaps;
 
