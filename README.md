@@ -106,24 +106,34 @@ Add this single line right before the final `}`, then save and exit:
 
 ### Step 5: Install NixOS
 
-Run **only** the block for your host. Setting `TMPDIR=/mnt/tmp` keeps temporary build files on the NVMe `@tmp` subvolume instead of the 4 GiB `tmpfs` `/mnt`, `--no-channel-copy` skips copying legacy channels, and `--option` enables this flake's binary caches so the CachyOS kernel and Emacs download pre-built. (Ignore Nix's `Git tree '/tmp/nix-dots' is dirty` warning; Nix includes your tracked-file edits automatically.)
+Run **only** the block for your host. Setting `TMPDIR=/mnt/tmp` keeps temporary build files on the NVMe `@tmp` subvolume instead of the 4 GiB `tmpfs` `/mnt`, `rm -f /root/.cache/nix/binary-cache-v*.sqlite*` clears any stale Live ISO `.narinfo` cache if retrying, `--no-channel-copy` skips copying legacy channels, and `--option` enables this flake's binary caches (with `cache.numtide.com?priority=50` demoted below `cache.nixos.org` and `narinfo-cache-positive-ttl = 3600`) plus `max-jobs`/`cores` caps so the CachyOS kernel, Hyprland, Noctalia, and Emacs download pre-built. (Ignore Nix's `Git tree '/tmp/nix-dots' is dirty` warning; Nix includes your tracked-file edits automatically.)
 
 - **`aevora`:**
   ```bash
+  rm -f /root/.cache/nix/binary-cache-v*.sqlite*
   chmod 1777 /mnt/tmp
   TMPDIR=/mnt/tmp nixos-install --root /mnt --no-root-passwd --no-channel-copy --no-write-lock-file \
     --flake /tmp/nix-dots#aevora \
-    --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian" \
-    --option extra-trusted-public-keys "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
+    --option accept-flake-config true \
+    --option max-jobs 2 \
+    --option cores 4 \
+    --option narinfo-cache-positive-ttl 3600 \
+    --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com?priority=50 https://cache.lantian.pub/lantian https://hyprland.cachix.org https://noctalia.cachix.org" \
+    --option extra-trusted-public-keys "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
   ```
 
 - **`zephyrus`:**
   ```bash
+  rm -f /root/.cache/nix/binary-cache-v*.sqlite*
   chmod 1777 /mnt/tmp
   TMPDIR=/mnt/tmp nixos-install --root /mnt --no-root-passwd --no-channel-copy --no-write-lock-file \
     --flake /tmp/nix-dots#zephyrus \
-    --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian" \
-    --option extra-trusted-public-keys "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
+    --option accept-flake-config true \
+    --option max-jobs 1 \
+    --option cores 4 \
+    --option narinfo-cache-positive-ttl 3600 \
+    --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com?priority=50 https://cache.lantian.pub/lantian https://hyprland.cachix.org https://noctalia.cachix.org" \
+    --option extra-trusted-public-keys "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
   ```
 
 ### Step 6: Copy the flake to `/home/ahsan`, unmount, and reboot
@@ -152,9 +162,11 @@ Remove the USB drive when the machine restarts. Unlock LUKS2 with the passphrase
 
 ```bash
 cd ~/nix-dots
-nixos-rebuild switch --sudo --flake .#aevora   # or .#zephyrus
+nixos-rebuild switch --sudo --accept-flake-config --flake .#aevora   # or .#zephyrus
 nix flake check --no-build --no-write-lock-file
 ```
+
+*(Pass `--accept-flake-config` whenever `flake.nix`'s binary caches change so Nix picks up the updated `nixConfig` before `/etc/nix/nix.conf` is rewritten. If a garbage-collected cache ever returns a stale `.nar.zst` 404, clear the local `.narinfo` cache with `rm -f ~/.cache/nix/binary-cache-v*.sqlite* && sudo rm -f /root/.cache/nix/binary-cache-v*.sqlite*` before retrying.)*
 
 ### Optional: Switch to `agenix` secrets
 
