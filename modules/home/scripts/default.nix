@@ -17,6 +17,26 @@
     text = builtins.readFile ./bash/git-setup;
   };
 
+  # Package the post-first-boot NixOS setup & Phase-2 agenix switchover script.
+  # `writeShellApplication` automatically runs `bash -n` and `shellcheck` in checkPhase.
+  postInstallSetup = pkgs.writeShellApplication {
+    name = "post-install-setup";
+    runtimeInputs = [
+      pkgs.age
+      pkgs.openssh
+      pkgs.git
+      pkgs.gh
+      pkgs.mkpasswd
+      pkgs.gawk
+      pkgs.gnused
+      pkgs.gnugrep
+      pkgs.coreutils
+      pkgs.diffutils
+      pkgs.findutils
+    ];
+    text = builtins.readFile ./bash/post-install-setup;
+  };
+
   # Package a standalone Python 3 stdlib CLI script with syntax checking and
   # optional runtime CLI dependencies appended to PATH (preserving `$0` and
   # user overrides like `$EDITOR`).
@@ -101,5 +121,5 @@
     })
   ];
 in {
-  home.packages = [gitSetup] ++ pythonScripts;
+  home.packages = [gitSetup postInstallSetup] ++ pythonScripts;
 }

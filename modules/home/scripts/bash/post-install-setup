@@ -1,0 +1,1162 @@
+#!/usr/bin/env bash
+# Assisted-by: Antigravity:gemini-4-argon (2026-12-18)
+#
+# post-install-setup - First-boot NixOS setup & Phase-2 agenix switchover for nix-dots
+#
+# Automates all post-first-boot steps after a fresh Live-ISO install (README.md Steps 1-6)
+# on `aevora` or `zephyrus`:
+#   1. Relocates ~/nix-dots -> ~/Git/configs/nix-dots (with ~/nix-dots symlink) so
+#      per-directory `aahsnr-configs` Git identity and SSH signing apply automatically.
+#   2. Creates/reuses ~/.ssh/id_ed25519_agenix_admin and reads the host SSH public key
+#      from /persist/etc/ssh/ssh_host_ed25519_key.pub to populate secrets.nix (handling
+#      both 1st-host setup and 2nd-host rekeying cleanly).
+#   3. Imports or generates the 5 multi-account GitHub Ed25519 SSH keys
+#      (configs, personal, work, common, halcyon), populates their public keys in
+#      modules/home/git/default.nix (for declarative allowed_signers + SSH signing),
+#      and backs up plaintext keys before agenix symlinks replace them.
+#   4. Encrypts the 6 required secrets (ahsan-password + 5 SSH keys) and interactively
+#      sets up any of the 7 optional agenix secrets into secrets/*.age using `age`.
+#   5. Removes the temporary Phase-1 hashedPasswordFile line from
+#      hosts/<host>/configuration.nix and enables nixDots.secrets (only emitting `true`
+#      toggles so synthetic Phase-2 contract checks never collide).
+#   6. Applies host first-boot tasks (zephyrus /etc/asusd/asusd.ron EPP flags if present,
+#      QEMU/libvirt `default` NAT network autostart).
+#   7. Stages ONLY safe files (hard-blocking plaintext private keys/.env), runs
+#      `nixos-rebuild switch --sudo --accept-flake-config --flake .#<host>`, verifies
+#      `/run/agenix/ahsan-password` and `~/.ssh/id_ed25519_aahsnr_*` symlinks, and ONLY
+#      THEN removes temporary `/persist/passwords`.
+#   8. Commits and pushes directly to `aahsnr-configs/nix-dots` (current branch via
+#      `git push -u origin HEAD`) so nightly `nixos-upgrade` keeps agenix active.
+#   9. Runs a post-boot health report and prints remaining interactive-only logins.
+#
+# Usage: post-install-setup [OPTIONS]
+# License: MIT
+
+if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4))); then
+    echo "Error: bash >= 4.4 is required (found ${BASH_VERSION})." >&2
+    exit 1
+fi
+
+set -Eeuo pipefail
+umask 077
+: "${HOME:?HOME must be set}"
+
+# =============================================================================
+# CONSTANTS
+# =============================================================================
+
+readonly VERSION="1.0.0"
+SCRIPT_NAME="${BASH_SOURCE[0]##*/}"
+readonly SCRIPT_NAME
+
+readonly TARGET_REPO_SLUG="aahsnr-configs/nix-dots"
+readonly SSH_DIR="${HOME}/.ssh"
+readonly ADMIN_KEY_PATH="${SSH_DIR}/id_ed25519_agenix_admin"
+readonly HOST_PUBKEY_PATH="/persist/etc/ssh/ssh_host_ed25519_key.pub"
+readonly TEMP_PASSWORD_DIR="/persist/passwords"
+readonly TEMP_PASSWORD_FILE="${TEMP_PASSWORD_DIR}/ahsan"
+readonly KEY_PREFIX="id_ed25519_aahsnr_"
+
+# Exact account list matching modules/home/git/default.nix and git-setup v7.0.0
+readonly -a ACCOUNTS=(
+    "configs|aahsnr-configs|ahsanur041@proton.me"
+    "personal|aahsnr-personal|ahsanur041@gmail.com"
+    "work|aahsnr-work|aahsnr@duck.com"
+    "common|aahsnr-common|ahsan.05rahman@gmail.com"
+    "halcyon|halcyon-linux|aahsnr041@proton.me"
+)
+
+# Optional agenix secrets: "nixOption|secretName|description"
+readonly -a OPTIONAL_SECRETS=(
+    "geminiApiKey|gemini-api-key|Gemini API key (single line, no 'export' prefix)"
+    "nixAccessTokens|nix-access-tokens|GitHub PAT for Nix (stored as 'access-tokens = github.com=<PAT>')"
+    "atuinKey|atuin-key|Atuin sync encryption key (~/.local/share/atuin/key)"
+    "piaCredentials|pia-credentials|PIA VPN credentials (PIA_USER=... and PIA_PASS=...)"
+    "antigravityOauth|antigravity-oauth-token|Antigravity OAuth token (exported from GNOME Keyring via agy-auth)"
+    "antigravityAdc|antigravity-adc|Google Cloud ADC / service-account JSON file"
+    "antigravityPluginSecrets|antigravity-plugin-secrets|Antigravity plugin-secrets.json file"
+)
+
+# Runtime state (populated during execution)
+HOST=""
+REPO_DIR=""
+IMPORT_KEYS_DIR=""
+SKIP_OPTIONAL_SECRETS=0
+NO_PUSH=0
+DRY_RUN=0
+TIMESTAMP=""
+BACKUP_DIR=""
+SSH_BACKUP_DIR=""
+TMP_DIR=""
+ADMIN_PUBKEY=""
+HOST_PUBKEY=""
+RECIPIENTS_FILE=""
+
+declare -A ACCOUNT_PUBKEYS=()
+declare -A ACCOUNT_PRIV_SOURCES=()
+declare -A ENABLED_OPTIONAL=()
+
+# =============================================================================
+# LOGGING, CLEANUP & HELPERS
+# =============================================================================
+
+cleanup() {
+    if [[ -n "${TMP_DIR:-}" && -d "${TMP_DIR}" ]]; then
+        rm -rf "${TMP_DIR}"
+    fi
+}
+trap cleanup EXIT
+
+log_info() { printf '[INFO] %s\n' "$*"; }
+log_ok() { printf '[ OK ] %s\n' "$*"; }
+log_warn() { printf '[WARN] %s\n' "$*" >&2; }
+log_err() { printf '[ERR ] %s\n' "$*" >&2; }
+die() {
+    log_err "$*"
+    exit 1
+}
+
+section() {
+    printf '\n=== %s ===\n' "$*"
+}
+
+confirm() {
+    local prompt="$1"
+    local default="${2:-n}"
+    local hint reply
+    if [[ "$default" == "y" ]]; then
+        hint="[Y/n]"
+    else
+        hint="[y/N]"
+    fi
+    while true; do
+        printf '%s %s: ' "$prompt" "$hint"
+        IFS= read -r reply || return 1
+        reply="${reply:-$default}"
+        case "${reply,,}" in
+        y | yes) return 0 ;;
+        n | no) return 1 ;;
+        *) printf 'Please answer y or n.\n' ;;
+        esac
+    done
+}
+
+backup_file() {
+    local src="$1"
+    [[ -f "$src" ]] || return 0
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would back up ${src} -> ${BACKUP_DIR}/"
+        return 0
+    fi
+    mkdir -p "$BACKUP_DIR"
+    cp -a "$src" "${BACKUP_DIR}/$(basename "$src").bak"
+}
+
+usage() {
+    cat <<EOF
+Usage: ${SCRIPT_NAME} [OPTIONS]
+
+Automates post-first-boot NixOS setup and Phase-2 agenix switchover for nix-dots
+on 'aevora' or 'zephyrus', then commits and pushes to ${TARGET_REPO_SLUG}.
+
+Options:
+  --host <aevora|zephyrus>  Override auto-detected hostname
+  --repo <path>             Path to local nix-dots checkout
+  --import-keys <dir>       Import existing SSH keys from <dir> instead of prompting
+  --skip-optional-secrets   Only encrypt the 6 required secrets (password + 5 SSH keys)
+  --no-push                 Commit locally after rebuild verification, but do not push
+  --dry-run                 Show planned steps without modifying files or rebuilding
+  -h, --help                Show this help text and exit
+  -V, --version             Show version and exit
+EOF
+}
+
+parse_args() {
+    while (($# > 0)); do
+        case "$1" in
+        --host)
+            (($# >= 2)) || die "--host requires an argument (aevora or zephyrus)"
+            HOST="$2"
+            shift 2
+            ;;
+        --repo)
+            (($# >= 2)) || die "--repo requires a directory path"
+            REPO_DIR="$2"
+            shift 2
+            ;;
+        --import-keys)
+            (($# >= 2)) || die "--import-keys requires a directory path"
+            IMPORT_KEYS_DIR="$2"
+            shift 2
+            ;;
+        --skip-optional-secrets)
+            SKIP_OPTIONAL_SECRETS=1
+            shift
+            ;;
+        --no-push)
+            NO_PUSH=1
+            shift
+            ;;
+        --dry-run)
+            DRY_RUN=1
+            shift
+            ;;
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        -V | --version)
+            printf '%s %s\n' "$SCRIPT_NAME" "$VERSION"
+            exit 0
+            ;;
+        *)
+            die "Unknown option: $1 (try --help)"
+            ;;
+        esac
+    done
+}
+
+# =============================================================================
+# PHASE 0 & 1: PREFLIGHT, HOST DETECTION & REPO PLACEMENT
+# =============================================================================
+
+preflight() {
+    section "Phase 0: Preflight Checks"
+
+    if ((EUID == 0)); then
+        die "Run ${SCRIPT_NAME} as your normal user (ahsan), not as root; sudo is invoked only where required."
+    fi
+
+    if [[ -z "$HOST" ]]; then
+        HOST="$(hostname -s 2>/dev/null || uname -n)"
+    fi
+    case "$HOST" in
+    aevora | zephyrus) ;;
+    *)
+        die "Unsupported host '${HOST}'. Expected 'aevora' or 'zephyrus' (pass --host to override)."
+        ;;
+    esac
+    log_ok "Target host: ${HOST}"
+
+    if [[ -n "$IMPORT_KEYS_DIR" && ! -d "$IMPORT_KEYS_DIR" ]]; then
+        die "--import-keys directory does not exist: ${IMPORT_KEYS_DIR}"
+    fi
+
+    if [[ ! -r "$HOST_PUBKEY_PATH" ]]; then
+        if ((DRY_RUN)); then
+            log_warn "[dry-run] ${HOST_PUBKEY_PATH} not found on this machine; using placeholder for dry-run."
+            HOST_PUBKEY="ssh-ed25519 DRY_RUN_HOST_PUBKEY root@${HOST}"
+        else
+            die "Host SSH public key not found at ${HOST_PUBKEY_PATH}. Ensure you booted into the installed NixOS host."
+        fi
+    else
+        HOST_PUBKEY="$(awk '{print $1 " " $2}' "$HOST_PUBKEY_PATH") root@${HOST}"
+        [[ "$HOST_PUBKEY" == ssh-ed25519\ * ]] || die "Unexpected host key format in ${HOST_PUBKEY_PATH}"
+        log_ok "Read host SSH public key from ${HOST_PUBKEY_PATH}"
+    fi
+
+    TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
+    BACKUP_DIR="${HOME}/.config_backups/post-install-setup-${TIMESTAMP}"
+    SSH_BACKUP_DIR="${HOME}/ssh-key-backup/${TIMESTAMP}"
+    TMP_DIR="$(mktemp -d)"
+    RECIPIENTS_FILE="${TMP_DIR}/recipients.txt"
+}
+
+resolve_and_relocate_repo() {
+    section "Phase 1: Repository Location & Remote"
+
+    if [[ -z "$REPO_DIR" ]]; then
+        if [[ -f "${PWD}/flake.nix" && -f "${PWD}/secrets.nix" ]]; then
+            REPO_DIR="$PWD"
+        elif [[ -f "${HOME}/Git/configs/nix-dots/flake.nix" ]]; then
+            REPO_DIR="${HOME}/Git/configs/nix-dots"
+        elif [[ -f "${HOME}/nix-dots/flake.nix" ]]; then
+            REPO_DIR="${HOME}/nix-dots"
+        else
+            die "Could not locate nix-dots checkout (checked PWD, ~/Git/configs/nix-dots, ~/nix-dots). Pass --repo <path>."
+        fi
+    fi
+
+    REPO_DIR="$(cd "$REPO_DIR" && pwd -P)"
+    [[ -f "${REPO_DIR}/flake.nix" && -f "${REPO_DIR}/secrets.nix" ]] || die "${REPO_DIR} does not look like a nix-dots checkout."
+    [[ -d "${REPO_DIR}/.git" ]] || die "${REPO_DIR} is not a Git repository."
+
+    local target_dir="${HOME}/Git/configs/nix-dots"
+    if [[ "$REPO_DIR" == "${HOME}/nix-dots" && ! -e "$target_dir" ]]; then
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would move ${REPO_DIR} -> ${target_dir} and symlink ~/nix-dots -> ${target_dir}"
+        else
+            log_info "Moving ${REPO_DIR} -> ${target_dir} so per-directory 'aahsnr-configs' Git rules apply..."
+            mkdir -p "${HOME}/Git/configs"
+            mv "$REPO_DIR" "$target_dir"
+            ln -s "$target_dir" "${HOME}/nix-dots"
+            REPO_DIR="$target_dir"
+            log_ok "Relocated repo to ${REPO_DIR} (with ~/nix-dots symlink)"
+        fi
+    else
+        log_ok "Using repository: ${REPO_DIR}"
+    fi
+
+    local origin_url
+    origin_url="$(git -C "$REPO_DIR" remote get-url origin 2>/dev/null || true)"
+    if [[ -z "$origin_url" ]]; then
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would add remote origin -> https://github.com/${TARGET_REPO_SLUG}.git"
+        else
+            git -C "$REPO_DIR" remote add origin "https://github.com/${TARGET_REPO_SLUG}.git"
+            origin_url="https://github.com/${TARGET_REPO_SLUG}.git"
+        fi
+    fi
+    if [[ "$origin_url" != *"${TARGET_REPO_SLUG}"* ]]; then
+        log_warn "Remote 'origin' is '${origin_url}' (expected ${TARGET_REPO_SLUG})."
+        if ! ((DRY_RUN)) && confirm "Update remote 'origin' to https://github.com/${TARGET_REPO_SLUG}.git?" "y"; then
+            git -C "$REPO_DIR" remote set-url origin "https://github.com/${TARGET_REPO_SLUG}.git"
+        fi
+    fi
+    log_ok "Origin remote: $(git -C "$REPO_DIR" remote get-url origin 2>/dev/null || echo "$origin_url")"
+}
+
+# =============================================================================
+# PHASE 2: RECIPIENT KEYS & secrets.nix (1ST-HOST + 2ND-HOST SAFE)
+# =============================================================================
+
+setup_admin_key() {
+    section "Phase 2: Recipient SSH Keys & secrets.nix"
+
+    if [[ -n "$IMPORT_KEYS_DIR" && -f "${IMPORT_KEYS_DIR}/id_ed25519_agenix_admin" && ! -f "$ADMIN_KEY_PATH" ]]; then
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would import admin recovery key from ${IMPORT_KEYS_DIR}/id_ed25519_agenix_admin"
+        else
+            mkdir -p "$SSH_DIR"
+            chmod 700 "$SSH_DIR"
+            cp "${IMPORT_KEYS_DIR}/id_ed25519_agenix_admin" "$ADMIN_KEY_PATH"
+            chmod 600 "$ADMIN_KEY_PATH"
+            ssh-keygen -y -f "$ADMIN_KEY_PATH" >"${ADMIN_KEY_PATH}.pub"
+            chmod 644 "${ADMIN_KEY_PATH}.pub"
+            log_ok "Imported admin recovery key -> ${ADMIN_KEY_PATH}"
+        fi
+    fi
+
+    if [[ -f "${ADMIN_KEY_PATH}.pub" ]]; then
+        ADMIN_PUBKEY="$(awk '{print $1 " " $2}' "${ADMIN_KEY_PATH}.pub") admin@recovery"
+        log_ok "Reusing existing admin recovery key: ${ADMIN_KEY_PATH}"
+    elif [[ -f "$ADMIN_KEY_PATH" ]]; then
+        if ((DRY_RUN)); then
+            ADMIN_PUBKEY="ssh-ed25519 DRY_RUN_ADMIN_PUBKEY admin@recovery"
+        else
+            ssh-keygen -y -f "$ADMIN_KEY_PATH" >"${ADMIN_KEY_PATH}.pub"
+            chmod 644 "${ADMIN_KEY_PATH}.pub"
+            ADMIN_PUBKEY="$(awk '{print $1 " " $2}' "${ADMIN_KEY_PATH}.pub") admin@recovery"
+            log_ok "Derived public key for existing admin recovery key: ${ADMIN_KEY_PATH}"
+        fi
+    else
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would generate offline admin recovery Ed25519 key at ${ADMIN_KEY_PATH}"
+            ADMIN_PUBKEY="ssh-ed25519 DRY_RUN_ADMIN_PUBKEY admin@recovery"
+        else
+            mkdir -p "$SSH_DIR"
+            chmod 700 "$SSH_DIR"
+            log_info "Generating offline admin recovery Ed25519 key at ${ADMIN_KEY_PATH}"
+            log_info "Set a strong passphrase and store this key in Bitwarden / offline backup!"
+            ssh-keygen -t ed25519 -a 100 -C "admin@recovery" -f "$ADMIN_KEY_PATH"
+            chmod 600 "$ADMIN_KEY_PATH"
+            chmod 644 "${ADMIN_KEY_PATH}.pub"
+            ADMIN_PUBKEY="$(awk '{print $1 " " $2}' "${ADMIN_KEY_PATH}.pub") admin@recovery"
+            log_ok "Created admin recovery key: ${ADMIN_KEY_PATH}"
+        fi
+    fi
+}
+
+update_secrets_nix() {
+    local secrets_nix="${REPO_DIR}/secrets.nix"
+    backup_file "$secrets_nix"
+
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would update ${secrets_nix} with admin + ${HOST} recipient keys and active allSystems list"
+        printf '%s\n%s\n' "$ADMIN_PUBKEY" "$HOST_PUBKEY" >"$RECIPIENTS_FILE"
+        return 0
+    fi
+
+    local tmp_out="${TMP_DIR}/secrets.nix"
+    awk -v host="$HOST" -v admin_pub="$ADMIN_PUBKEY" -v host_pub="$HOST_PUBKEY" '
+        /^[[:space:]]*admin[[:space:]]*=/ {
+            print "  admin = \"" admin_pub "\";"
+            next
+        }
+        $0 ~ "^[[:space:]]*" host "[[:space:]]*=" {
+            print "  " host " = \"" host_pub "\";"
+            next
+        }
+        { print }
+    ' "$secrets_nix" >"$tmp_out"
+
+    # Determine which hosts now have real (non-placeholder) public keys
+    local aevora_ready=0 zephyrus_ready=0
+    if grep -Eq '^[[:space:]]*aevora[[:space:]]*=[[:space:]]*"ssh-ed25519 ' "$tmp_out" &&
+        ! grep -Eq '^[[:space:]]*aevora[[:space:]]*=.*REPLACE_WITH_' "$tmp_out"; then
+        aevora_ready=1
+    fi
+    if grep -Eq '^[[:space:]]*zephyrus[[:space:]]*=[[:space:]]*"ssh-ed25519 ' "$tmp_out" &&
+        ! grep -Eq '^[[:space:]]*zephyrus[[:space:]]*=.*REPLACE_WITH_' "$tmp_out"; then
+        zephyrus_ready=1
+    fi
+
+    local tmp_out2="${TMP_DIR}/secrets.nix.2"
+    awk -v aev="$aevora_ready" -v zeph="$zephyrus_ready" '
+        /^[[:space:]]*allSystems[[:space:]]*=[[:space:]]*\[/ {
+            print "  allSystems = ["
+            print "    admin"
+            if (aev == 1)  print "    aevora";   else print "    # aevora"
+            if (zeph == 1) print "    zephyrus"; else print "    # zephyrus"
+            print "  ];"
+            in_all = 1
+            next
+        }
+        in_all {
+            if (/^[[:space:]]*\];/) { in_all = 0 }
+            next
+        }
+        { print }
+    ' "$tmp_out" >"$tmp_out2"
+
+    mv "$tmp_out2" "$secrets_nix"
+    log_ok "Updated ${secrets_nix} (active hosts: aevora=${aevora_ready}, zephyrus=${zephyrus_ready})"
+
+    # Build exact active recipient file for `age -R`
+    : >"$RECIPIENTS_FILE"
+    awk '
+        /^[[:space:]]*(admin|aevora|zephyrus)[[:space:]]*=/ && !/REPLACE_WITH_/ {
+            if (match($0, /"[^"]+"/)) {
+                print substr($0, RSTART + 1, RLENGTH - 2)
+            }
+        }
+    ' "$secrets_nix" >"$RECIPIENTS_FILE"
+
+    local recipient_count
+    recipient_count="$(wc -l <"$RECIPIENTS_FILE")"
+    ((recipient_count >= 2)) || die "Expected at least 2 valid recipients in ${secrets_nix}, found ${recipient_count}."
+    log_ok "Prepared ${recipient_count} age recipient(s) from secrets.nix"
+}
+
+# =============================================================================
+# PHASE 3: MULTI-ACCOUNT GITHUB SSH KEYS & allowed_signers
+# =============================================================================
+
+prepare_github_ssh_keys() {
+    section "Phase 3: Multi-Account GitHub Ed25519 SSH Keys"
+
+    local entry name git_user email key_file imported_src pub_line choice custom_path
+    for entry in "${ACCOUNTS[@]}"; do
+        IFS='|' read -r name git_user email <<<"$entry"
+        key_file="${SSH_DIR}/${KEY_PREFIX}${name}"
+
+        # If an encrypted secret already exists and no new key is imported, preserve existing secret
+        if [[ -f "${REPO_DIR}/secrets/ssh-key-${name}.age" && -z "$IMPORT_KEYS_DIR" ]]; then
+            log_ok "secrets/ssh-key-${name}.age already exists (will preserve/rekey)"
+            if [[ -f "${key_file}.pub" ]]; then
+                ACCOUNT_PUBKEYS["$name"]="$(awk '{print $1 " " $2}' "${key_file}.pub") ${email}"
+            fi
+            continue
+        fi
+
+        imported_src=""
+        if [[ -n "$IMPORT_KEYS_DIR" && -f "${IMPORT_KEYS_DIR}/${KEY_PREFIX}${name}" ]]; then
+            imported_src="${IMPORT_KEYS_DIR}/${KEY_PREFIX}${name}"
+            log_ok "Found import key for '${name}': ${imported_src}"
+        elif [[ -f "$key_file" && ! -L "$key_file" ]]; then
+            imported_src="$key_file"
+            log_ok "Found existing plaintext key for '${name}': ${key_file}"
+        fi
+
+        if [[ -n "$imported_src" ]]; then
+            ACCOUNT_PRIV_SOURCES["$name"]="$imported_src"
+            if [[ -f "${imported_src}.pub" ]]; then
+                pub_line="$(awk '{print $1 " " $2}' "${imported_src}.pub") ${email}"
+            elif ((DRY_RUN)); then
+                pub_line="ssh-ed25519 DRY_RUN_PUBKEY_${name} ${email}"
+            else
+                pub_line="$(ssh-keygen -y -f "$imported_src" | awk '{print $1 " " $2}') ${email}"
+            fi
+            ACCOUNT_PUBKEYS["$name"]="$pub_line"
+            continue
+        fi
+
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would prompt to import or generate Ed25519 SSH key for '${name}' (${git_user} <${email}>)"
+            ACCOUNT_PUBKEYS["$name"]="ssh-ed25519 DRY_RUN_PUBKEY_${name} ${email}"
+            continue
+        fi
+
+        printf '\nGitHub account: %s (%s <%s>)\n' "$name" "$git_user" "$email"
+        printf '  [g] Generate a new Ed25519 SSH key (default)\n'
+        printf '  [i] Import an existing private key file\n'
+        printf 'Choice [G/i]: '
+        IFS= read -r choice || die "Aborted while reading choice for ${name}"
+        choice="${choice:-g}"
+
+        if [[ "${choice,,}" == "i" ]]; then
+            printf 'Path to existing private key for %s: ' "$name"
+            IFS= read -r custom_path || die "Aborted while reading key path for ${name}"
+            custom_path="${custom_path/#\~/$HOME}"
+            [[ -f "$custom_path" ]] || die "Key file not found: ${custom_path}"
+            ACCOUNT_PRIV_SOURCES["$name"]="$custom_path"
+            if [[ -f "${custom_path}.pub" ]]; then
+                pub_line="$(awk '{print $1 " " $2}' "${custom_path}.pub") ${email}"
+            else
+                pub_line="$(ssh-keygen -y -f "$custom_path" | awk '{print $1 " " $2}') ${email}"
+            fi
+            ACCOUNT_PUBKEYS["$name"]="$pub_line"
+            log_ok "Selected existing key for '${name}': ${custom_path}"
+        else
+            local gen_path="${TMP_DIR}/${KEY_PREFIX}${name}"
+            log_info "Generating Ed25519 key for '${name}' (${email})..."
+            ssh-keygen -t ed25519 -a 100 -C "$email" -f "$gen_path"
+            chmod 600 "$gen_path"
+            ACCOUNT_PRIV_SOURCES["$name"]="$gen_path"
+            ACCOUNT_PUBKEYS["$name"]="$(awk '{print $1 " " $2}' "${gen_path}.pub") ${email}"
+            log_ok "Generated new key for '${name}'"
+        fi
+    done
+
+    update_git_pubkeys
+    backup_plaintext_ssh_keys
+}
+
+update_git_pubkeys() {
+    local git_nix="${REPO_DIR}/modules/home/git/default.nix"
+    [[ -f "$git_nix" ]] || die "Missing ${git_nix}"
+
+    if ((${#ACCOUNT_PUBKEYS[@]} == 0)); then
+        log_info "No GitHub public key updates needed in modules/home/git/default.nix"
+        return 0
+    fi
+
+    backup_file "$git_nix"
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would populate publicKey fields in ${git_nix} for: ${!ACCOUNT_PUBKEYS[*]}"
+        return 0
+    fi
+
+    local work="${TMP_DIR}/git-default.nix"
+    cp "$git_nix" "$work"
+
+    local acc pub tmp_step
+    for acc in "${!ACCOUNT_PUBKEYS[@]}"; do
+        pub="${ACCOUNT_PUBKEYS[$acc]}"
+        tmp_step="${TMP_DIR}/git-step.nix"
+        awk -v target="$acc" -v pubkey="$pub" '
+            $0 ~ "^[[:space:]]*name[[:space:]]*=[[:space:]]*\"" target "\";" {
+                in_acc = 1
+                print
+                next
+            }
+            in_acc && /^[[:space:]]*publicKey[[:space:]]*=/ {
+                print "      publicKey = \"" pubkey "\";"
+                in_acc = 0
+                next
+            }
+            { print }
+        ' "$work" >"$tmp_step"
+        mv "$tmp_step" "$work"
+    done
+
+    mv "$work" "$git_nix"
+    log_ok "Populated publicKey entries in ${git_nix} (enables declarative allowed_signers + SSH signing)"
+}
+
+backup_plaintext_ssh_keys() {
+    local moved=0
+    local entry name _u _e key_file
+    for entry in "${ACCOUNTS[@]}"; do
+        IFS='|' read -r name _u _e <<<"$entry"
+        key_file="${SSH_DIR}/${KEY_PREFIX}${name}"
+        if [[ -f "$key_file" && ! -L "$key_file" ]]; then
+            if ((DRY_RUN)); then
+                log_info "[dry-run] Would move plaintext ${key_file} -> ${SSH_BACKUP_DIR}/"
+            else
+                mkdir -p "$SSH_BACKUP_DIR"
+                chmod 700 "${HOME}/ssh-key-backup" "$SSH_BACKUP_DIR"
+                mv "$key_file" "${SSH_BACKUP_DIR}/${KEY_PREFIX}${name}"
+                chmod 600 "${SSH_BACKUP_DIR}/${KEY_PREFIX}${name}"
+                # Point encryption source at the moved backup path
+                if [[ "${ACCOUNT_PRIV_SOURCES[$name]:-}" == "$key_file" ]]; then
+                    ACCOUNT_PRIV_SOURCES["$name"]="${SSH_BACKUP_DIR}/${KEY_PREFIX}${name}"
+                fi
+                moved=$((moved + 1))
+            fi
+        fi
+    done
+
+    if ((moved > 0)); then
+        log_ok "Moved ${moved} plaintext SSH private key(s) into ${SSH_BACKUP_DIR} (mode 0700)"
+    fi
+}
+
+# =============================================================================
+# PHASE 4: ENCRYPT REQUIRED & OPTIONAL agenix SECRETS
+# =============================================================================
+
+encrypt_file_to_age() {
+    local src_file="$1"
+    local dest_age="$2"
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would encrypt -> ${dest_age}"
+        return 0
+    fi
+    mkdir -p "$(dirname "$dest_age")"
+    local tmp_age="${TMP_DIR}/out.age"
+    age -R "$RECIPIENTS_FILE" -o "$tmp_age" "$src_file"
+    mv "$tmp_age" "$dest_age"
+    chmod 644 "$dest_age"
+    log_ok "Encrypted ${dest_age}"
+}
+
+rekey_existing_secrets() {
+    local -a existing_ages=()
+    local f
+    if [[ -d "${REPO_DIR}/secrets" ]]; then
+        while IFS= read -r -d '' f; do
+            existing_ages+=("$f")
+        done < <(find "${REPO_DIR}/secrets" -maxdepth 1 -type f -name '*.age' -print0 | sort -z)
+    fi
+
+    ((${#existing_ages[@]} > 0)) || return 0
+
+    log_info "Found ${#existing_ages[@]} existing .age file(s); rekeying for updated recipients in secrets.nix..."
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would rekey ${#existing_ages[@]} existing .age file(s) using ${ADMIN_KEY_PATH}"
+        return 0
+    fi
+
+    [[ -f "$ADMIN_KEY_PATH" ]] || die "Cannot rekey existing secrets/*.age without admin private key at ${ADMIN_KEY_PATH}"
+
+    local tmp_plain="${TMP_DIR}/rekey-plain"
+    local tmp_new="${TMP_DIR}/rekey-new.age"
+    for f in "${existing_ages[@]}"; do
+        age -d -i "$ADMIN_KEY_PATH" -o "$tmp_plain" "$f"
+        age -R "$RECIPIENTS_FILE" -o "$tmp_new" "$tmp_plain"
+        rm -f "$tmp_plain"
+        mv "$tmp_new" "$f"
+        chmod 644 "$f"
+    done
+    log_ok "Rekeyed ${#existing_ages[@]} existing .age file(s) for all active recipients"
+}
+
+encrypt_required_secrets() {
+    section "Phase 4: Encrypting agenix Secrets"
+
+    # Rekey existing secrets first (handles 2nd-host addition cleanly)
+    rekey_existing_secrets
+
+    # 1. Required: secrets/ahsan-password.age
+    local pass_age="${REPO_DIR}/secrets/ahsan-password.age"
+    if [[ -f "$pass_age" ]]; then
+        log_ok "secrets/ahsan-password.age already exists (rekeyed)"
+    else
+        local tmp_pass="${TMP_DIR}/ahsan-password"
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would encrypt ${pass_age} (from ${TEMP_PASSWORD_FILE} or mkpasswd -m yescrypt)"
+        else
+            if sudo test -s "$TEMP_PASSWORD_FILE" 2>/dev/null &&
+                confirm "Reuse existing yescrypt password hash from ${TEMP_PASSWORD_FILE}?" "y"; then
+                sudo cat "$TEMP_PASSWORD_FILE" | tee "$tmp_pass" >/dev/null
+            else
+                log_info "Enter the login password for 'ahsan' (hashed locally with yescrypt):"
+                mkpasswd -m yescrypt >"$tmp_pass"
+            fi
+            [[ -s "$tmp_pass" ]] || die "Password hash is empty; aborting to prevent lockout."
+            encrypt_file_to_age "$tmp_pass" "$pass_age"
+            rm -f "$tmp_pass"
+        fi
+    fi
+
+    # 2. Required: 5 multi-account GitHub SSH private keys
+    local entry name _u _e dest_age src_key
+    for entry in "${ACCOUNTS[@]}"; do
+        IFS='|' read -r name _u _e <<<"$entry"
+        dest_age="${REPO_DIR}/secrets/ssh-key-${name}.age"
+        if [[ -f "$dest_age" && -z "${ACCOUNT_PRIV_SOURCES[$name]:-}" ]]; then
+            log_ok "secrets/ssh-key-${name}.age already exists (rekeyed)"
+            continue
+        fi
+        src_key="${ACCOUNT_PRIV_SOURCES[$name]:-}"
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would encrypt ${dest_age}"
+            continue
+        fi
+        [[ -n "$src_key" && -f "$src_key" ]] || die "Missing private key source for GitHub account '${name}'"
+        encrypt_file_to_age "$src_key" "$dest_age"
+    done
+}
+
+encrypt_optional_secrets() {
+    local entry opt_name secret_name desc dest_age
+
+    # Auto-detect already-present optional secrets so re-runs keep them enabled
+    for entry in "${OPTIONAL_SECRETS[@]}"; do
+        IFS='|' read -r opt_name secret_name desc <<<"$entry"
+        dest_age="${REPO_DIR}/secrets/${secret_name}.age"
+        if [[ -f "$dest_age" ]]; then
+            ENABLED_OPTIONAL["$opt_name"]=1
+            log_ok "Optional secret already present: secrets/${secret_name}.age (keeping ${opt_name}.enable = true)"
+        fi
+    done
+
+    if ((SKIP_OPTIONAL_SECRETS)); then
+        log_info "Skipping optional secret prompts (--skip-optional-secrets)"
+        return 0
+    fi
+
+    printf '\nOptional agenix secrets (press Enter to skip any you do not need right now):\n'
+    for entry in "${OPTIONAL_SECRETS[@]}"; do
+        IFS='|' read -r opt_name secret_name desc <<<"$entry"
+        dest_age="${REPO_DIR}/secrets/${secret_name}.age"
+        [[ -f "$dest_age" ]] && continue
+
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would prompt to configure optional secret '${secret_name}' (${opt_name})"
+            continue
+        fi
+
+        if ! confirm "Configure optional secret '${secret_name}' (${desc})?" "n"; then
+            continue
+        fi
+
+        local tmp_secret="${TMP_DIR}/${secret_name}.plain"
+        : >"$tmp_secret"
+
+        case "$secret_name" in
+        gemini-api-key)
+            local api_key
+            printf 'Paste Gemini API key (input hidden): '
+            IFS= read -rs api_key
+            printf '\n'
+            [[ -n "$api_key" ]] || die "Empty Gemini API key."
+            printf '%s\n' "$api_key" >"$tmp_secret"
+            unset api_key
+            encrypt_file_to_age "$tmp_secret" "$dest_age"
+            ;;
+        nix-access-tokens)
+            local pat
+            printf 'Paste GitHub PAT (input hidden; will be stored as access-tokens = github.com=<PAT>): '
+            IFS= read -rs pat
+            printf '\n'
+            [[ -n "$pat" ]] || die "Empty GitHub PAT."
+            printf 'access-tokens = github.com=%s\n' "$pat" >"$tmp_secret"
+            unset pat
+            encrypt_file_to_age "$tmp_secret" "$dest_age"
+            ;;
+        atuin-key)
+            local default_atuin="${HOME}/.local/share/atuin/key"
+            if [[ -f "$default_atuin" && ! -L "$default_atuin" ]] &&
+                confirm "Use existing Atuin key from ${default_atuin}?" "y"; then
+                cp "$default_atuin" "$tmp_secret"
+                mkdir -p "$SSH_BACKUP_DIR"
+                mv "$default_atuin" "${SSH_BACKUP_DIR}/atuin-key"
+                chmod 600 "${SSH_BACKUP_DIR}/atuin-key"
+            else
+                local atuin_val
+                printf 'Paste Atuin key value (input hidden): '
+                IFS= read -rs atuin_val
+                printf '\n'
+                [[ -n "$atuin_val" ]] || die "Empty Atuin key."
+                printf '%s\n' "$atuin_val" >"$tmp_secret"
+                unset atuin_val
+            fi
+            encrypt_file_to_age "$tmp_secret" "$dest_age"
+            ;;
+        pia-credentials)
+            local pia_user pia_pass
+            printf 'PIA username (e.g. p1234567): '
+            IFS= read -r pia_user
+            printf 'PIA password (input hidden): '
+            IFS= read -rs pia_pass
+            printf '\n'
+            [[ -n "$pia_user" && -n "$pia_pass" ]] || die "PIA username and password must both be non-empty."
+            printf 'PIA_USER=%s\nPIA_PASS=%s\n' "$pia_user" "$pia_pass" >"$tmp_secret"
+            unset pia_user pia_pass
+            encrypt_file_to_age "$tmp_secret" "$dest_age"
+            ;;
+        antigravity-oauth-token)
+            if command -v agy-auth >/dev/null 2>&1; then
+                (cd "$REPO_DIR" && agy-auth export-age "$dest_age")
+                [[ -s "$dest_age" ]] || die "agy-auth export-age did not produce ${dest_age}"
+                log_ok "Exported live GNOME Keyring OAuth token -> ${dest_age}"
+            else
+                local oauth_path
+                printf 'agy-auth not on PATH; path to OAuth JSON file: '
+                IFS= read -r oauth_path
+                oauth_path="${oauth_path/#\~/$HOME}"
+                [[ -f "$oauth_path" ]] || die "File not found: ${oauth_path}"
+                encrypt_file_to_age "$oauth_path" "$dest_age"
+            fi
+            ;;
+        antigravity-adc | antigravity-plugin-secrets)
+            local json_path
+            printf 'Path to %s JSON file: ' "$secret_name"
+            IFS= read -r json_path
+            json_path="${json_path/#\~/$HOME}"
+            [[ -f "$json_path" ]] || die "File not found: ${json_path}"
+            encrypt_file_to_age "$json_path" "$dest_age"
+            ;;
+        *)
+            die "Unhandled optional secret: ${secret_name}"
+            ;;
+        esac
+
+        rm -f "$tmp_secret"
+        ENABLED_OPTIONAL["$opt_name"]=1
+    done
+}
+
+# =============================================================================
+# PHASE 5: FLIP hosts/<host>/configuration.nix TO PHASE-2 agenix
+# =============================================================================
+
+update_host_config() {
+    section "Phase 5: Enabling Phase-2 agenix in hosts/${HOST}/configuration.nix"
+
+    local host_cfg="${REPO_DIR}/hosts/${HOST}/configuration.nix"
+    [[ -f "$host_cfg" ]] || die "Missing host config: ${host_cfg}"
+    backup_file "$host_cfg"
+
+    local block
+    block="  nixDots.secrets = {\n    enable = true;\n"
+    local entry opt_name _s _d
+    for entry in "${OPTIONAL_SECRETS[@]}"; do
+        IFS='|' read -r opt_name _s _d <<<"$entry"
+        if [[ "${ENABLED_OPTIONAL[$opt_name]:-0}" == "1" ]]; then
+            block+="    ${opt_name}.enable = true;\n"
+        fi
+    done
+    block+="  };"
+
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would remove temporary hashedPasswordFile and set nixDots.secrets block in ${host_cfg}:"
+        printf '%b\n' "$block"
+        return 0
+    fi
+
+    # 1. Strip temporary Phase-1 hashedPasswordFile line and any prior nixDots.secrets block/line
+    local tmp_clean="${TMP_DIR}/host-clean.nix"
+    awk '
+        /users\.users\.ahsan\.hashedPasswordFile[[:space:]]*=[[:space:]]*"\/persist\/passwords\/ahsan";/ { next }
+        /^[[:space:]]*nixDots\.secrets\.enable[[:space:]]*=/ { next }
+        /^[[:space:]]*nixDots\.secrets[[:space:]]*=[[:space:]]*\{/ {
+            in_secrets = 1
+            next
+        }
+        in_secrets {
+            if (/^[[:space:]]*\};/) { in_secrets = 0 }
+            next
+        }
+        { print }
+    ' "$host_cfg" >"$tmp_clean"
+
+    # 2. Insert nixDots.secrets block directly before the final closing `}`
+    local last_brace
+    last_brace="$(awk '/^\}[[:space:]]*$/ { line = NR } END { print line }' "$tmp_clean")"
+    [[ -n "$last_brace" ]] || die "Could not locate closing '}' in ${host_cfg}"
+
+    local tmp_final="${TMP_DIR}/host-final.nix"
+    awk -v ins_line="$last_brace" -v blk="$block" '
+        NR == ins_line {
+            print ""
+            printf "%b\n", blk
+        }
+        { print }
+    ' "$tmp_clean" >"$tmp_final"
+
+    mv "$tmp_final" "$host_cfg"
+
+    if command -v alejandra >/dev/null 2>&1; then
+        alejandra -q "$host_cfg" "${REPO_DIR}/secrets.nix" "${REPO_DIR}/modules/home/git/default.nix" || true
+    fi
+    if command -v nix-instantiate >/dev/null 2>&1; then
+        nix-instantiate --parse "$host_cfg" >/dev/null
+        nix-instantiate --parse "${REPO_DIR}/secrets.nix" >/dev/null
+        nix-instantiate --parse "${REPO_DIR}/modules/home/git/default.nix" >/dev/null
+        log_ok "Nix syntax verified for ${host_cfg}, secrets.nix, and modules/home/git/default.nix"
+    fi
+}
+
+# =============================================================================
+# PHASE 6: HOST FIRST-BOOT SYSTEM TASKS
+# =============================================================================
+
+run_host_first_boot_tasks() {
+    section "Phase 6: Host First-Boot System Tasks"
+
+    # 1. zephyrus: ensure asusd 6.5.0 does not fight power-profiles-daemon on CPU EPP
+    if [[ "$HOST" == "zephyrus" ]]; then
+        local asusd_ron="/etc/asusd/asusd.ron"
+        if [[ -f "$asusd_ron" ]]; then
+            if ((DRY_RUN)); then
+                log_info "[dry-run] Would set EPP profile flags to false in ${asusd_ron} and restart asusd"
+            else
+                sudo cp -a "$asusd_ron" "${asusd_ron}.bak-${TIMESTAMP}"
+                sudo sed -i -E \
+                    -e 's/(change_platform_profile_on_ac:[[:space:]]*)true/\1false/g' \
+                    -e 's/(change_platform_profile_on_battery:[[:space:]]*)true/\1false/g' \
+                    -e 's/(platform_profile_linked_epp:[[:space:]]*)true/\1false/g' \
+                    "$asusd_ron"
+                if systemctl is-active --quiet asusd.service 2>/dev/null; then
+                    sudo systemctl restart asusd.service
+                fi
+                log_ok "Configured ${asusd_ron} to leave platform_profile/EPP to power-profiles-daemon"
+            fi
+        else
+            log_info "No ${asusd_ron} found (asusd not enabled); skipping EPP patch."
+        fi
+    fi
+
+    # 2. QEMU/libvirt: enable and start the default NAT network if available
+    if command -v virsh >/dev/null 2>&1; then
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would ensure libvirt 'default' NAT network is autostarted and active"
+        elif sudo virsh net-info default >/dev/null 2>&1; then
+            sudo virsh net-autostart default >/dev/null 2>&1 || true
+            if ! sudo virsh net-info default 2>/dev/null | grep -Eq 'Active:[[:space:]]+yes'; then
+                sudo virsh net-start default >/dev/null
+            fi
+            log_ok "libvirt 'default' NAT network is active and autostarted"
+        else
+            log_info "libvirt 'default' network not defined or libvirtd inactive; skipping."
+        fi
+    fi
+
+    # 3. Ensure multi-account ~/Git/<account> workspace directories exist
+    local entry name _u _e
+    for entry in "${ACCOUNTS[@]}"; do
+        IFS='|' read -r name _u _e <<<"$entry"
+        if ((DRY_RUN)); then
+            log_info "[dry-run] Would ensure ${HOME}/Git/${name} exists"
+        else
+            mkdir -p "${HOME}/Git/${name}"
+        fi
+    done
+    log_ok "Workspace directories under ~/Git/ are ready"
+}
+
+# =============================================================================
+# PHASE 7: STAGE, REBUILD & VERIFY LOCKOUT-FREE BEFORE REMOVING /persist/passwords
+# =============================================================================
+
+assert_no_plaintext_secrets_staged() {
+    local bad_files
+    bad_files="$(
+        git -C "$REPO_DIR" diff --cached --name-only | grep -E \
+            '(^|/)(id_ed25519[^/]*$|.*\.key$|.*\.pem$|\.env($|\.)|ahsan-password$)' | grep -vE '\.(pub|age)$' || true
+    )"
+    if [[ -n "$bad_files" ]]; then
+        die "Refusing to proceed! Plaintext secret file(s) staged in Git:\n${bad_files}"
+    fi
+}
+
+stage_rebuild_and_verify() {
+    section "Phase 7: Stage .age/.nix Files, Rebuild & Verify agenix"
+
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would stage secrets.nix, secrets/*.age, hosts/${HOST}/configuration.nix, modules/home/git/default.nix"
+        log_info "[dry-run] Would run: nixos-rebuild switch --sudo --accept-flake-config --flake ${REPO_DIR}#${HOST}"
+        log_info "[dry-run] Would verify /run/agenix/ahsan-password and ~/.ssh/id_ed25519_aahsnr_* symlinks"
+        log_info "[dry-run] Would remove ${TEMP_PASSWORD_DIR} ONLY after verification passes"
+        return 0
+    fi
+
+    git -C "$REPO_DIR" add \
+        secrets.nix \
+        secrets/*.age \
+        "hosts/${HOST}/configuration.nix" \
+        modules/home/git/default.nix
+
+    # Include any disk-ID update made to hosts/<host>/disko.nix during Live-ISO install
+    if ! git -C "$REPO_DIR" diff --quiet -- "hosts/${HOST}/disko.nix" 2>/dev/null; then
+        git -C "$REPO_DIR" add "hosts/${HOST}/disko.nix"
+    fi
+
+    assert_no_plaintext_secrets_staged
+    log_ok "Staged encrypted secrets and Nix configs (verified zero plaintext secrets staged)"
+
+    log_info "Running nixos-rebuild switch for ${HOST}..."
+    nixos-rebuild switch --sudo --accept-flake-config --flake "${REPO_DIR}#${HOST}"
+
+    # Hard verification BEFORE touching /persist/passwords
+    sudo test -s /run/agenix/ahsan-password ||
+        die "/run/agenix/ahsan-password is missing or empty! Keeping ${TEMP_PASSWORD_DIR} intact."
+    log_ok "Verified /run/agenix/ahsan-password decrypted cleanly"
+
+    local entry name _u _e link_path
+    for entry in "${ACCOUNTS[@]}"; do
+        IFS='|' read -r name _u _e <<<"$entry"
+        link_path="${SSH_DIR}/${KEY_PREFIX}${name}"
+        if [[ ! -L "$link_path" || ! -s "$link_path" ]]; then
+            die "Expected symlink ${link_path} -> /run/agenix/ssh-key-${name} to exist and be readable!"
+        fi
+    done
+    log_ok "Verified all 5 ~/.ssh/${KEY_PREFIX}* symlinks point to decrypted /run/agenix/ keys"
+
+    if sudo test -d "$TEMP_PASSWORD_DIR" 2>/dev/null; then
+        sudo rm -rf "$TEMP_PASSWORD_DIR"
+        log_ok "Removed temporary ${TEMP_PASSWORD_DIR} (agenix now owns ahsan's password)"
+    fi
+}
+
+# =============================================================================
+# PHASE 8: COMMIT & PUSH TO aahsnr-configs/nix-dots
+# =============================================================================
+
+ensure_github_push_auth() {
+    local configs_key="${SSH_DIR}/${KEY_PREFIX}configs"
+    local configs_pub="${configs_key}.pub"
+
+    # 1. Try SSH auth with the newly active agenix configs key
+    if [[ -r "$configs_key" ]]; then
+        local ssh_out
+        ssh_out="$(ssh -i "$configs_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 || true)"
+        if grep -q "successfully authenticated" <<<"$ssh_out"; then
+            git -C "$REPO_DIR" remote set-url origin "git@github.com:${TARGET_REPO_SLUG}.git"
+            log_ok "GitHub SSH authentication verified; origin set to git@github.com:${TARGET_REPO_SLUG}.git"
+            return 0
+        fi
+    fi
+
+    # 2. If `gh` is logged in, offer to upload the configs SSH key (auth + signing) or use gh HTTPS
+    if gh auth status >/dev/null 2>&1; then
+        if [[ -f "$configs_pub" ]] && confirm "Upload ${configs_pub} to GitHub via 'gh ssh-key add' (auth + signing)?" "y"; then
+            gh ssh-key add "$configs_pub" --title "nix-dots-${HOST}-configs" --type authentication || true
+            gh ssh-key add "$configs_pub" --title "nix-dots-${HOST}-configs-signing" --type signing || true
+            git -C "$REPO_DIR" remote set-url origin "git@github.com:${TARGET_REPO_SLUG}.git"
+            return 0
+        fi
+        gh auth setup-git || true
+        return 0
+    fi
+
+    # 3. Guide the user to add the configs public key or run `gh auth login`
+    log_warn "GitHub push authentication is not yet active for ${TARGET_REPO_SLUG}."
+    if [[ -f "$configs_pub" ]]; then
+        printf '\nAdd this public key to https://github.com/settings/ssh/new (as BOTH Authentication & Signing key):\n\n'
+        cat "$configs_pub"
+        printf '\n'
+        git -C "$REPO_DIR" remote set-url origin "git@github.com:${TARGET_REPO_SLUG}.git"
+        if confirm "Press Enter once added to GitHub (or answer n to authenticate via 'gh auth login' instead)" "y"; then
+            return 0
+        fi
+    fi
+
+    if confirm "Run 'gh auth login -h github.com -p https -w' now?" "y"; then
+        gh auth login -h github.com -p https -w
+        gh auth setup-git
+        git -C "$REPO_DIR" remote set-url origin "https://github.com/${TARGET_REPO_SLUG}.git"
+        return 0
+    fi
+
+    return 1
+}
+
+commit_and_push() {
+    section "Phase 8: Commit & Push to ${TARGET_REPO_SLUG}"
+
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would commit staged changes and push current branch (git push -u origin HEAD)"
+        return 0
+    fi
+
+    assert_no_plaintext_secrets_staged
+
+    if git -C "$REPO_DIR" diff --cached --quiet; then
+        log_info "No new staged changes to commit."
+    else
+        printf '\nStaged changes summary:\n'
+        git -C "$REPO_DIR" status --short
+        git -C "$REPO_DIR" commit -m "feat(secrets): enable agenix on ${HOST}"
+        log_ok "Committed Phase-2 agenix switchover for ${HOST}"
+    fi
+
+    if ((NO_PUSH)); then
+        log_info "Skipping push (--no-push). Push manually before 04:00 nightly nixos-upgrade."
+        return 0
+    fi
+
+    if ensure_github_push_auth; then
+        git -C "$REPO_DIR" push -u origin HEAD
+        log_ok "Pushed current branch to ${TARGET_REPO_SLUG} (nightly nixos-upgrade is now safe)"
+    else
+        log_warn "Skipped push (unauthenticated). Push manually via: git -C '${REPO_DIR}' push -u origin HEAD"
+    fi
+}
+
+# =============================================================================
+# PHASE 9: HEALTH SUMMARY & REMAINING INTERACTIVE STEPS
+# =============================================================================
+
+post_boot_summary() {
+    section "Phase 9: Post-Boot Health Report & Remaining Steps"
+
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Complete. No changes were made."
+        return 0
+    fi
+
+    log_info "Mounts:"
+    findmnt -o TARGET,SOURCE,FSTYPE / /persist /home /nix /var/log 2>/dev/null || true
+
+    log_info "Decrypted agenix secrets:"
+    sudo ls -la /run/agenix 2>/dev/null || true
+
+    if command -v snapper >/dev/null 2>&1; then
+        log_info "Snapper configs:"
+        sudo snapper list-configs 2>/dev/null || true
+    fi
+
+    if systemctl list-unit-files beesd@root.service >/dev/null 2>&1; then
+        log_info "beesd@root.service: $(systemctl is-active beesd@root.service 2>/dev/null || echo inactive)"
+    fi
+
+    if command -v nixdots-aa-status >/dev/null 2>&1; then
+        log_info "AppArmor status:"
+        sudo nixdots-aa-status 2>/dev/null | head -n 15 || true
+    fi
+
+    cat <<EOF
+
+Remaining manual / interactive steps:
+  1. Back up your offline recovery key and plaintext key backup to Bitwarden / encrypted USB,
+     then shred the local backup folder:
+       - Admin recovery key: ${ADMIN_KEY_PATH}
+       - Plaintext backup:   ${SSH_BACKUP_DIR}
+  2. Upload the remaining GitHub SSH public keys (Authentication + Signing) to their accounts:
+       - ~/.ssh/${KEY_PREFIX}personal.pub  -> aahsnr-personal
+       - ~/.ssh/${KEY_PREFIX}work.pub      -> aahsnr-work
+       - ~/.ssh/${KEY_PREFIX}common.pub    -> aahsnr-common
+       - ~/.ssh/${KEY_PREFIX}halcyon.pub   -> halcyon-linux
+  3. Optional interactive logins (stored persistently on @home):
+       - Google Drive mount:  rclone config   (create remote 'gdrive', then: systemctl --user start rclone-gdrive)
+       - Antigravity OAuth:   agy-auth login  (then: agy-auth export-age if you want to back it up in agenix)
+       - GitHub CLI:          gh auth login
+       - HP printer/scanner:  hp-setup
+EOF
+}
+
+# =============================================================================
+# MAIN
+# =============================================================================
+
+main() {
+    parse_args "$@"
+    preflight
+    resolve_and_relocate_repo
+    setup_admin_key
+    update_secrets_nix
+    prepare_github_ssh_keys
+    encrypt_required_secrets
+    encrypt_optional_secrets
+    update_host_config
+    run_host_first_boot_tasks
+    stage_rebuild_and_verify
+    commit_and_push
+    post_boot_summary
+}
+
+main "$@"

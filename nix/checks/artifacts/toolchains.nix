@@ -99,6 +99,10 @@ in {
       "''${bins[git-setup]}" --version | grep -q "^git-setup "
       "''${bins[git-setup]}" --help | grep -q "Usage: git-setup"
 
+      require_in_wrapper post-install-setup age openssh git gh mkpasswd gawk gnused gnugrep coreutils diffutils findutils
+      "''${bins[post-install-setup]}" --version | grep -q "^post-install-setup "
+      "''${bins[post-install-setup]}" --help | grep -q "Usage: post-install-setup"
+
       for py_cmd in fconf fe ff fkill fp fssh rmi rmtmp screenshot se; do
         test -n "''${bins[$py_cmd]:-}" || { echo "ERROR: Missing packaged Python script: $py_cmd" >&2; exit 1; }
         "''${bins[$py_cmd]}" --help >/dev/null
