@@ -47,6 +47,7 @@ Global approved skills are managed declaratively in `modules/home/skills/approve
 
 Run focused local checks on changed files (leave full host builds to live-ISO / VirtualBox testing):
 - **Flake & pure checks**: `nix flake check --no-build --no-write-lock-file` and `nix build --no-link --no-write-lock-file .#checks.x86_64-linux.<check>` (22 fast checks in `nix/checks/default.nix`; never build full host toplevel derivations locally).
+- **No local config-validator builds**: Do not run `nix build` on Home Manager config-file validator derivations (such as `noctalia/config.toml` or `luciole/config.toml` `checkConfig` derivations that pull large runtime closures); run only the format check (`alejandra --check`) and pure `--no-build` / `nix eval` checks.
 - **Nix syntax & eval**: `nix-instantiate --parse <file>` and scoped `nix eval --no-write-lock-file` where feasible.
 - **Formatting & linting**: Format only changed Nix files with `alejandra`; run `statix` and `deadnix` when available (ignore Statix's `{...}:` → `_:` warning).
 - **Emacs tests**: Do not assert or depend on Stylix in Emacs tests (keep Stylix theming in `modules/home/emacs/`).
@@ -56,3 +57,12 @@ Run focused local checks on changed files (leave full host builds to live-ISO / 
 
 - Keep replies clear, concise, and short without dropping technical substance, file links, exact check results, or unverified gaps.
 - Lead with the direct answer, use tight bullet points or compact tables over prose, and skip filler or restating the prompt.
+
+## Nix Skill Usage
+
+Always read and follow the relevant Nix skill (`SKILL.md`) before planning, writing, reviewing, or debugging Nix code:
+- **Pure Nix syntax, builtins, `lib`, scoping, or laziness**: load `nix-language`.
+- **Nix CLI commands, flakes, dev shells, store queries, or build debugging**: load `nix-flakes-and-workflow` (or `nix-workflow` on NixOS hosts).
+- **Home Manager options, user modules, or dotfiles**: load `home-and-darwin` (or `home-manager` on NixOS hosts).
+- **NixOS host config, modules, secrets, boot, storage, or systemd**: load `nixos-system` (or `nixos-operations` on NixOS hosts).
+- **Nixpkgs derivations, overlays, overrides, or packaging**: load `nixpkgs-packaging` (or `nixpkgs-development` on NixOS hosts).
