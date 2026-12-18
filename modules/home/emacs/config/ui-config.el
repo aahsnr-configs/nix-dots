@@ -112,9 +112,9 @@
   (let ((target (or frame (selected-frame))))
     (when (display-graphic-p target)
       (with-selected-frame target
-        (set-face-attribute 'default nil :font "JetBrains Mono" :height 125 :weight 'medium)
-        (set-face-attribute 'fixed-pitch nil :font "JetBrains Mono" :height 125 :weight 'medium)
-        (set-face-attribute 'variable-pitch nil :font "JetBrains Mono" :height 125 :weight 'medium)
+        (set-face-attribute 'default nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
+        (set-face-attribute 'fixed-pitch nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
+        (set-face-attribute 'variable-pitch nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
         (set-fontset-font t '(#x25A0 . #x25FF) "Noto Sans" target)
         (set-fontset-font t '(#x2600 . #x26FF) "Noto Sans" target)
         (set-fontset-font t '(#x2700 . #x27BF) "Noto Sans" target)))))

@@ -89,6 +89,24 @@ in {
       default = false;
       description = "Always bind /dev/nvidia* on hybrid Optimus hosts (e.g. Blender CUDA/OptiX).";
     };
+
+    cursor = {
+      package = lib.mkOption {
+        type = lib.types.package;
+        default = pkgs.bibata-cursors;
+        description = "Cursor theme package exposed inside NixPak sandboxes.";
+      };
+      name = lib.mkOption {
+        type = lib.types.str;
+        default = "Bibata-Modern-Ice";
+        description = "Cursor theme name exposed inside NixPak sandboxes.";
+      };
+      size = lib.mkOption {
+        type = lib.types.str;
+        default = "24";
+        description = "Cursor size exposed inside NixPak sandboxes.";
+      };
+    };
   };
 
   options.nixDots.primeEnvBwrap = lib.mkOption {
@@ -210,11 +228,13 @@ in {
           pkgs.hicolor-icon-theme
           pkgs.papirus-icon-theme
           pkgs.adw-gtk3
-          pkgs.bibata-cursors
+          config.nixDots.cursor.package
         ];
-        XCURSOR_PATH = "${pkgs.bibata-cursors}/share/icons:${pkgs.adwaita-icon-theme}/share/icons";
-        XCURSOR_THEME = sloth.envOr "XCURSOR_THEME" "Bibata-Modern-Ice";
-        XCURSOR_SIZE = sloth.envOr "XCURSOR_SIZE" "14";
+        XCURSOR_PATH = "${config.nixDots.cursor.package}/share/icons:${pkgs.adwaita-icon-theme}/share/icons";
+        XCURSOR_THEME = sloth.envOr "XCURSOR_THEME" config.nixDots.cursor.name;
+        XCURSOR_SIZE = sloth.envOr "XCURSOR_SIZE" config.nixDots.cursor.size;
+        HYPRCURSOR_THEME = sloth.envOr "HYPRCURSOR_THEME" config.nixDots.cursor.name;
+        HYPRCURSOR_SIZE = sloth.envOr "HYPRCURSOR_SIZE" config.nixDots.cursor.size;
         XDG_SESSION_TYPE = "wayland";
         XDG_CURRENT_DESKTOP = sloth.envOr "XDG_CURRENT_DESKTOP" "Hyprland";
         WAYLAND_DISPLAY = sloth.envOr "WAYLAND_DISPLAY" "wayland-0";
@@ -222,7 +242,7 @@ in {
         NIXOS_XDG_OPEN_USE_PORTAL = "1";
         GTK_USE_PORTAL = "1";
         QT_QPA_PLATFORM = "wayland;xcb";
-        QT_QPA_PLATFORMTHEME = sloth.envOr "QT_QPA_PLATFORMTHEME" "qt6ct";
+        QT_QPA_PLATFORMTHEME = sloth.envOr "QT_QPA_PLATFORMTHEME" "qt5ct";
         QT_STYLE_OVERRIDE = sloth.envOr "QT_STYLE_OVERRIDE" "";
       };
     };

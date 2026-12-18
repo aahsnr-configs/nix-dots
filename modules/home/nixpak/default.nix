@@ -17,6 +17,9 @@
     osConfig
     != null
     && (osConfig.hardware.nvidia.prime.offload.enable or false);
+  cursorPkg = config.stylix.cursor.package or pkgs.bibata-cursors;
+  cursorName = config.stylix.cursor.name or "Bibata-Modern-Ice";
+  cursorSize = toString (config.stylix.cursor.size or 24);
 
   rawMkNixPak = inputs.nixpak.lib.nixpak {
     inherit lib pkgs;
@@ -30,7 +33,14 @@
           imports = [
             args.config
             {
-              nixDots.hybridOptimus = isHybridOptimus;
+              nixDots = {
+                hybridOptimus = isHybridOptimus;
+                cursor = {
+                  package = cursorPkg;
+                  name = cursorName;
+                  size = cursorSize;
+                };
+              };
             }
           ];
         };

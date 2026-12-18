@@ -59,17 +59,16 @@ in {
     };
     # Append after Stylix's `include ...-base16-untitled.conf` so overrides take effect.
     extraConfig = lib.mkAfter ''
-      # Distinctive Flamingo Haze terminal accents
+      # Stylix Base24 terminal accents
       cursor ${c.base0D}
-      cursor_text_color #3b2729
+      cursor_text_color ${c.base00}
       cursor_trail_color ${c.base0E}
       active_border_color ${c.base0D}
       url_color ${c.base0E}
       active_tab_background ${c.base0D}
-      active_tab_foreground #3b2729
-      # Keep ANSI blue true to Flamingo-Haze.json terminal palette while base0D drives UI accents
-      color4 #a3b2d2
-      color12 #b6c2e0
+      active_tab_foreground ${c.base00}
+      color4 ${c.base0D}
+      color12 ${c.base16}
     '';
     actionAliases.kitty_scrollback_nvim = "kitten ${pkgs.vimPlugins.kitty-scrollback-nvim}/python/kitty_scrollback_nvim.py --nvim-args --clean --noplugin -n -u ${kittyScrollbackInit}";
     keybindings = {

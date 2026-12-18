@@ -3,6 +3,7 @@
 # - Starts `pypr` (Pyprland daemon for drop-down scratchpads, zoom, and expose).
 # - Noctalia, udiskie, and portals are started as systemd user services instead of here.
 {
+  config,
   lib,
   pkgs,
   ...
@@ -10,6 +11,7 @@
   inherit (import ./vars.nix {inherit lib;}) inline lua;
   inherit (pkgs) pyprland;
   commands = [
+    "hyprctl setcursor ${config.stylix.cursor.name} ${toString config.stylix.cursor.size}"
     (lib.getExe' pyprland "pypr")
   ];
 in {

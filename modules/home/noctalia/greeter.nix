@@ -34,7 +34,7 @@ in {
       appearance = {
         scheme = "Synced";
         theme_mode = config.stylix.polarity;
-        font_family = config.stylix.fonts.monospace.name;
+        font_family = config.stylix.fonts.sansSerif.name;
         password_style = "default";
         hide_logo = false;
         power_buttons_position = "bottom-right";
@@ -79,7 +79,7 @@ in {
 
       cursor = {
         theme = config.stylix.cursor.name;
-        size = 24;
+        size = config.stylix.cursor.size;
         path = "${config.stylix.cursor.package}";
       };
 

@@ -100,7 +100,7 @@
       mediaCy = 955.0;
     };
 
-  noctaliaFont = config.stylix.fonts.monospace.name;
+  noctaliaFont = config.stylix.fonts.sansSerif.name;
   wallpaperDir = "${config.home.homeDirectory}/Pictures/Wallpapers";
 
   pinnedApps =
@@ -159,10 +159,10 @@ in {
   ];
 
   # Stylix (stylix.autoEnable = true) natively manages Noctalia's "stylix"
-  # custom palette, theme.source/mode/custom_palette, dock.background_opacity,
-  # notification.background_opacity, osd.background_opacity, and shell.font_family.
-  # We intentionally mkForce shell.font_family to JetBrainsMono Nerd Font and
-  # dock/notification/osd opacities below so Hyprland frosted blur stays visible.
+  # custom palette, theme.source/mode/custom_palette, wallpaper.default.path,
+  # dock/notification/osd background_opacity, and shell.font_family.
+  # We intentionally mkForce dock/notification/osd opacities below so Hyprland
+  # frosted blur stays visible while bar capsules keep higher contrast.
   programs.noctalia = {
     enable = true;
     checkConfig = true;
@@ -219,7 +219,11 @@ in {
           widget_spacing = 6;
           font_family = noctaliaFont;
           background_opacity = 0.72;
-          capsule_opacity = 0.72;
+          border_width = 1.0;
+          capsule_fill = "surface_container";
+          capsule_opacity = 0.92;
+          capsule_border = "outline";
+          capsule_border_width = 1.0;
           compositor_blur = true;
           shadow = true;
           reserve_space = true;
@@ -476,6 +480,7 @@ in {
         icon_size = 40;
         layer = "overlay";
         background_opacity = lib.mkForce 0.72;
+        border_width = 1.0;
         compositor_blur = true;
         shadow = true;
         show_running = true;
@@ -743,7 +748,6 @@ in {
       };
 
       shell = {
-        font_family = lib.mkForce noctaliaFont;
         time_format = "{:%I:%M %p}";
         date_format = "%b %d, %Y";
         telemetry_enabled = false;
@@ -906,7 +910,6 @@ in {
         edge_smoothness = 0.3;
         transition_on_startup = false;
         sync_transitions = true;
-        default.path = "${./wallpaper.jpeg}";
       };
 
       weather = {

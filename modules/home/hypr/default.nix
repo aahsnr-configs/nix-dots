@@ -1,8 +1,13 @@
 {
   config,
+  lib,
   pkgs,
   ...
-}: {
+}: let
+  c = config.lib.stylix.colors.withHashtag;
+  cursorName = config.stylix.cursor.name;
+  cursorSize = toString config.stylix.cursor.size;
+in {
   imports = [
     ./autostart.nix
     ./binds.nix
@@ -23,18 +28,60 @@
 
   gtk = {
     enable = true;
-    iconTheme = {
-      name = "Papirus-Dark";
-      package = pkgs.papirus-icon-theme;
-    };
+    gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
+    gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
   };
 
   qt.enable = true;
 
-  # Distinctive Flamingo Haze borders: Flamingo Pink active (base0D), Lavender Haze locked (base0E)
-  stylix.targets.hyprland.colors.override = {
-    base0C = config.lib.stylix.colors.base0E;
+  home.pointerCursor.hyprcursor.enable = true;
+
+  stylix.targets = {
+    qt.standardDialogs = "xdgdesktopportal";
+
+    # Separate GTK3/GTK4 surface elevation tiers and add crisp borders using base03.
+    gtk.extraCss = ''
+      @define-color sidebar_bg_color ${c.base10};
+      @define-color secondary_sidebar_bg_color ${c.base10};
+      @define-color dialog_bg_color ${c.base02};
+      @define-color popover_bg_color ${c.base02};
+      @define-color headerbar_border_color ${c.base03};
+      @define-color headerbar_shade_color rgba(0, 0, 0, 0.35);
+      @define-color card_shade_color rgba(0, 0, 0, 0.32);
+      @define-color popover_shade_color rgba(0, 0, 0, 0.40);
+      @define-color shade_color rgba(0, 0, 0, 0.32);
+
+      headerbar {
+        border-bottom: 1px solid ${c.base03};
+      }
+      .card, popover > contents, menu {
+        border: 1px solid ${c.base03};
+      }
+      separator {
+        background-color: ${c.base03};
+      }
+    '';
+
+    # Active border: primary sapphire accent (base0D); locked border: orchid violet (base0E).
+    hyprland.colors.override = {
+      base0C = config.lib.stylix.colors.base0E;
+    };
   };
+
+  # Extend Stylix's Flatpak global override so Flatpak apps also inherit system
+  # Fontconfig, GTK3/4 CSS, Papirus-Dark icons, and Bibata cursors.
+  xdg.dataFile."flatpak/overrides/global".text = lib.mkForce ''
+    [Context]
+    filesystems=${config.home.homeDirectory}/.themes/${config.gtk.theme.name}:ro;/run/current-system/sw/share/icons:ro;/etc/fonts:ro;xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro
+
+    [Environment]
+    GTK_THEME=${config.gtk.theme.name}
+    XCURSOR_PATH=/run/current-system/sw/share/icons
+    XCURSOR_THEME=${cursorName}
+    XCURSOR_SIZE=${cursorSize}
+    HYPRCURSOR_THEME=${cursorName}
+    HYPRCURSOR_SIZE=${cursorSize}
+  '';
 
   wayland.windowManager.hyprland = {
     enable = true;

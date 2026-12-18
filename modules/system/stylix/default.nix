@@ -1,12 +1,39 @@
-# System-wide theming via Stylix (applies the Flamingo Haze color scheme,
-# cursor, and fonts automatically across NixOS and Home Manager apps).
-{pkgs, ...}: {
+# System-wide theming via Stylix (wallpaper-derived high-contrast Base24 palette,
+# uniform JetBrainsMono Nerd Font, Papirus-Dark icons, and Bibata-Modern-Ice cursors).
+{
+  config,
+  pkgs,
+  ...
+}: let
+  # Bundle native Hyprcursor assets (`hyprcursors/` + `manifest.hl`) alongside
+  # `pkgs.bibata-cursors`'s XCursor files so Hyprland, GTK, Qt, XWayland, and
+  # sandboxed apps all render crisp Bibata cursors from one Stylix package.
+  bibataUnified =
+    pkgs.runCommandLocal "bibata-cursors-unified-${pkgs.bibata-cursors.version}" {
+      nativeBuildInputs = [
+        pkgs.hyprcursor
+        pkgs.xcur2png
+      ];
+    } ''
+      cp -r ${pkgs.bibata-cursors} "$out"
+      chmod -R u+w "$out"
+      work="$(mktemp -d)"
+      mkdir -p "$work/extracted" "$work/compiled"
+      hyprcursor-util --extract "$out/share/icons/Bibata-Modern-Ice" --output "$work/extracted"
+      sed -i 's/^name = .*/name = Bibata-Modern-Ice/' "$work/extracted/extracted_Bibata-Modern-Ice/manifest.hl"
+      hyprcursor-util --create "$work/extracted/extracted_Bibata-Modern-Ice" --output "$work/compiled"
+      cp -r "$work/compiled/theme_Bibata-Modern-Ice/hyprcursors" "$out/share/icons/Bibata-Modern-Ice/"
+      cp "$work/compiled/theme_Bibata-Modern-Ice/manifest.hl" "$out/share/icons/Bibata-Modern-Ice/"
+    '';
+in {
   stylix = {
     enable = true;
     autoEnable = true;
     # Temporary while locked stylix lags the nixpkgs/home-manager 27.05 release bump (Dec 2026).
     enableReleaseChecks = false;
     polarity = "dark";
+    image = ../../home/noctalia/wallpaper.jpeg;
+    base16Scheme = import ./palette.nix;
 
     # Keep our custom Plymouth boot splash (square_hud in kernel/bootloader.nix)
     # instead of letting Stylix override boot.plymouth.theme with "stylix".
@@ -16,45 +43,17 @@
     # target still deploys stylix.xml under ~/.local/share/gtksourceview-*/styles/.
     targets.gtksourceview.enable = false;
 
-    # Distinctive Flamingo Haze palette (Base16 + Base24) inlined from Flamingo-Haze.json.
-    # base0D uses Flamingo Pink (mPrimary) so UI accents across GTK, Qt, Hyprland,
-    # Zen Browser, btop, fzf, yazi, zathura, tmux, lazygit, Neovim, and Emacs are
-    # unmistakably Flamingo Haze on Plum Charcoal (base00).
-    base16Scheme = {
-      scheme = "Flamingo Haze";
-      author = "Ahsanur Rahman";
-      base00 = "221d21"; # Plum Charcoal background (mSurface)
-      base01 = "2b252a"; # Elevated surface / panels (mSurfaceVariant)
-      base02 = "4a3a40"; # Rose-tinted selection (terminal.selectionBg)
-      base03 = "60575e"; # Comments / muted (terminal.bright.black)
-      base04 = "a99ba0"; # Secondary foreground (mOnSurfaceVariant)
-      base05 = "d8c9cd"; # Primary foreground (mOnSurface)
-      base06 = "efe2e2"; # Light foreground (terminal.bright.white)
-      base07 = "efe2e2"; # Brightest foreground (terminal.bright.white)
-      base08 = "e2a6ab"; # Rose red / errors (terminal.normal.red)
-      base09 = "dfc4bc"; # Warm peach / constants (mSecondary)
-      base0A = "dcc5a6"; # Warm sand / warnings (terminal.normal.yellow)
-      base0B = "a9c2ab"; # Sage green / strings (terminal.normal.green)
-      base0C = "a6c8c2"; # Dusty teal / support (terminal.normal.cyan)
-      base0D = "f2cdcd"; # Flamingo Pink primary accent (mPrimary)
-      base0E = "c9bcd9"; # Lavender Haze secondary accent (mTertiary)
-      base0F = "eebccc"; # Dusty rose accent (terminal.normal.magenta)
-
-      # Base24 extended slots
-      base10 = "171215"; # Deepest plum shadow (mShadow)
-      base11 = "171215"; # Deepest plum shadow (mShadow)
-      base12 = "ecb6ba"; # Bright rose red (terminal.bright.red)
-      base13 = "e8d7b8"; # Bright warm sand (terminal.bright.yellow)
-      base14 = "bdd2bf"; # Bright sage green (terminal.bright.green)
-      base15 = "b7d6d0"; # Bright dusty teal (terminal.bright.cyan)
-      base16 = "b6c2e0"; # Bright soft blue (terminal.bright.blue)
-      base17 = "f2cdcd"; # Bright flamingo pink (terminal.bright.magenta)
+    cursor = {
+      package = bibataUnified;
+      name = "Bibata-Modern-Ice";
+      size = 24;
     };
 
-    cursor = {
-      package = pkgs.bibata-cursors;
-      name = "Bibata-Modern-Ice";
-      size = 14;
+    icons = {
+      enable = true;
+      package = pkgs.papirus-icon-theme;
+      dark = "Papirus-Dark";
+      light = "Papirus-Light";
     };
 
     fonts = {
@@ -62,14 +61,8 @@
         package = pkgs.nerd-fonts.jetbrains-mono;
         name = "JetBrainsMono Nerd Font";
       };
-      sansSerif = {
-        package = pkgs.inter;
-        name = "Inter";
-      };
-      serif = {
-        package = pkgs.noto-fonts;
-        name = "Noto Serif";
-      };
+      sansSerif = config.stylix.fonts.monospace;
+      serif = config.stylix.fonts.monospace;
       emoji = {
         package = pkgs.noto-fonts-color-emoji;
         name = "Noto Color Emoji";
@@ -86,4 +79,11 @@
       terminal = 0.95;
     };
   };
+
+  # Expose unified Bibata cursor (XCursor + Hyprcursor) and Papirus icons under
+  # /run/current-system/sw/share/icons for Flatpak, Greeter, and XWayland apps.
+  environment.systemPackages = [
+    bibataUnified
+    pkgs.papirus-icon-theme
+  ];
 }

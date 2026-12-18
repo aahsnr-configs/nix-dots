@@ -10,27 +10,26 @@ in {
     enable = true;
     enableZshIntegration = true;
 
-    # Keep Stylix's Flamingo Haze base theme while matching Kitty's cursor and
-    # true Flamingo-Haze.json ANSI blue overrides (base0D drives UI accents).
+    # Keep Stylix Base24 palette aligned with Kitty cursor and bright ANSI slots.
     themes.stylix = {
       cursor-color = lib.mkForce c.base0D;
-      cursor-text = "#3b2729";
+      cursor-text = c.base00;
       palette = lib.mkForce [
         "0=${c.base00}"
         "1=${c.base08}"
         "2=${c.base0B}"
         "3=${c.base0A}"
-        "4=#a3b2d2"
+        "4=${c.base0D}"
         "5=${c.base0E}"
         "6=${c.base0C}"
         "7=${c.base05}"
         "8=${c.base03}"
-        "9=${c.base08}"
-        "10=${c.base0B}"
-        "11=${c.base0A}"
-        "12=#b6c2e0"
-        "13=${c.base0E}"
-        "14=${c.base0C}"
+        "9=${c.base12}"
+        "10=${c.base14}"
+        "11=${c.base13}"
+        "12=${c.base16}"
+        "13=${c.base17}"
+        "14=${c.base15}"
         "15=${c.base07}"
       ];
     };
