@@ -26,13 +26,34 @@
         icons.mappings = true;
         spec = [
           {
+            __unkeyed-1 = "<leader>b";
+            group = "[B]uffer";
+          }
+          {
+            __unkeyed-1 = "<leader>f";
+            group = "[F]ind / Format";
+            mode = ["n" "v"];
+          }
+          {
+            __unkeyed-1 = "<leader>g";
+            group = "[G]it";
+          }
+          {
             __unkeyed-1 = "<leader>s";
             group = "[S]earch";
             mode = ["n" "v"];
           }
           {
+            __unkeyed-1 = "<leader>S";
+            group = "[S]ession";
+          }
+          {
             __unkeyed-1 = "<leader>t";
             group = "[T]oggle";
+          }
+          {
+            __unkeyed-1 = "<leader>u";
+            group = "[U]I";
           }
           {
             __unkeyed-1 = "<leader>h";
@@ -58,7 +79,7 @@
       settings.signs = false;
     };
 
-    # Unified mini.nvim modules (icons, textobjects, autopairs, surround, statusline).
+    # Unified mini.nvim modules (icons, textobjects, autopairs, surround).
     mini = {
       enable = true;
       # Emulate nvim-web-devicons for Telescope, Oil, and Trouble without an extra plugin.
@@ -78,21 +99,6 @@
         };
         pairs = {};
         surround = {};
-        statusline = {
-          use_icons = true;
-        };
-      };
-    };
-
-    # Cohesive QoL modules: indent guides, LSP reference highlighting (`words`),
-    # and large-file protection (`bigfile` / `quickfile`).
-    snacks = {
-      enable = true;
-      settings = {
-        bigfile.enabled = true;
-        indent.enabled = true;
-        quickfile.enabled = true;
-        words.enabled = true;
       };
     };
 

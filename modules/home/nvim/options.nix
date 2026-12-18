@@ -14,6 +14,9 @@
     cursorline = true;
     scrolloff = 10;
     signcolumn = "yes";
+    termguicolors = true;
+    laststatus = 3;
+    sessionoptions = "buffers,curdir,folds,help,tabpages,winsize,winpos,terminal,localoptions";
 
     # Editing & indentation
     mouse = "a";

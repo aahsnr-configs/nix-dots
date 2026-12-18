@@ -19,7 +19,7 @@
     }
     {
       mode = ["n" "v"];
-      key = "<leader>f";
+      key = "<leader>fm";
       action = "<cmd>lua require('conform').format({ async = true })<CR>";
       options.desc = "[F]ormat buffer";
     }

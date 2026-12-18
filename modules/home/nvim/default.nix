@@ -33,7 +33,11 @@
       ./options.nix
       ./keymaps.nix
       ./lsp.nix
+      ./markdown.nix
+      ./nvchad-ui.nix
       ./plugins.nix
+      ./qol.nix
+      ./statusline.nix
     ];
   };
 }

@@ -11,20 +11,37 @@
     lspconfig.enable = true;
     fidget.enable = true;
 
-    # Triggered manually with `<leader>f`;
-    # add `format_on_save = { timeout_ms = 500; lsp_format = "fallback"; };` when desired.
+    # Autoformats on save (and manually via `<leader>fm`).
     conform-nvim = {
       enable = true;
       settings = {
         notify_on_error = false;
         default_format_opts.lsp_format = "fallback";
+        format_on_save = {
+          timeout_ms = 1000;
+          lsp_format = "fallback";
+        };
         # Extension point: map filetypes to external formatters here.
         formatters_by_ft = {
+          bash = ["shfmt"];
+          css = ["prettier"];
+          html = ["prettier"];
+          javascript = ["prettier"];
+          json = ["prettier"];
           lua = ["stylua"];
+          markdown = ["prettier"];
           nix = ["alejandra"];
+          python = ["ruff_format"];
+          sh = ["shfmt"];
+          typescript = ["prettier"];
+          yaml = ["prettier"];
+          "_" = ["trim_whitespace"];
         };
         formatters = {
           alejandra.command = lib.getExe pkgs.alejandra;
+          prettier.command = lib.getExe pkgs.prettier;
+          ruff_format.command = lib.getExe pkgs.ruff;
+          shfmt.command = lib.getExe pkgs.shfmt;
           stylua.command = lib.getExe pkgs.stylua;
         };
       };
@@ -53,6 +70,7 @@
         };
       };
 
+      marksman.enable = true;
       nixd.enable = true;
     };
 
