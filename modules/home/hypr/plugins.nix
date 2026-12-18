@@ -49,13 +49,38 @@
     end
   '';
   hy3Pkg = inputs.hy3.packages.${system}.hy3.overrideAttrs (old: {
-    # Hyprland 0.57 removed hyprlang; upstream outfoxxed/hy3@70191f5 drops this unused include.
-    # Idempotent once flake.lock updates hy3 past 70191f5.
+    # Hyprland 0.57 git (67d56b3) moved several headers and converted global manager
+    # pointers into singleton getter functions. Keep patches idempotent so weekly
+    # flake updates stay clean once upstream outfoxxed/hy3 catches up.
     postPatch =
       (old.postPatch or "")
       + ''
         if [ -f src/globals.hpp ]; then
           sed -i '/#include <hyprlang\.hpp>/d' src/globals.hpp
+        fi
+        for f in src/*.cpp src/*.hpp; do
+          [ -f "$f" ] || continue
+          sed -i \
+            -e 's|#include <hyprland/src/state/WorkspaceState\.hpp>|#include <hyprland/src/state/workspace/State.hpp>|g' \
+            -e 's|#include <hyprland/src/managers/fullscreen/FullscreenController\.hpp>|#include <hyprland/src/fullscreen/FullscreenController.hpp>|g' \
+            -e 's|#include <hyprland/src/managers/input/InputManager\.hpp>|#include <hyprland/src/input/InputManager.hpp>|g' \
+            -e 's|#include <hyprland/src/managers/SeatManager\.hpp>|#include <hyprland/src/seat/SeatManager.hpp>|g' \
+            -e 's|State::workspaceState()->|State::Workspace::state()->|g' \
+            -e 's|Log::logger->|Log::logger()->|g' \
+            -e 's|g_pInputManager->|Input::mgr()->|g' \
+            -e 's|g_pSeatManager->|Seat::mgr()->|g' \
+            -e 's|g_pPluginSystem->|Plugins::system()->|g' \
+            -e 's|g_pHyprRenderer->|Render::renderer()->|g' \
+            -e 's|Render::GL::g_pHyprOpenGL->|Render::GL::gl()->|g' \
+            -e 's|using Render::GL::g_pHyprOpenGL;||g' \
+            -e 's|g_pHyprOpenGL->|Render::GL::gl()->|g' \
+            "$f"
+        done
+        if [ -f src/Hy3Node.cpp ] && ! grep -q 'input/InputManager.hpp' src/Hy3Node.cpp; then
+          sed -i '1i #include <hyprland/src/input/InputManager.hpp>' src/Hy3Node.cpp
+        fi
+        if [ -f src/main.cpp ] && ! grep -q 'render/Renderer.hpp' src/main.cpp; then
+          sed -i '1i #include <hyprland/src/render/Renderer.hpp>' src/main.cpp
         fi
       '';
   });
