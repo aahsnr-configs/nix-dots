@@ -67,7 +67,7 @@ in {
       url_color ${c.base0E}
       active_tab_background ${c.base0D}
       active_tab_foreground ${c.base00}
-      color4 ${c.base0D}
+      color4 ${c.base16}
       color12 ${c.base16}
     '';
     actionAliases.kitty_scrollback_nvim = "kitten ${pkgs.vimPlugins.kitty-scrollback-nvim}/python/kitty_scrollback_nvim.py --nvim-args --clean --noplugin -n -u ${kittyScrollbackInit}";

@@ -19,7 +19,7 @@ in {
         "1=${c.base08}"
         "2=${c.base0B}"
         "3=${c.base0A}"
-        "4=${c.base0D}"
+        "4=${c.base16}"
         "5=${c.base0E}"
         "6=${c.base0C}"
         "7=${c.base05}"

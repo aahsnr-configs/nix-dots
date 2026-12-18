@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+#
+# theme-switch - instant runtime Stylix palette switcher via NixOS specialisations.
+#
+# Uses /nix/var/nix/profiles/system (never /run/current-system, which loses its
+# specialisation/ directory once a specialisation is active) so switching works
+# repeatedly between the base theme and any theme specialisation without rebuilding.
+
+set -euo pipefail
+
+PROFILE_DIR="/nix/var/nix/profiles/system"
+ACTIVE_FILE="/etc/stylix/active-theme"
+THEMES_FILE="/etc/stylix/themes"
+BASE_FILE="${PROFILE_DIR}/etc/stylix/active-theme"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  theme-switch [status|list]         Show active, default, and available themes
+  theme-switch pick                  Pick a theme interactively with fzf
+  theme-switch [--force] <theme>     Switch live to <theme> without rebuilding
+  theme-switch -h | --help           Show this help message
+
+Notes:
+  - Switches run `switch-to-configuration test` via sudo, so your boot default
+    stays unchanged. Set `nixDots.theme.active` in Nix to change the default.
+  - Hyprland, Noctalia Shell, Kitty, and Ghostty reload automatically.
+    Open GTK/Qt apps apply full CSS/Kvantum updates on next launch.
+EOF
+}
+
+die() {
+  printf 'theme-switch: %s\n' "$*" >&2
+  exit 1
+}
+
+read_line() {
+  local path="$1"
+  local value=""
+  if [ ! -r "$path" ]; then
+    die "missing metadata file '${path}'. Rebuild NixOS first so nixDots.theme is active."
+  fi
+  IFS= read -r value <"$path" || true
+  if [ -z "$value" ]; then
+    die "metadata file '${path}' is empty."
+  fi
+  printf '%s' "$value"
+}
+
+show_status() {
+  local active_theme base_theme theme
+  active_theme="$(read_line "$ACTIVE_FILE")"
+  base_theme="$(read_line "$BASE_FILE")"
+  if [ ! -r "$THEMES_FILE" ]; then
+    die "missing theme list '${THEMES_FILE}'. Rebuild NixOS first."
+  fi
+
+  printf 'Active theme:  %s\n' "$active_theme"
+  printf 'Default theme: %s\n\n' "$base_theme"
+  printf 'Available themes:\n'
+
+  while IFS= read -r theme; do
+    [ -n "$theme" ] || continue
+    local marker=" "
+    local tags=""
+    if [ "$theme" = "$active_theme" ]; then
+      marker="*"
+      tags="${tags} [active]"
+    fi
+    if [ "$theme" = "$base_theme" ]; then
+      tags="${tags} (default)"
+    elif [ -x "${PROFILE_DIR}/specialisation/${theme}/bin/switch-to-configuration" ]; then
+      tags="${tags} (specialisation)"
+    else
+      tags="${tags} (unavailable: enable nixDots.theme.specialisations)"
+    fi
+    printf '  %s %s%s\n' "$marker" "$theme" "$tags"
+  done <"$THEMES_FILE"
+}
+
+reload_desktop() {
+  local target="$1"
+  local user_name="${USER:-$(id -un)}"
+
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1; then
+    if ! hyprctl reload >/dev/null; then
+      printf 'theme-switch: warning: hyprctl reload failed\n' >&2
+    fi
+  fi
+
+  if systemctl --user is-active --quiet noctalia.service 2>/dev/null; then
+    if ! systemctl --user restart noctalia.service; then
+      printf 'theme-switch: warning: failed to restart noctalia.service\n' >&2
+    fi
+  fi
+
+  if pgrep -u "$user_name" -x kitty >/dev/null 2>&1; then
+    if ! pkill -USR1 -u "$user_name" -x kitty; then
+      printf 'theme-switch: warning: failed to signal kitty reload\n' >&2
+    fi
+  fi
+
+  if pgrep -u "$user_name" -x ghostty >/dev/null 2>&1; then
+    if ! pkill -USR2 -u "$user_name" -x ghostty; then
+      printf 'theme-switch: warning: failed to signal ghostty reload\n' >&2
+    fi
+  fi
+
+  if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "theme-switch" "Theme Switched" "Active palette: ${target}" || true
+  fi
+}
+
+switch_to() {
+  local target="$1"
+  local force="$2"
+  local active_theme base_theme switch_bin sudo_bin new_active
+
+  if [ "$(id -u)" -eq 0 ]; then
+    die "run as your normal user, not root (sudo is invoked only for system activation)."
+  fi
+
+  if [ ! -r "$THEMES_FILE" ]; then
+    die "missing theme list '${THEMES_FILE}'. Rebuild NixOS first."
+  fi
+
+  if ! grep -Fxq -- "$target" "$THEMES_FILE"; then
+    printf 'theme-switch: unknown theme '\''%s'\''. Valid themes:\n' "$target" >&2
+    sed 's/^/  - /' "$THEMES_FILE" >&2
+    exit 1
+  fi
+
+  active_theme="$(read_line "$ACTIVE_FILE")"
+  base_theme="$(read_line "$BASE_FILE")"
+
+  if [ "$target" = "$active_theme" ] && [ "$force" != "1" ]; then
+    printf 'Theme '\''%s'\'' is already active.\n' "$target"
+    exit 0
+  fi
+
+  if [ "$target" = "$base_theme" ]; then
+    switch_bin="${PROFILE_DIR}/bin/switch-to-configuration"
+  else
+    switch_bin="${PROFILE_DIR}/specialisation/${target}/bin/switch-to-configuration"
+  fi
+
+  if [ ! -x "$switch_bin" ]; then
+    die "activation binary '${switch_bin}' not found. Ensure nixDots.theme.specialisations = true and rebuild."
+  fi
+
+  if [ -x /run/wrappers/bin/sudo ]; then
+    sudo_bin="/run/wrappers/bin/sudo"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo_bin="$(command -v sudo)"
+  else
+    die "sudo not found."
+  fi
+
+  printf 'Activating theme '\''%s'\'' via %s...\n' "$target" "$switch_bin"
+  "$sudo_bin" "$switch_bin" test
+
+  new_active="$(read_line "$ACTIVE_FILE")"
+  if [ "$new_active" != "$target" ]; then
+    die "activation finished, but ${ACTIVE_FILE} reports '${new_active}' instead of '${target}'."
+  fi
+
+  reload_desktop "$target"
+  printf 'Switched active theme to '\''%s'\'' (runtime test; reboot returns to '\''%s'\'').\n' "$target" "$base_theme"
+}
+
+main() {
+  local force="0"
+  local arg="${1:-status}"
+
+  case "$arg" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    status | list)
+      show_status
+      exit 0
+      ;;
+    pick)
+      if [ ! -r "$THEMES_FILE" ]; then
+        die "missing theme list '${THEMES_FILE}'. Rebuild NixOS first."
+      fi
+      local picked=""
+      picked="$(fzf --prompt="Theme > " --height=~10 --layout=reverse --border <"$THEMES_FILE")" || {
+        printf 'No theme selected.\n'
+        exit 0
+      }
+      switch_to "$picked" "0"
+      ;;
+    --force)
+      force="1"
+      if [ "$#" -lt 2 ]; then
+        die "--force requires a theme name."
+      fi
+      switch_to "$2" "$force"
+      ;;
+    *)
+      if [ "$#" -gt 1 ]; then
+        die "unexpected extra arguments. Run 'theme-switch --help'."
+      fi
+      switch_to "$arg" "$force"
+      ;;
+  esac
+}
+
+main "$@"

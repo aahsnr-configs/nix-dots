@@ -37,6 +37,23 @@
     text = builtins.readFile ./bash/post-install-setup;
   };
 
+  # Package the instant Stylix specialisation switcher with pinned non-setuid tools.
+  # Note: intentionally omits pkgs.sudo (uses /run/wrappers/bin/sudo) and pkgs.hyprland
+  # (uses the running flake compositor's hyprctl on PATH).
+  themeSwitch = pkgs.writeShellApplication {
+    name = "theme-switch";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.fzf
+      pkgs.gnugrep
+      pkgs.gnused
+      pkgs.libnotify
+      pkgs.procps
+      pkgs.systemd
+    ];
+    text = builtins.readFile ./bash/theme-switch;
+  };
+
   # Package a standalone Python 3 stdlib CLI script with syntax checking and
   # optional runtime CLI dependencies appended to PATH (preserving `$0` and
   # user overrides like `$EDITOR`).
@@ -121,5 +138,5 @@
     })
   ];
 in {
-  home.packages = [gitSetup postInstallSetup] ++ pythonScripts;
+  home.packages = [gitSetup postInstallSetup themeSwitch] ++ pythonScripts;
 }

@@ -4,7 +4,9 @@
   pkgs,
   ...
 }: let
-  c = config.lib.stylix.colors.withHashtag;
+  colors = config.lib.stylix.colors;
+  c = colors.withHashtag;
+  borderRgb = "${colors.base03-rgb-r}, ${colors.base03-rgb-g}, ${colors.base03-rgb-b}";
   cursorName = config.stylix.cursor.name;
   cursorSize = toString config.stylix.cursor.size;
 in {
@@ -39,30 +41,30 @@ in {
   stylix.targets = {
     qt.standardDialogs = "xdgdesktopportal";
 
-    # Separate GTK3/GTK4 surface elevation tiers and add crisp borders using base03.
+    # Separate GTK3/GTK4 surface elevation tiers and add crisp translucent borders using base03.
     gtk.extraCss = ''
       @define-color sidebar_bg_color ${c.base10};
       @define-color secondary_sidebar_bg_color ${c.base10};
       @define-color dialog_bg_color ${c.base02};
       @define-color popover_bg_color ${c.base02};
-      @define-color headerbar_border_color ${c.base03};
+      @define-color headerbar_border_color rgba(${borderRgb}, 0.65);
       @define-color headerbar_shade_color rgba(0, 0, 0, 0.35);
       @define-color card_shade_color rgba(0, 0, 0, 0.32);
       @define-color popover_shade_color rgba(0, 0, 0, 0.40);
       @define-color shade_color rgba(0, 0, 0, 0.32);
 
       headerbar {
-        border-bottom: 1px solid ${c.base03};
+        border-bottom: 1px solid rgba(${borderRgb}, 0.65);
       }
       .card, popover > contents, menu {
-        border: 1px solid ${c.base03};
+        border: 1px solid rgba(${borderRgb}, 0.55);
       }
       separator {
-        background-color: ${c.base03};
+        background-color: rgba(${borderRgb}, 0.55);
       }
     '';
 
-    # Active border: primary sapphire accent (base0D); locked border: orchid violet (base0E).
+    # Active border: primary theme accent (base0D); locked border: secondary accent (base0E).
     hyprland.colors.override = {
       base0C = config.lib.stylix.colors.base0E;
     };
