@@ -45,6 +45,7 @@ in {
       draw_minimal_borders = true;
       hide_window_decorations = true;
       confirm_os_window_close = 0;
+      background_opacity = lib.mkForce 0.75;
       inactive_text_alpha = 0.7;
       cursor_trail = 3;
       cursor_trail_decay = "0.1 0.4";

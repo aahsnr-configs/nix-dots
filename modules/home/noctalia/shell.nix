@@ -1,6 +1,6 @@
 # Noctalia desktop shell configuration (bar, dock, widgets, idle lock, notifications, launcher).
 # Plain-English summary:
-# - Manages the top horizontal panel, left auto-hiding dock, desktop clock/weather widgets,
+# - Manages the bottom horizontal panel, left auto-hiding dock, desktop clock/weather widgets,
 #   host-aware bento lockscreen, idle timers, nightlight, hot corners, backdrop, and Polkit agent.
 # - Runs via a systemd user service (`systemd.enable = true`) so it restarts automatically if it crashes.
 # - Keeps Noctalia's config-file templating limited to Luciole so it never overwrites Home Manager symlinks.
@@ -203,11 +203,11 @@ in {
         tint_intensity = 0.3;
       };
 
-      # Top horizontal bar with control-center shortcut on the right.
+      # Bottom horizontal bar with control-center shortcut on the right.
       bar = {
         order = ["default"];
         default = {
-          position = "top";
+          position = "bottom";
           enabled = true;
           layer = "top";
           thickness = 36;
@@ -480,6 +480,7 @@ in {
         shadow = true;
         show_running = true;
         smart_auto_hide = true;
+        reserve_space = false;
         magnification = true;
         show_instance_count = true;
         margin_edge = 12;
