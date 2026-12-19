@@ -7,9 +7,10 @@
 # on `aevora` or `zephyrus`:
 #   1. Relocates ~/nix-dots -> ~/Git/configs/nix-dots (with ~/nix-dots symlink) so
 #      per-directory `aahsnr-configs` Git identity and SSH signing apply automatically.
-#   2. Creates/reuses ~/.ssh/id_ed25519_agenix_admin and reads the host SSH public key
-#      from /persist/etc/ssh/ssh_host_ed25519_key.pub to populate secrets.nix (handling
-#      both 1st-host setup and 2nd-host rekeying cleanly).
+#   2. Creates/reuses ~/.config/age/admin-pq.key and /persist/etc/age/host.key (native
+#      post-quantum ML-KEM-768+X25519 keys via `age-keygen`) to populate `age1pq1...`
+#      recipients in secrets.nix (handling 1st-host setup, 2nd-host rekeying, and
+#      automatic migration from legacy SSH-encrypted .age files cleanly).
 #   3. Imports or generates the 5 multi-account GitHub Ed25519 SSH keys
 #      (configs, personal, work, common, halcyon), populates their public keys in
 #      modules/home/git/default.nix (for declarative allowed_signers + SSH signing),
@@ -51,8 +52,13 @@ readonly SCRIPT_NAME
 
 readonly TARGET_REPO_SLUG="aahsnr-configs/nix-dots"
 readonly SSH_DIR="${HOME}/.ssh"
-readonly ADMIN_KEY_PATH="${SSH_DIR}/id_ed25519_agenix_admin"
-readonly HOST_PUBKEY_PATH="/persist/etc/ssh/ssh_host_ed25519_key.pub"
+readonly AGE_CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/age"
+readonly ADMIN_KEY_PATH="${AGE_CONFIG_DIR}/admin-pq.key"
+readonly LEGACY_ADMIN_SSH_KEY_PATH="${SSH_DIR}/id_ed25519_agenix_admin"
+readonly HOST_AGE_DIR="/persist/etc/age"
+readonly HOST_KEY_PATH="${HOST_AGE_DIR}/host.key"
+readonly HOST_PUBKEY_PATH="${HOST_AGE_DIR}/host.pub"
+readonly LEGACY_HOST_SSH_KEY_PATH="/persist/etc/ssh/ssh_host_ed25519_key"
 readonly TEMP_PASSWORD_DIR="/persist/passwords"
 readonly TEMP_PASSWORD_FILE="${TEMP_PASSWORD_DIR}/ahsan"
 readonly KEY_PREFIX="id_ed25519_aahsnr_"
@@ -93,6 +99,8 @@ TMP_DIR=""
 ADMIN_PUBKEY=""
 HOST_PUBKEY=""
 RECIPIENTS_FILE=""
+AGE_BIN="age"
+AGE_KEYGEN_BIN="age-keygen"
 
 declare -A ACCOUNT_PUBKEYS=()
 declare -A ACCOUNT_PRIV_SOURCES=()
@@ -229,7 +237,7 @@ parse_args() {
 
 check_dependencies() {
     local -a required=(awk diff find git grep sed sort ssh ssh-keygen wc)
-    local -a crypto=(age mkpasswd)
+    local -a crypto=(age age-keygen mkpasswd)
     local -a missing=()
     local cmd
 
@@ -249,6 +257,15 @@ check_dependencies() {
 
     if ((${#missing[@]} > 0)); then
         die "Missing required command(s): ${missing[*]}. Run the installed 'post-install-setup' command on PATH, or run via: nix shell nixpkgs#age nixpkgs#mkpasswd nixpkgs#git nixpkgs#openssh -c $0"
+    fi
+
+    # Resolve absolute paths so `sudo` (which resets PATH to secure_path) still finds age/age-keygen
+    # when invoked from the wrapped binary or `nix shell` before a system rebuild.
+    if command -v age >/dev/null 2>&1; then
+        AGE_BIN="$(command -v age)"
+    fi
+    if command -v age-keygen >/dev/null 2>&1; then
+        AGE_KEYGEN_BIN="$(command -v age-keygen)"
     fi
 }
 
@@ -274,19 +291,6 @@ preflight() {
 
     if [[ -n "$IMPORT_KEYS_DIR" && ! -d "$IMPORT_KEYS_DIR" ]]; then
         die "--import-keys directory does not exist: ${IMPORT_KEYS_DIR}"
-    fi
-
-    if [[ ! -r "$HOST_PUBKEY_PATH" ]]; then
-        if ((DRY_RUN)); then
-            log_warn "[dry-run] ${HOST_PUBKEY_PATH} not found on this machine; using placeholder for dry-run."
-            HOST_PUBKEY="ssh-ed25519 DRY_RUN_HOST_PUBKEY root@${HOST}"
-        else
-            die "Host SSH public key not found at ${HOST_PUBKEY_PATH}. Ensure you booted into the installed NixOS host."
-        fi
-    else
-        HOST_PUBKEY="$(awk '{print $1 " " $2}' "$HOST_PUBKEY_PATH") root@${HOST}"
-        [[ "$HOST_PUBKEY" == ssh-ed25519\ * ]] || die "Unexpected host key format in ${HOST_PUBKEY_PATH}"
-        log_ok "Read host SSH public key from ${HOST_PUBKEY_PATH}"
     fi
 
     TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
@@ -352,52 +356,79 @@ resolve_and_relocate_repo() {
 }
 
 # =============================================================================
-# PHASE 2: RECIPIENT KEYS & secrets.nix (1ST-HOST + 2ND-HOST SAFE)
+# PHASE 2: POST-QUANTUM RECIPIENT KEYS & secrets.nix (1ST-HOST + 2ND-HOST SAFE)
 # =============================================================================
 
-setup_admin_key() {
-    section "Phase 2: Recipient SSH Keys & secrets.nix"
+setup_host_key() {
+    section "Phase 2: Post-Quantum age Recipient Keys & secrets.nix"
 
-    if [[ -n "$IMPORT_KEYS_DIR" && -f "${IMPORT_KEYS_DIR}/id_ed25519_agenix_admin" && ! -f "$ADMIN_KEY_PATH" ]]; then
+    if [[ -r "$HOST_PUBKEY_PATH" ]]; then
+        HOST_PUBKEY="$(awk 'NF { print $1; exit }' "$HOST_PUBKEY_PATH")"
+        [[ "$HOST_PUBKEY" == age1pq1* ]] || die "Unexpected post-quantum host key format in ${HOST_PUBKEY_PATH} (expected age1pq1...)"
+        log_ok "Read host post-quantum age public key from ${HOST_PUBKEY_PATH}"
+        return 0
+    fi
+
+    if ((DRY_RUN)); then
+        log_info "[dry-run] Would generate/derive host post-quantum age key at ${HOST_KEY_PATH} -> ${HOST_PUBKEY_PATH}"
+        HOST_PUBKEY="age1pq1DRY_RUN_HOST_PUBKEY"
+        return 0
+    fi
+
+    if sudo test -s "$HOST_KEY_PATH" 2>/dev/null; then
+        HOST_PUBKEY="$(sudo "$AGE_KEYGEN_BIN" -y "$HOST_KEY_PATH")"
+        [[ "$HOST_PUBKEY" == age1pq1* ]] || die "Existing ${HOST_KEY_PATH} is not a post-quantum age identity (expected age1pq1...)"
+        printf '%s\n' "$HOST_PUBKEY" | sudo tee "$HOST_PUBKEY_PATH" >/dev/null
+        sudo chmod 644 "$HOST_PUBKEY_PATH"
+        log_ok "Derived host post-quantum age public key -> ${HOST_PUBKEY_PATH}"
+    else
+        log_info "Generating host post-quantum age identity (ML-KEM-768+X25519) at ${HOST_KEY_PATH}..."
+        sudo install -d -m 0755 -o root -g root "$HOST_AGE_DIR"
+        sudo "$AGE_KEYGEN_BIN" -o "$HOST_KEY_PATH" 2>/dev/null
+        sudo chmod 400 "$HOST_KEY_PATH"
+        HOST_PUBKEY="$(sudo "$AGE_KEYGEN_BIN" -y "$HOST_KEY_PATH")"
+        [[ "$HOST_PUBKEY" == age1pq1* ]] || die "Generated ${HOST_KEY_PATH} is not a post-quantum age identity (age >= 1.4.0 required)"
+        printf '%s\n' "$HOST_PUBKEY" | sudo tee "$HOST_PUBKEY_PATH" >/dev/null
+        sudo chmod 644 "$HOST_PUBKEY_PATH"
+        log_ok "Created host post-quantum age key: ${HOST_KEY_PATH}"
+    fi
+}
+
+setup_admin_key() {
+    if [[ -n "$IMPORT_KEYS_DIR" && -f "${IMPORT_KEYS_DIR}/admin-pq.key" && ! -f "$ADMIN_KEY_PATH" ]]; then
         if ((DRY_RUN)); then
-            log_info "[dry-run] Would import admin recovery key from ${IMPORT_KEYS_DIR}/id_ed25519_agenix_admin"
+            log_info "[dry-run] Would import admin post-quantum key from ${IMPORT_KEYS_DIR}/admin-pq.key"
         else
-            mkdir -p "$SSH_DIR"
-            chmod 700 "$SSH_DIR"
-            cp "${IMPORT_KEYS_DIR}/id_ed25519_agenix_admin" "$ADMIN_KEY_PATH"
+            mkdir -p "$AGE_CONFIG_DIR"
+            chmod 700 "$AGE_CONFIG_DIR"
+            cp "${IMPORT_KEYS_DIR}/admin-pq.key" "$ADMIN_KEY_PATH"
             chmod 600 "$ADMIN_KEY_PATH"
-            ssh-keygen -y -f "$ADMIN_KEY_PATH" >"${ADMIN_KEY_PATH}.pub"
-            chmod 644 "${ADMIN_KEY_PATH}.pub"
-            log_ok "Imported admin recovery key -> ${ADMIN_KEY_PATH}"
+            log_ok "Imported admin post-quantum recovery key -> ${ADMIN_KEY_PATH}"
         fi
     fi
 
-    if [[ -f "${ADMIN_KEY_PATH}.pub" ]]; then
-        ADMIN_PUBKEY="$(awk '{print $1 " " $2}' "${ADMIN_KEY_PATH}.pub") admin@recovery"
-        log_ok "Reusing existing admin recovery key: ${ADMIN_KEY_PATH}"
-    elif [[ -f "$ADMIN_KEY_PATH" ]]; then
-        if ((DRY_RUN)); then
-            ADMIN_PUBKEY="ssh-ed25519 DRY_RUN_ADMIN_PUBKEY admin@recovery"
+    if [[ -f "$ADMIN_KEY_PATH" ]]; then
+        if ((DRY_RUN)) && ! command -v age-keygen >/dev/null 2>&1; then
+            ADMIN_PUBKEY="age1pq1DRY_RUN_ADMIN_PUBKEY"
         else
-            ssh-keygen -y -f "$ADMIN_KEY_PATH" >"${ADMIN_KEY_PATH}.pub"
-            chmod 644 "${ADMIN_KEY_PATH}.pub"
-            ADMIN_PUBKEY="$(awk '{print $1 " " $2}' "${ADMIN_KEY_PATH}.pub") admin@recovery"
-            log_ok "Derived public key for existing admin recovery key: ${ADMIN_KEY_PATH}"
+            ADMIN_PUBKEY="$(age-keygen -y "$ADMIN_KEY_PATH")"
+            [[ "$ADMIN_PUBKEY" == age1pq1* ]] || die "Existing ${ADMIN_KEY_PATH} is not a post-quantum age identity (expected age1pq1...)"
         fi
+        log_ok "Reusing existing admin post-quantum recovery key: ${ADMIN_KEY_PATH}"
     else
         if ((DRY_RUN)); then
-            log_info "[dry-run] Would generate offline admin recovery Ed25519 key at ${ADMIN_KEY_PATH}"
-            ADMIN_PUBKEY="ssh-ed25519 DRY_RUN_ADMIN_PUBKEY admin@recovery"
+            log_info "[dry-run] Would generate offline admin post-quantum age key at ${ADMIN_KEY_PATH}"
+            ADMIN_PUBKEY="age1pq1DRY_RUN_ADMIN_PUBKEY"
         else
-            mkdir -p "$SSH_DIR"
-            chmod 700 "$SSH_DIR"
-            log_info "Generating offline admin recovery Ed25519 key at ${ADMIN_KEY_PATH}"
-            log_info "Set a strong passphrase and store this key in Bitwarden / offline backup!"
-            ssh-keygen -t ed25519 -a 100 -C "admin@recovery" -f "$ADMIN_KEY_PATH"
+            mkdir -p "$AGE_CONFIG_DIR"
+            chmod 700 "$AGE_CONFIG_DIR"
+            log_info "Generating offline admin post-quantum age key (ML-KEM-768+X25519) at ${ADMIN_KEY_PATH}"
+            log_info "Store this private key in Bitwarden / offline backup!"
+            age-keygen -o "$ADMIN_KEY_PATH" 2>/dev/null
             chmod 600 "$ADMIN_KEY_PATH"
-            chmod 644 "${ADMIN_KEY_PATH}.pub"
-            ADMIN_PUBKEY="$(awk '{print $1 " " $2}' "${ADMIN_KEY_PATH}.pub") admin@recovery"
-            log_ok "Created admin recovery key: ${ADMIN_KEY_PATH}"
+            ADMIN_PUBKEY="$(age-keygen -y "$ADMIN_KEY_PATH")"
+            [[ "$ADMIN_PUBKEY" == age1pq1* ]] || die "Generated ${ADMIN_KEY_PATH} is not a post-quantum age identity (age >= 1.4.0 required)"
+            log_ok "Created admin post-quantum recovery key: ${ADMIN_KEY_PATH}"
         fi
     fi
 }
@@ -436,13 +467,14 @@ update_secrets_nix() {
         { print }
     ' "$secrets_nix" >"$tmp_out"
 
-    # Determine which hosts now have real (non-placeholder) public keys
+    # Determine which hosts now have real (non-placeholder) post-quantum public keys.
+    # age v1.4.0 refuses to mix classical SSH/X25519 and post-quantum recipients on one file.
     local aevora_ready=0 zephyrus_ready=0
-    if grep -Eq '^[[:space:]]*aevora[[:space:]]*=[[:space:]]*"ssh-ed25519 ' "$tmp_out" &&
+    if grep -Eq '^[[:space:]]*aevora[[:space:]]*=[[:space:]]*"age1pq1' "$tmp_out" &&
         ! grep -Eq '^[[:space:]]*aevora[[:space:]]*=.*REPLACE_WITH_' "$tmp_out"; then
         aevora_ready=1
     fi
-    if grep -Eq '^[[:space:]]*zephyrus[[:space:]]*=[[:space:]]*"ssh-ed25519 ' "$tmp_out" &&
+    if grep -Eq '^[[:space:]]*zephyrus[[:space:]]*=[[:space:]]*"age1pq1' "$tmp_out" &&
         ! grep -Eq '^[[:space:]]*zephyrus[[:space:]]*=.*REPLACE_WITH_' "$tmp_out"; then
         zephyrus_ready=1
     fi
@@ -468,10 +500,10 @@ update_secrets_nix() {
     mv "$tmp_out2" "$secrets_nix"
     log_ok "Updated ${secrets_nix} (active hosts: aevora=${aevora_ready}, zephyrus=${zephyrus_ready})"
 
-    # Build exact active recipient file for `age -R`
+    # Build exact active post-quantum recipient file for `age -R`
     : >"$RECIPIENTS_FILE"
     awk '
-        /^[[:space:]]*(admin|aevora|zephyrus)[[:space:]]*=/ && !/REPLACE_WITH_/ {
+        /^[[:space:]]*(admin|aevora|zephyrus)[[:space:]]*=[[:space:]]*"age1pq1/ && !/REPLACE_WITH_/ {
             if (match($0, /"[^"]+"/)) {
                 print substr($0, RSTART + 1, RLENGTH - 2)
             }
@@ -687,18 +719,25 @@ rekey_existing_secrets() {
         return 0
     fi
 
-    [[ -f "$ADMIN_KEY_PATH" ]] || die "Cannot rekey existing secrets/*.age without admin private key at ${ADMIN_KEY_PATH}"
-
     local tmp_plain="${TMP_DIR}/rekey-plain"
     local tmp_new="${TMP_DIR}/rekey-new.age"
     for f in "${existing_ages[@]}"; do
-        age -d -i "$ADMIN_KEY_PATH" -o "$tmp_plain" "$f"
+        rm -f "$tmp_plain" "$tmp_new"
+        if [[ -r "$ADMIN_KEY_PATH" ]] && age -d -i "$ADMIN_KEY_PATH" -o "$tmp_plain" "$f" 2>/dev/null; then
+            :
+        elif [[ -r "$LEGACY_ADMIN_SSH_KEY_PATH" ]] && age -d -i "$LEGACY_ADMIN_SSH_KEY_PATH" -o "$tmp_plain" "$f"; then
+            log_info "Migrated legacy SSH-encrypted secret $(basename "$f") via ${LEGACY_ADMIN_SSH_KEY_PATH}"
+        elif sudo test -r "$LEGACY_HOST_SSH_KEY_PATH" 2>/dev/null && { sudo "$AGE_BIN" -d -i "$LEGACY_HOST_SSH_KEY_PATH" "$f"; } >"$tmp_plain"; then
+            log_info "Migrated legacy SSH-encrypted secret $(basename "$f") via ${LEGACY_HOST_SSH_KEY_PATH}"
+        else
+            die "Failed to decrypt existing ${f} for rekeying (tried ${ADMIN_KEY_PATH}, ${LEGACY_ADMIN_SSH_KEY_PATH}, and ${LEGACY_HOST_SSH_KEY_PATH})."
+        fi
         age -R "$RECIPIENTS_FILE" -o "$tmp_new" "$tmp_plain"
         rm -f "$tmp_plain"
         mv "$tmp_new" "$f"
         chmod 644 "$f"
     done
-    log_ok "Rekeyed ${#existing_ages[@]} existing .age file(s) for all active recipients"
+    log_ok "Rekeyed ${#existing_ages[@]} existing .age file(s) to post-quantum recipients"
 }
 
 encrypt_required_secrets() {
@@ -1214,6 +1253,7 @@ main() {
     parse_args "$@"
     preflight
     resolve_and_relocate_repo
+    setup_host_key
     setup_admin_key
     update_secrets_nix
     prepare_github_ssh_keys

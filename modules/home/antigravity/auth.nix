@@ -307,7 +307,14 @@
       cat -- "$AGY_EXPORT_TOKEN_FILE" > "$1"
       EDITOR_EOF
               chmod 0700 "$writer_script"
-              AGY_EXPORT_TOKEN_FILE="$token_file" EDITOR="$writer_script" agenix -e "$target"
+              local -a agenix_args=(-e "$target")
+              local pq_admin_key="''${XDG_CONFIG_HOME:-$HOME/.config}/age/admin-pq.key"
+              if [ -r "$pq_admin_key" ]; then
+                agenix_args=(-i "$pq_admin_key" -e "$target")
+              elif [ -r "$HOME/.ssh/id_ed25519_agenix_admin" ]; then
+                agenix_args=(-i "$HOME/.ssh/id_ed25519_agenix_admin" -e "$target")
+              fi
+              AGY_EXPORT_TOKEN_FILE="$token_file" EDITOR="$writer_script" agenix "''${agenix_args[@]}"
               echo "agy-auth: encrypted keyring OAuth token into $target."
             }
 

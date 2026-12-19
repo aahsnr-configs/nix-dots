@@ -23,6 +23,11 @@
     then "/persist/etc/ssh"
     else "/etc/ssh";
 
+  hostAgeDir =
+    if usePersistHostKey
+    then "/persist/etc/age"
+    else "/etc/age";
+
   hostSshPrivateKeys = [
     "${hostSshDir}/ssh_host_ed25519_key"
     "${hostSshDir}/ssh_host_rsa_key"
@@ -47,12 +52,13 @@
 
   # Phase-2 secret paths guarded by nixDots.secrets.enable (created before sysinit.target by agenix).
   credentialFiles =
-    lib.optionals hasSecrets hostSshPrivateKeys
+    lib.optionals hasSecrets (hostSshPrivateKeys ++ ["${hostAgeDir}/host.key"])
     ++ cfg.extraCredentialFiles;
 
   credentialDirs =
     lib.optionals hasSecrets [
       "/run/agenix.d"
+      hostAgeDir
     ]
     ++ cfg.extraCredentialDirs;
 

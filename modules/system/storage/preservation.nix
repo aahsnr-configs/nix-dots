@@ -43,9 +43,10 @@
     "/var/lib/logrotate/status"
   ];
 
-  # Ensure /persist/etc/ssh exists before sshd generates host keys on first boot.
+  # Ensure /persist/etc/{ssh,age} exist before sshd/agenix generate host keys on first boot.
   systemd.tmpfiles.rules = [
     "d /persist/etc/ssh 0755 root root -"
+    "d /persist/etc/age 0755 root root -"
   ];
 
   # /etc/machine-id is bind-mounted in initrd, so systemd-machine-id-commit.service

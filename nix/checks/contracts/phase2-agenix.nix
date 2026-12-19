@@ -32,7 +32,12 @@
       immutableUsers = cfg.users.mutableUsers == false;
       rootLocked = cfg.users.users.root.hashedPassword == "!";
       ahsanHashedPasswordWired = cfg.users.users.ahsan.hashedPasswordFile == cfg.age.secrets.ahsan-password.path;
-      persistHostKeyIdentity = cfg.age.identityPaths == ["/persist/etc/ssh/ssh_host_ed25519_key"];
+      persistHostKeyIdentity =
+        cfg.age.identityPaths
+        == [
+          "/persist/etc/age/host.key"
+          "/persist/etc/ssh/ssh_host_ed25519_key"
+        ];
       inherit allGitSymlinksPresent noHmSshCollision noHmPluginSecretsCollision;
       atuinKeySymlinkPresent = hasRule "L+ /home/ahsan/.local/share/atuin/key - ahsan users - ${cfg.age.secrets.atuin-key.path}";
       pluginSecretsSymlinkPresent = hasRule "L+ /home/ahsan/.config/antigravity/plugin-secrets.json - ahsan users - ${cfg.age.secrets.antigravity-plugin-secrets.path}";

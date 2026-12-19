@@ -14,6 +14,13 @@
 }: let
   cfg = config.nixDots.secrets;
 
+  hostAgeDir =
+    if cfg.usePersistHostKey
+    then "/persist/etc/age"
+    else "/etc/age";
+  hostAgeKey = "${hostAgeDir}/host.key";
+  hostAgePub = "${hostAgeDir}/host.pub";
+
   gitAccounts = [
     "configs"
     "personal"
@@ -49,7 +56,7 @@ in {
   options.nixDots.secrets = {
     enable = lib.mkEnableOption "agenix secret decryption (enable after creating and git-adding secrets/*.age)";
 
-    usePersistHostKey = lib.mkEnableOption "read host SSH identity from /persist/etc/ssh/ssh_host_ed25519_key for ephemeral root";
+    usePersistHostKey = lib.mkEnableOption "read host post-quantum age identity from /persist/etc/age/host.key for ephemeral root";
 
     geminiApiKey.enable = lib.mkEnableOption "decrypt secrets/gemini-api-key.age to /run/agenix/gemini-api-key";
 
@@ -75,12 +82,38 @@ in {
         pkgs.age
       ];
 
-      # On ephemeral-root hosts (aevora), point directly at /persist so agenix can
-      # decrypt at boot without racing preservation's bind mounts.
+      # On ephemeral-root hosts (aevora/zephyrus), point directly at /persist so agenix can
+      # decrypt at boot without racing preservation's bind mounts. Uses the native post-quantum
+      # ML-KEM-768+X25519 host identity first, keeping the Ed25519 SSH host key as a zero-lockout
+      # fallback while migrating legacy .age files (age v1.4.0 emits zero warnings on PQ files).
       age.identityPaths =
         if cfg.usePersistHostKey
-        then ["/persist/etc/ssh/ssh_host_ed25519_key"]
-        else ["/etc/ssh/ssh_host_ed25519_key"];
+        then [
+          "/persist/etc/age/host.key"
+          "/persist/etc/ssh/ssh_host_ed25519_key"
+        ]
+        else [
+          "/etc/age/host.key"
+          "/etc/ssh/ssh_host_ed25519_key"
+        ];
+
+      # Automatically generate the host's native post-quantum age identity (ML-KEM-768+X25519)
+      # on first boot/switch, matching sshd's host-key lifecycle (0400 private, 0644 public).
+      system.activationScripts.nixdotsAgeHostKey = {
+        deps = ["specialfs"];
+        text = ''
+          if [ ! -s "${hostAgeKey}" ]; then
+            ${pkgs.coreutils}/bin/install -d -m 0755 -o root -g root "${hostAgeDir}"
+            ${pkgs.age}/bin/age-keygen -o "${hostAgeKey}" 2>/dev/null
+            ${pkgs.coreutils}/bin/chmod 0400 "${hostAgeKey}"
+            ${pkgs.age}/bin/age-keygen -y "${hostAgeKey}" > "${hostAgePub}"
+            ${pkgs.coreutils}/bin/chmod 0644 "${hostAgePub}"
+          elif [ ! -s "${hostAgePub}" ]; then
+            ${pkgs.age}/bin/age-keygen -y "${hostAgeKey}" > "${hostAgePub}"
+            ${pkgs.coreutils}/bin/chmod 0644 "${hostAgePub}"
+          fi
+        '';
+      };
 
       # Ensure ~/.ssh exists with strict permissions before agenix places key symlinks.
       systemd.tmpfiles.rules = [
@@ -89,6 +122,10 @@ in {
     }
 
     (lib.mkIf cfg.enable {
+      system.activationScripts.agenixInstall.deps = lib.mkIf (!config.systemd.sysusers.enable) [
+        "nixdotsAgeHostKey"
+      ];
+
       # Declarative password management (required on ephemeral / where /etc/shadow resets on boot).
       users = {
         mutableUsers = lib.mkDefault false;

@@ -1,12 +1,13 @@
-# Public SSH recipient keys for agenix (safe to commit; private keys NEVER go here).
-# See docs/Instructions.md (Section 3) for how to populate these keys and encrypt secrets/*.age.
+# Public post-quantum age (ML-KEM-768 + X25519) recipient keys for agenix
+# (safe to commit; private keys NEVER go here).
+# Generate keys with `age-keygen` (age v1.4.0+ defaults to post-quantum `age1pq1...`).
 let
-  # Offline recovery / admin SSH key (keep private key in your password manager / offline backup).
-  admin = "ssh-ed25519 REPLACE_WITH_ADMIN_RECOVERY_PUBKEY admin@recovery";
+  # Offline recovery / admin PQ age public key (keep ~/.config/age/admin-pq.key in Bitwarden / offline backup).
+  admin = "age1pq1REPLACE_WITH_ADMIN_RECOVERY_PQ_PUBKEY";
 
-  # Host SSH public keys (/persist/etc/ssh/ssh_host_ed25519_key.pub on both aevora and zephyrus).
-  aevora = "ssh-ed25519 REPLACE_WITH_AEVORA_HOST_PUBKEY root@aevora";
-  zephyrus = "ssh-ed25519 REPLACE_WITH_ZEPHYRUS_HOST_PUBKEY root@zephyrus";
+  # Host PQ age public keys (/persist/etc/age/host.pub on both aevora and zephyrus).
+  aevora = "age1pq1REPLACE_WITH_AEVORA_HOST_PQ_PUBKEY";
+  zephyrus = "age1pq1REPLACE_WITH_ZEPHYRUS_HOST_PQ_PUBKEY";
 
   allSystems = [
     admin

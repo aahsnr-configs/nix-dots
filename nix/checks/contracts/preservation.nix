@@ -125,7 +125,12 @@
         cfg.services.openssh.hostKeys
         != []
         && builtins.all (k: lib.hasPrefix "/persist/etc/ssh/" k.path) cfg.services.openssh.hostKeys;
-      agenixUsesPersistHostKey = cfg.age.identityPaths == ["/persist/etc/ssh/ssh_host_ed25519_key"];
+      agenixUsesPersistHostKey =
+        cfg.age.identityPaths
+        == [
+          "/persist/etc/age/host.key"
+          "/persist/etc/ssh/ssh_host_ed25519_key"
+        ];
       machineIdPreservedInInitrd =
         builtins.any (
           f: builtins.isAttrs f && (f.file or null) == "/etc/machine-id" && (f.inInitrd or false)
@@ -139,7 +144,9 @@
           && builtins.elem "/var/lib/power-profiles-daemon" preservedDirs
         );
       machineIdCommitSuppressed = builtins.elem "systemd-machine-id-commit.service" cfg.systemd.suppressedSystemUnits;
-      persistSshTmpfileExists = hasTmpfileRule "d /persist/etc/ssh 0755 root root";
+      persistSshTmpfileExists =
+        hasTmpfileRule "d /persist/etc/ssh 0755 root root"
+        && hasTmpfileRule "d /persist/etc/age 0755 root root";
       homeLocalParentTmpfileExists =
         hasTmpfileRule "d /home/ahsan/.local 0755 ahsan users"
         && hasTmpfileRule "d /home/ahsan/.local/share 0755 ahsan users";
