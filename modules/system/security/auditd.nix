@@ -109,7 +109,7 @@
     ++ perArch "-S init_module,finit_module,delete_module -k kernel-module"
     ++ [
       "-a always,exit -F arch=b64 -S kexec_load,kexec_file_load -k kernel-module"
-      "-a always,exit -F arch=b32 -S kexec_load -k kernel-module"
+      "-a always,exit -F arch=b32 -S sys_kexec_load -k kernel-module"
     ]
     # Privileged execution initiated from real user sessions (sudo, su, pkexec, setuid).
     ++ perArch "-S execve,execveat -F euid=0 -F auid>=1000 -F auid!=unset -k root-session"

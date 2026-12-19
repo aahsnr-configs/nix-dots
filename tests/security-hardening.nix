@@ -293,7 +293,7 @@
     assert hasElem "local-fs.target" defaultCfg.systemd.services.audit-rules-nixos.after;
     assert hasElem "systemd-tmpfiles-setup.service" defaultCfg.systemd.services.audit-rules-nixos.after;
     assert !(anyInfix "/etc/gshadow" defaultRules);
-    assert anyInfix "arch=b32 -S kexec_load" defaultRules;
+    assert anyInfix "arch=b32 -S sys_kexec_load" defaultRules;
     assert !(anyInfix "kexec_file_load" (builtins.filter (lib.hasInfix "arch=b32") defaultRules));
     assert anyInfix "arch=b64 -S kexec_load,kexec_file_load" defaultRules;
     assert anyInfix "open_tree" defaultRules;
