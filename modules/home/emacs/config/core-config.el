@@ -9,17 +9,20 @@
 
 ;;; Code:
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 
 (declare-function windmove-find-other-window "windmove")
 (declare-function pgtk-use-im-context "pgtk")
 (declare-function org-in-src-block-p "org")
+(declare-function markdown-ts-at-code-block-p "markdown-ts-mode")
+(declare-function treesit-node-at "treesit")
 (declare-function recentf-expand-file-name "recentf")
 (declare-function recentf-save-list "recentf")
 (declare-function electric-pair-conservative-inhibit "elec-pair")
 (declare-function global-hl-line-highlight "hl-line")
 (declare-function global-hl-line-unhighlight "hl-line")
+(declare-function igc-start-idle-timer "igc")
 
 (defvar compilation-always-kill)
 (defvar compilation-scroll-output)
@@ -31,6 +34,8 @@
 (defvar ar/config-dir)
 (defvar ar/var-dir)
 (defvar ar/etc-dir)
+(defvar clean-buffer-list-kill-never-buffer-names)
+(defvar midnight-period)
 
 ;; Customization group for the `ar/' namespace.
 (defgroup ar nil
@@ -104,8 +109,14 @@ pick up updated store derivations."
              (float-time (time-subtract (current-time) start-time)))))
 
 ;; Memory management: Emacs IGC (MPS incremental/generational GC) manages
-;; collection automatically; `gcmh' is intentionally not loaded.
-;; Inspect live MPS stats with `M-x igc-info' if tuning later.
+;; collection automatically; `gcmh' is intentionally not installed because
+;; `gc-cons-threshold'/`gc-cons-percentage' are no-ops under MPS and forced
+;; full `garbage-collect' cycles fight incremental pacing.
+;; Enable built-in opportunistic idle stepping (`mps_arena_step' in 10ms
+;; slices via `igc.el', yielding immediately on input/process output).
+;; Inspect live MPS stats with `M-x igc-stats' or `M-x igc-describe-arena'.
+(when (and (featurep 'mps) (not noninteractive))
+  (igc-start-idle-timer))
 
 ;; Long-line optimizations (Emacs 29+).
 (setq-default long-line-threshold 1000
@@ -123,7 +134,7 @@ pick up updated store derivations."
 
 ;; Scrolling and redisplay tuning.
 (setopt highlight-nonselected-windows nil
-        window-resize-pixelwise nil
+        window-resize-pixelwise t
         jit-lock-defer-time 0.05
         auto-mode-case-fold nil)
 (setq auto-window-vscroll nil)
@@ -145,9 +156,6 @@ pick up updated store derivations."
         use-dialog-box nil
         use-file-dialog nil
         epg-pinentry-mode 'loopback)
-
-(unless (member '(comp) warning-suppress-types)
-  (push '(comp) warning-suppress-types))
 
 (when (daemonp)
   (require 'server))
@@ -200,7 +208,7 @@ pick up updated store derivations."
                 ("\\.args\\'" . text-mode)
                 ("\\.bb\\'" . shell-script-mode)
                 ("\\.bbclass\\'" . shell-script-mode)
-                ("\\.Rmd\\'" . markdown-mode)))
+                ("\\.Rmd\\'" . markdown-ts-mode)))
   (add-to-list 'auto-mode-alist pair))
 
 (defun ar/show-trailing-whitespace ()
@@ -257,7 +265,7 @@ pick up updated store derivations."
           '("/\\.?cache/" "/\\.cask/" "/url/" "COMMIT_EDITMSG\\'" "/bookmarks\\'"
             "\\.\\(?:gz\\|gif\\|svg\\|png\\|jpe?g\\|bmp\\|xpm\\)$"
             "\\.?ido\\.last$" "\\.revive$" "/G?TAGS$" "/.elfeed/"
-            "^/tmp/" "^/var/folders/.+$" "^/nix/store/" "/persp-confs/"))
+            "^/tmp/" "^/var/folders/.+$" "^/nix/store/"))
   :config
   (setq recentf-filename-handlers '(abbreviate-file-name))
   (add-to-list 'recentf-exclude
@@ -268,9 +276,13 @@ pick up updated store derivations."
                (concat "\\`" (regexp-quote (recentf-expand-file-name ar/etc-dir))))
   (add-to-list 'recentf-exclude #'file-remote-p)
   (recentf-mode 1)
+  (defun ar/recentf-save-silently ()
+    "Persist `recentf-list' without echoing into the minibuffer."
+    (let ((inhibit-message t))
+      (recentf-save-list)))
   (unless (or noninteractive (timerp ar/recentf-flush-timer))
     (setq ar/recentf-flush-timer
-          (run-at-time 300 300 #'recentf-save-list))))
+          (run-with-idle-timer 300 t #'ar/recentf-save-silently))))
 
 (use-package savehist
   :init
@@ -315,13 +327,15 @@ pick up updated store derivations."
 ;; O(1) multi-character emphasis pairs in prose.
 (defun ar/elec-pair-multi-char-prose ()
   "Insert a matching emphasis pair after doubled punctuation in prose."
-  (when (and (derived-mode-p 'text-mode 'org-mode 'markdown-mode)
+  (when (and (derived-mode-p 'text-mode 'org-mode 'markdown-ts-mode)
              (not (and (derived-mode-p 'org-mode) (org-in-src-block-p)))
-             (not (and (derived-mode-p 'markdown-mode)
-                       (or (and (fboundp 'markdown-code-block-at-point-p)
-                                (markdown-code-block-at-point-p))
-                           (and (fboundp 'markdown-inline-code-at-point-p)
-                                (markdown-inline-code-at-point-p))))))
+             (not (and (derived-mode-p 'markdown-ts-mode)
+                       (or (and (fboundp 'markdown-ts-at-code-block-p)
+                                (markdown-ts-at-code-block-p))
+                           (and (fboundp 'treesit-parser-list)
+                                (treesit-parser-list)
+                                (when-let* ((node (treesit-node-at (point))))
+                                  (equal (treesit-node-type node) "code_span")))))))
     (let* ((c1 (char-before))
            (c2 (char-before (1- (point))))
            (before-pair (char-before (- (point) 2)))
@@ -347,22 +361,29 @@ pick up updated store derivations."
   (add-hook 'post-self-insert-hook #'ar/elec-pair-multi-char-prose))
 
 ;; Electric words re-indentation in prog modes.
+(defvar ar/electric-indent-words-regexp nil
+  "Cached regexp compiled from `ar/electric-indent-words'.")
+
 (defcustom ar/electric-indent-words
   '("else" "elif" "elseif" "catch" "finally" "except")
   "Words that trigger immediate re-indentation when typed at EOL."
   :type '(repeat string)
+  :set (lambda (sym val)
+         (set-default sym val)
+         (setq ar/electric-indent-words-regexp
+               (when val
+                 (concat "\\<" (regexp-opt val) "\\>[[:space:]]*$"))))
   :group 'ar)
 
 (defun ar/electric-indent-words-fn (_char)
   "Force re-indentation when an electric word is completed at EOL."
   (when (and (derived-mode-p 'prog-mode)
              (eolp)
-             ar/electric-indent-words
+             ar/electric-indent-words-regexp
              (not (nth 8 (syntax-ppss))))
     (save-excursion
-      (backward-word)
-      (looking-at-p (concat "\\<" (regexp-opt ar/electric-indent-words)
-                            "\\>[[:space:]]*$")))))
+      (skip-syntax-backward "w_")
+      (looking-at-p ar/electric-indent-words-regexp))))
 
 (add-hook 'electric-indent-functions #'ar/electric-indent-words-fn)
 
@@ -398,7 +419,7 @@ pick up updated store derivations."
 
 (use-package display-line-numbers
   :defer t
-  :hook ((prog-mode conf-mode yaml-mode yaml-ts-mode LaTeX-mode tex-mode)
+  :hook ((prog-mode conf-mode yaml-ts-mode LaTeX-mode tex-mode)
          . display-line-numbers-mode)
   :custom
   (display-line-numbers-width-start t)
@@ -451,14 +472,16 @@ pick up updated store derivations."
   (add-hook 'evil-visual-state-exit-hook #'ar/hl-line-visual-exit-h)
   (global-hl-line-mode 1))
 
-(use-package buffer-terminator
-  :defer 60
+(use-package midnight
   :custom
-  (buffer-terminator-verbose nil)
-  (buffer-terminator-inactivity-timeout (* 30 60))
-  (buffer-terminator-interval (* 10 60))
+  (clean-buffer-list-delay-general 1)
+  (clean-buffer-list-delay-special (* 30 60))
+  (midnight-delay "1 hour")
   :config
-  (buffer-terminator-mode 1))
+  (setq midnight-period (* 60 60))
+  (add-to-list 'clean-buffer-list-kill-never-buffer-names "*ahsan*")
+  (unless noninteractive
+    (midnight-mode 1)))
 
 (provide 'core-config)
 ;;; core-config.el ends here

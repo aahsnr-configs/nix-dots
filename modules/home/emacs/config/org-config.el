@@ -25,9 +25,10 @@
 (defvar org-timegrid-org-tag-color-alist)
 (defvar denote-last-path nil)
 (defvar org-capture-templates)
+(defvar org-file-apps)
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 (require 'cl-lib)
 (require 'subr-x)
 
@@ -153,6 +154,7 @@
 
 (with-eval-after-load 'org
   (setopt org-list-allow-alphabetical t)
+  (add-to-list 'org-file-apps '("\\.pdf\\'" . "zathura %s"))
   (add-hook 'org-mode-hook #'visual-line-mode)
   (add-hook 'org-mode-hook #'ar/org-setup-yas-parents)
   (defun ar/org-babel-refresh-images ()
@@ -550,13 +552,6 @@
   :defer t
   :commands (org-cliplink))
 
-(use-package ob-async
-  :defer t
-  :after org)
-
-(with-eval-after-load 'ob-async
-  (add-to-list 'ob-async-no-async-languages-alist "jupyter-python"))
-
 (use-package evil-org
   :after org
   :hook (org-mode . evil-org-mode)
@@ -659,11 +654,11 @@
   (advice-add #'org-src--construct-edit-buffer-name
               :override #'ar/org-src-simplify-buffer-name))
 
-(autoload #'denote-org-capture "denote" nil t)
-(autoload #'denote-rename-file-keywords "denote" nil t)
-(autoload #'denote-dired "denote" nil t)
-(autoload #'denote-sequence-reparent "denote-sequence" nil t)
-(autoload #'list-denotes "denote-menu" nil t)
+(autoload 'denote-org-capture "denote" nil t)
+(autoload 'denote-rename-file-keywords "denote" nil t)
+(autoload 'denote-dired "denote" nil t)
+(autoload 'denote-sequence-reparent "denote-sequence" nil t)
+(autoload 'list-denotes "denote-menu" nil t)
 
 ;; Denote notes leader tree (SPC n).
 (ar/global-leader

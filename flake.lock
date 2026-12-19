@@ -395,19 +395,19 @@
         "type": "github"
       }
     },
-    "emacs-evil-markdown": {
+    "emacs-emjupy": {
       "flake": false,
       "locked": {
-        "lastModified": 1626852210,
-        "narHash": "sha256-HBBuZ1VWIn6kwK5CtGIvHM1+9eiNiKPH0GUsyvpUVN8=",
-        "owner": "Somelauw",
-        "repo": "evil-markdown",
-        "rev": "8e6cc68af83914b2fa9fd3a3b8472573dbcef477",
+        "lastModified": 1797018040,
+        "narHash": "sha256-zzJw/naLywcLJKP/81HE2EAZSZ+WS9QcVZAc5R3YmTI=",
+        "owner": "mathren",
+        "repo": "emjupy",
+        "rev": "333b0e65a023f0d9e91bc5870be3efe0507ca4ff",
         "type": "github"
       },
       "original": {
-        "owner": "Somelauw",
-        "repo": "evil-markdown",
+        "owner": "mathren",
+        "repo": "emjupy",
         "type": "github"
       }
     },
@@ -1926,7 +1926,7 @@
         "emacs-denote-merge": "emacs-denote-merge",
         "emacs-doom-dashboard": "emacs-doom-dashboard",
         "emacs-doom-snippets": "emacs-doom-snippets",
-        "emacs-evil-markdown": "emacs-evil-markdown",
+        "emacs-emjupy": "emacs-emjupy",
         "emacs-evil-quick-diff": "emacs-evil-quick-diff",
         "emacs-evil-ts-obj": "emacs-evil-ts-obj",
         "emacs-gptel-quick": "emacs-gptel-quick",

@@ -3,9 +3,9 @@
 # - `archivePackageNames`: pure-Elisp packages resolved from `emacs-overlay`'s
 #   8-hourly upstream MELPA / GNU ELPA / NonGNU ELPA package sets (`epkgs`).
 # - `nativePackageNames`: C/C++/Zig Emacs modules built by Nix/emacs-overlay so
-#   shared libraries (enchant-2, poppler, zeromq, libghostty-vt) link cleanly.
+#   shared libraries (enchant-2, zeromq, libghostty-vt) link cleanly.
 # - `mkCustomPackages`: builds the 9 upstream GitHub packages absent from
-#   MELPA / GNU ELPA / NonGNU ELPA via `epkgs.melpaBuild`, pinned in `flake.lock`.
+#   our pinned MELPA / GNU ELPA / NonGNU ELPA sets via `epkgs.melpaBuild`, pinned in `flake.lock`.
 {
   inputs,
   lib,
@@ -17,8 +17,6 @@
     "nerd-icons"
     "posframe"
     "general"
-    "projectile"
-    "buffer-terminator"
 
     # Editor: Evil stack, AST/multi-cursor, editing aids
     "evil"
@@ -47,12 +45,9 @@
     "undo-fu-session"
     "visual-fill-column"
     "git-timemachine"
-    "popon"
     "shift-number"
     "avy"
     "link-hint"
-    "super-save"
-    "sudo-edit"
     "ws-butler"
     "helpful"
     "vundo"
@@ -61,28 +56,22 @@
     "auto-yasnippet"
     "vimish-fold"
     "evil-vimish-fold"
-    "treesit-fold"
     "apheleia"
-    "adaptive-wrap"
     "anzu"
     "evil-anzu"
 
     # UI: theme, modeline, icons, gutter, workspaces, sidebar, dashboard
-    "doom-themes"
     "solaire-mode"
     "hl-todo"
     "indent-bars"
     "doom-modeline"
     "diff-hl"
     "dashboard"
-    "persp-mode"
+    "bufferlo"
     "treemacs"
     "treemacs-nerd-icons"
     "treemacs-evil"
-    "treemacs-projectile"
     "treemacs-magit"
-    "treemacs-persp"
-    "lsp-treemacs"
     "colorful-mode"
     "rainbow-delimiters"
 
@@ -94,14 +83,13 @@
     "consult-dir"
     "embark"
     "embark-consult"
-    "wgrep"
     "corfu"
     "cape"
     "nerd-icons-completion"
     "nerd-icons-corfu"
     "consult-yasnippet"
 
-    # Org + Denote second brain + Markdown
+    # Org + Denote second brain
     "org-contrib"
     "org-modern"
     "org-appear"
@@ -109,7 +97,6 @@
     "htmlize"
     "ox-clip"
     "org-cliplink"
-    "ob-async"
     "websocket"
     "simple-httpd"
     "jupyter"
@@ -128,15 +115,9 @@
     "denote-explore"
     "denote-wordcloud"
     "consult-denote"
-    "markdown-mode"
-    "markdown-toc"
-    "edit-indirect"
 
-    # Development: LSP, diagnostics, debugging, direnv
-    "lsp-mode"
-    "lsp-ui"
-    "consult-lsp"
-    "flymake-popon"
+    # Development: LSP (Eglot), debugging, direnv
+    "consult-eglot"
     "dape"
     "envrc"
 
@@ -147,11 +128,9 @@
     "orgit-forge"
     "git-link"
     "git-modes"
-    "blamer"
     "magit-todos"
     "dirvish"
     "diredfl"
-    "ibuffer-projectile"
     "ibuffer-vc"
 
     # LLM: Gemini via agent-shell (ACP) + gptel
@@ -161,25 +140,14 @@
     "gptel"
     "gptel-magit"
 
-    # Tools: evaluation, lookup, PDF helpers
+    # Tools: notebooks, evaluation, lookup
+    "code-cells"
     "quickrun"
-    "eros"
     "dumb-jump"
     "request"
-    "saveplace-pdf-view"
-    "org-pdftools"
 
-    # Languages: data, Elisp, JSON, LaTeX, Nix, Python, Qt/QML, Shell, Web, YAML
+    # Languages: data, LaTeX, Nix, Python, Qt/QML, Web
     "csv-mode"
-    "json-mode"
-    "json-snatcher"
-    "highlight-quoted"
-    "macrostep"
-    "overseer"
-    "elisp-def"
-    "let-completion"
-    "package-lint-flymake"
-    "buttercup"
     "auctex"
     "auctex-cont-latexmk"
     "evil-tex"
@@ -189,35 +157,25 @@
     "nixos-options"
     "nix-ts-mode"
     "pip-requirements"
-    "pipenv"
-    "pyvenv"
-    "conda"
     "python-pytest"
     "qml-mode"
     "qt-pro-mode"
-    "bash-completion"
     "emmet-mode"
     "haml-mode"
     "pug-mode"
     "slim-mode"
-    "web-mode"
     "sass-mode"
     "stylus-mode"
     "sws-mode"
     "rainbow-mode"
-    "yaml-mode"
 
     # Terminal (pure Elisp companion to native ghostel)
     "evil-ghostel"
-
-    # Windows
-    "ace-window"
   ];
 
   nativePackageNames = [
     "ghostel"
     "jinx"
-    "pdf-tools"
     "zmq"
   ];
 
@@ -251,9 +209,10 @@
         fi
       '';
     };
-    evil-markdown = {
-      repo = "Somelauw/evil-markdown";
-      requires = ["evil" "markdown-mode"];
+    emjupy = {
+      repo = "mathren/emjupy";
+      requires = ["websocket"];
+      files = ''("src/*.el" "src/*.py" (:exclude "src/quicktry.el" "src/emjupy-pkg.el"))'';
     };
     evil-quick-diff = {
       repo = "rgrinberg/evil-quick-diff";

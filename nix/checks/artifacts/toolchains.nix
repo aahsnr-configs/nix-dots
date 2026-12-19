@@ -8,6 +8,7 @@
   self,
   pkgs,
   aevoraHm,
+  emacsHm,
 }: let
   inherit (pkgs) lib;
 
@@ -58,6 +59,105 @@
     \begin{document}
     Unicode math: $\alpha + \beta = \gamma$.
     \end{document}
+  '';
+
+  emacsBatchSmokeEl = pkgs.writeText "emacs-batch-smoke.el" ''
+    ;;; emacs-batch-smoke.el --- Headless verification assertions -*- lexical-binding: t; -*-
+
+    (unless (featurep 'mps)
+      (error "Expected MPS/IGC-enabled Emacs"))
+
+    (dolist (feat '(org
+                    igc
+                    elisp-mode
+                    visual-wrap
+                    eglot
+                    refactor
+                    consult-eglot
+                    bufferlo
+                    code-cells
+                    emjupy
+                    jupyter-html
+                    json-ts-mode
+                    yaml-ts-mode
+                    markdown-ts-mode
+                    markdown-ts-mode-x
+                    mhtml-ts-mode
+                    midnight
+                    hideshow
+                    grep
+                    xref
+                    flymake
+                    eldoc-popup
+                    treemacs-scope))
+      (require feat))
+
+    (unless (assq 'Frames treemacs-scope-types)
+      (error "Expected treemacs 'Frames scope type"))
+
+    (dolist (fn '(ar/flymake-toggle-inline-diagnostic
+                  ar/eldoc-hover
+                  ar/eldoc-popup-hide
+                  ar/eldoc-popup-scroll-up
+                  ar/eldoc-popup-scroll-down
+                  ar/eldoc-popup--display
+                  set-frame-size-and-position-pixelwise
+                  flymake--update-current-eol-overlay
+                  ar/consult-buffer-all
+                  tab-bar-history-back
+                  tab-bar-history-forward
+                  igc-start-idle-timer
+                  igc-stats
+                  igc-describe-arena
+                  refactor
+                  refactor-rename
+                  refactor-organize-imports
+                  consult-eglot-symbols
+                  mode-line-invisible-mode
+                  hs-indentation-mode
+                  grep-edit-mode
+                  xref-edit-mode
+                  json-ts-jq-path-at-point
+                  markdown-ts-toc-generate
+                  markdown-ts-at-code-block-p
+                  bufferlo-mode
+                  bufferlo-anywhere-mode
+                  bufferlo-local-buffer-p
+                  bufferlo-non-local-buffer-p
+                  bufferlo-switch-to-buffer
+                  bufferlo-ibuffer
+                  bufferlo-bm-frame-save
+                  bufferlo-bm-frame-load
+                  bufferlo-bm-load
+                  code-cells-mode
+                  code-cells-eval
+                  ar/code-cells-mode-maybe
+                  ar/code-cells-guess-mode
+                  emjupy-login
+                  emjupy-open-this-notebook
+                  emjupy-server-dashboard
+                  ar/emjupy-open-ipynb
+                  ar/jupyter-html-open-file
+                  ar/jupyter-html-open-at-point
+                  ar/jupyter-html-toggle-auto-open
+                  ar/jupyter-html-stop-server
+                  ar/jupyter-html-clean-cache
+                  httpd/jupyter-html))
+      (unless (fboundp fn)
+        (error "Missing expected function: %s" fn)))
+
+    (dolist (sym '(flymake-inline-diagnostics
+                   eglot-documentation-renderer
+                   elisp-fontify-semantically
+                   midnight-mode))
+      (unless (boundp sym)
+        (error "Missing expected variable: %s" sym)))
+
+    (dolist (lang '(markdown markdown-inline json yaml html))
+      (unless (treesit-language-available-p lang)
+        (error "Missing tree-sitter grammar: %s" lang)))
+
+    (message "EMACS_BATCH_OK (Emacs %s, Org %s)" emacs-version (org-version))
   '';
 
   sampleEps = pkgs.writeText "nixdots-smoke.eps" ''
@@ -115,7 +215,7 @@ in {
 
   emacs-batch-load =
     pkgs.runCommand "check-emacs-batch-load" {
-      nativeBuildInputs = [aevoraHm.programs.emacs.finalPackage];
+      nativeBuildInputs = [emacsHm.programs.emacs.finalPackage];
     } ''
       set -euo pipefail
       export HOME="$TMPDIR/home"
@@ -123,15 +223,14 @@ in {
       export XDG_CACHE_HOME="$HOME/.cache"
       export XDG_DATA_HOME="$HOME/.local/share"
       export XDG_STATE_HOME="$HOME/.local/state"
-      export LSP_USE_PLISTS=true
       mkdir -p "$XDG_CONFIG_HOME/emacs" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
-      cp "${aevoraHm.xdg.configFile."emacs/ar-nix-env.el".source}" "$XDG_CONFIG_HOME/emacs/ar-nix-env.el"
-      cp "${aevoraHm.xdg.configFile."emacs/early-init.el".source}" "$XDG_CONFIG_HOME/emacs/early-init.el"
-      cp "${aevoraHm.xdg.configFile."emacs/init.el".source}" "$XDG_CONFIG_HOME/emacs/init.el"
+      cp "${emacsHm.xdg.configFile."emacs/nix-env.el".source}" "$XDG_CONFIG_HOME/emacs/nix-env.el"
+      cp "${emacsHm.xdg.configFile."emacs/early-init.el".source}" "$XDG_CONFIG_HOME/emacs/early-init.el"
+      cp "${emacsHm.xdg.configFile."emacs/init.el".source}" "$XDG_CONFIG_HOME/emacs/init.el"
       emacs --batch \
         -l "$XDG_CONFIG_HOME/emacs/early-init.el" \
         -l "$XDG_CONFIG_HOME/emacs/init.el" \
-        --eval '(progn (require (quote org)) (unless (featurep (quote mps)) (error "Expected MPS/IGC-enabled Emacs")) (message "EMACS_BATCH_OK"))' 2>&1 | tee "$out"
+        -l "${emacsBatchSmokeEl}" 2>&1 | tee "$out"
       if grep -q "Error (use-package):" "$out"; then
         echo "ERROR: One or more use-package blocks raised startup errors!" >&2
         exit 1

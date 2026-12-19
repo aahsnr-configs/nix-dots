@@ -3,12 +3,12 @@
 ;;; Commentary:
 
 ;; Unified escape/minibuffer plumbing, global/local leader trees, Gemini AI
-;; leader bindings (`SPC o a'), transient, which-key, ace-window, and winner.
+;; leader bindings (`SPC o a'), transient, which-key, and window management.
 
 ;;; Code:
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 
 (defvar ar/config-dir)
 
@@ -86,9 +86,9 @@
   "q q"   '(save-buffers-kill-terminal :wk "Quit Emacs")
   "q Q"   '(kill-emacs :wk "Quit (no save)")
   "q f"   '(delete-frame :wk "Delete frame")
-  "q s"   '(persp-save-to-file-by-names :wk "Save session")
-  "q l"   '(persp-load-from-file-by-names :wk "Load session")
-  "q L"   '(ar/dashboard-load-session :wk "Reload last session")
+  "q s"   '(bufferlo-bm-frame-save :wk "Save frame bookmark")
+  "q l"   '(bufferlo-bm-frame-load :wk "Load frame bookmark")
+  "q L"   '(bufferlo-bm-load :wk "Load workspace bookmark")
   "RET"   '(bookmark-jump :wk "Jump to bookmark")
   ;; Open / applications (SPC o) additions.
   "o b"   '(browse-url-of-file :wk "Browser")
@@ -110,15 +110,22 @@
   "o a a" '(ar/llm-gptel-add :wk "Add Gemini context")
   "o a ?" '(ar/llm-check-prerequisites :wk "Check Gemini tools"))
 
-;; Jupyter REPLs and kernel servers.
+;; Jupyter REPLs, code-cells, emjupy notebooks, and HTML viewer.
 (ar/global-leader
   "o j"   '(:ignore t :wk "Jupyter")
   "o j r" '(jupyter-run-repl :wk "Run kernel REPL")
   "o j c" '(jupyter-connect-repl :wk "Connect to kernel")
   "o j s" '(jupyter-server-list-kernels :wk "Manage server kernels")
-  "o j a" '(jupyter-repl-associate-buffer :wk "Associate buffer with REPL"))
+  "o j a" '(jupyter-repl-associate-buffer :wk "Associate buffer with REPL")
+  "o j o" '(ar/emjupy-open-ipynb :wk "Open .ipynb in emjupy")
+  "o j l" '(emjupy-login :wk "Login to Jupyter server")
+  "o j d" '(emjupy-server-dashboard :wk "Server dashboard (emjupy)")
+  "o j b" '(emjupy-switch-notebook :wk "Switch emjupy notebook")
+  "o j n" '(emjupy-create-new-notebook :wk "New emjupy notebook")
+  "o j S" '(emjupy-status :wk "emjupy status")
+  "o j h" '(ar/jupyter-html-clean-cache :wk "Clean HTML output cache"))
 
-;; Python evaluation and REPL controls under SPC m.
+;; Python evaluation, code-cells, and REPL controls under SPC m.
 (with-eval-after-load 'python
   (general-define-key
    :states '(normal insert visual emacs)
@@ -126,7 +133,7 @@
    :prefix "SPC m"
    :global-prefix "C-SPC m"
    "f" '(ar/python-ruff-fix-all :wk "Ruff fix all")
-   "i" '(lsp-organize-imports :wk "Organize imports")
+   "i" '(refactor-organize-imports :wk "Organize imports")
    "r" '(jupyter-run-repl :wk "Run Jupyter REPL")
    "c" '(jupyter-connect-repl :wk "Connect to kernel")
    "a" '(jupyter-repl-associate-buffer :wk "Associate with REPL")
@@ -139,9 +146,26 @@
    "h" '(jupyter-inspect-at-point :wk "Inspect at point")
    "o" '(jupyter-eval-remove-overlays :wk "Clear result overlays")
    "k" '(jupyter-repl-restart-kernel :wk "Restart kernel")
-   "x" '(jupyter-repl-interrupt-kernel :wk "Interrupt kernel")))
+   "x" '(jupyter-repl-interrupt-kernel :wk "Interrupt kernel")
+   "m" '(code-cells-mode :wk "Toggle code-cells mode")
+   "n" '(code-cells-forward-cell :wk "Next cell")
+   "p" '(code-cells-backward-cell :wk "Previous cell")
+   "N" '(code-cells-move-cell-down :wk "Move cell down")
+   "P" '(code-cells-move-cell-up :wk "Move cell up")
+   "RET" '(code-cells-eval-and-step :wk "Eval cell & step")
+   "v" '(code-cells-eval :wk "Eval cell/region")
+   "A" '(code-cells-eval-above :wk "Eval cells above")
+   "B" '(code-cells-eval-below :wk "Eval cells below")
+   "J" '(ar/emjupy-open-ipynb :wk "Open .ipynb in emjupy")))
 
-;; Jupyter Org Babel controls.
+(with-eval-after-load 'code-cells
+  (general-define-key
+   :states '(normal visual motion)
+   :keymaps 'code-cells-mode-map
+   "]j" #'code-cells-forward-cell
+   "[j" #'code-cells-backward-cell))
+
+;; Jupyter Org Babel and loopback HTML viewer controls.
 (with-eval-after-load 'org
   (general-define-key
    :states '(normal insert visual emacs)
@@ -150,7 +174,68 @@
    :global-prefix "C-SPC m"
    "j" '(:ignore t :wk "Jupyter")
    "j s" '(org-babel-jupyter-scratch-buffer :wk "Jupyter scratch buffer")
-   "j q" '(jupyter-org-toggle-request-queuing :wk "Toggle request queue")))
+   "j q" '(jupyter-org-toggle-request-queuing :wk "Toggle request queue")
+   "j v" '(ar/jupyter-html-open-at-point :wk "Open HTML output at point")
+   "j V" '(ar/jupyter-html-toggle-auto-open :wk "Toggle HTML auto-open")
+   "j x" '(ar/jupyter-html-stop-server :wk "Stop HTML viewer server")))
+
+;; emjupy notebook and server dashboard Evil bindings.
+(with-eval-after-load 'emjupy-mode
+  (general-define-key
+   :states '(normal insert visual emacs)
+   :keymaps 'emjupy-mode-map
+   :prefix "SPC m"
+   :global-prefix "C-SPC m"
+   "RET" '(emjupy-execute-cell-and-goto-next :wk "Run cell & next")
+   "e" '(emjupy-execute-cell-and-goto-next :wk "Run cell & next")
+   "E" '(emjupy-execute-cell-at-point :wk "Run cell (stay)")
+   "n" '(emjupy-next-cell :wk "Next cell")
+   "p" '(emjupy-previous-cell :wk "Previous cell")
+   "a" '(emjupy-insert-cell-above :wk "Insert cell above")
+   "b" '(emjupy-insert-cell-below :wk "Insert cell below")
+   "d" '(emjupy-delete-cell :wk "Delete cell")
+   "t" '(emjupy-cycle-cell-type :wk "Cycle cell type")
+   "s" '(emjupy-split-cell :wk "Split cell")
+   "j" '(emjupy-join-cell-above :wk "Join cell above")
+   "N" '(emjupy-move-cell-down :wk "Move cell down")
+   "P" '(emjupy-move-cell-up :wk "Move cell up")
+   "'" '(emjupy-edit-cell-externally :wk "Edit code in shadow/Eglot")
+   "f" '(emjupy-open-output :wk "Open figure/widget window")
+   "o" '(emjupy-toggle-cell-output :wk "Toggle cell output")
+   "i" '(emjupy-toggle-cell-code :wk "Toggle cell code")
+   "l" '(emjupy-clear-cell-output :wk "Clear cell output")
+   "L" '(emjupy-clear-all-outputs :wk "Clear all outputs")
+   "q" '(emjupy-toc :wk "Toggle outline TOC")
+   "w" '(emjupy-save-notebook :wk "Save notebook")
+   "k" '(emjupy-restart-kernel :wk "Restart kernel")
+   "x" '(emjupy-interrupt-kernel :wk "Interrupt kernel")
+   "r" '(emjupy-reconnect-kernel :wk "Reconnect kernel")
+   "K" '(emjupy-connect-kernel-interactive :wk "Select/switch kernel")
+   "S" '(emjupy-status :wk "Notebook status")
+   "?" '(emjupy-menu :wk "emjupy menu")
+   "X" '(emjupy-export-py :wk "Export to percent .py")
+   "T" '(emjupy-trust-notebook :wk "Trust notebook")
+   "D" '(emjupy-lsp-diagnose :wk "Diagnose LSP"))
+  (general-define-key
+   :states '(normal visual motion)
+   :keymaps 'emjupy-mode-map
+   "]j" #'emjupy-next-cell
+   "[j" #'emjupy-previous-cell
+   "S-<return>" #'emjupy-execute-cell-at-point))
+
+(with-eval-after-load 'emjupy-dashboard
+  (general-define-key
+   :states 'normal
+   :keymaps 'emjupy-list-mode-map
+   "RET" #'emjupy-list-open
+   "^" #'emjupy-list-up
+   "r" #'emjupy-list-refresh
+   "gr" #'emjupy-list-refresh
+   "x" #'emjupy-list-kill-kernel
+   "X" #'emjupy-list-kill-all-kernels
+   "d" #'emjupy-list-dired
+   "n" #'emjupy-create-new-notebook
+   "q" #'quit-window))
 
 ;; Global zoom bindings (ui-config).
 (general-define-key
@@ -180,47 +265,14 @@
   :config
   (which-key-mode 1))
 
-(use-package ace-window
-  :commands (ace-window
-             ace-swap-window
-             ace-delete-window
-             ace-delete-other-windows)
-  :custom
-  (aw-keys '(?a ?s ?d ?f ?g ?h ?j ?k ?l))
-  (aw-scope 'frame)
-  (aw-background nil)
-  (aw-dispatch-always t)
-  (aw-ignored-buffers '("*Calc Trail*" " *LV*"
-                        treemacs-mode
-                        dirvish-mode
-                        dirvish-directory-view-mode
-                        "*which-key*"))
-  :config
-  (custom-set-faces
-   `(aw-leading-char-face ((t (:foreground ,ar/color-base00 :background ,ar/color-base0D :weight bold :height 2.5)))))
-  (ace-window-display-mode 1))
-
-(use-package winner
-  :custom
-  (winner-boring-buffers '("*Completions*"
-                           "*Compile-Log*"
-                           "*Apropos*"
-                           "*Help*"
-                           "*Buffer List*"
-                           "*Ibuffer*"
-                           "*Messages*"
-                           "*Warnings*"))
-  :config
-  (winner-mode 1))
-
 (setopt windmove-wrap-around t)
 
 (ar/global-leader
   "w"           '(:ignore t :wk "window")
-  "w w"         '(ace-window :wk "Ace window")
-  "w d"         '(ace-delete-window :wk "Ace delete window")
-  "w m"         '(ace-delete-other-windows :wk "Maximize")
-  "w x"         '(ace-swap-window :wk "Ace swap window")
+  "w w"         '(other-window :wk "Other window")
+  "w d"         '(delete-window :wk "Delete window")
+  "w m"         '(delete-other-windows :wk "Maximize")
+  "w x"         '(window-swap-states :wk "Swap window")
   "w s"         '(split-window-below :wk "Split below")
   "w v"         '(split-window-right :wk "Split right")
   "w <left>"    '(evil-window-left :wk "Window left")
@@ -232,8 +284,8 @@
   "w S-<up>"    '(evil-window-move-very-top :wk "Move top")
   "w S-<right>" '(evil-window-move-far-right :wk "Move far right")
   "w ="         '(balance-windows :wk "Balance windows")
-  "w u"         '(winner-undo :wk "Winner undo")
-  "w r"         '(winner-redo :wk "Winner redo")
+  "w u"         '(tab-bar-history-back :wk "Window history undo")
+  "w r"         '(tab-bar-history-forward :wk "Window history redo")
   "w t"         '(ar/window-toggle-split-direction :wk "Toggle split"))
 
 (provide 'keybinds-config)

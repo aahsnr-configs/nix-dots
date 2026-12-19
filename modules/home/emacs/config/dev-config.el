@@ -1,31 +1,29 @@
-;;; dev-config.el --- IDE tooling: treesit, lsp-mode + lsp-ui, flymake, dape, apheleia -*- lexical-binding: t; -*-
+;;; dev-config.el --- IDE tooling: treesit, eglot, refactor, flymake, dape, apheleia -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; IDE module for NixOS Emacs 31+ (`emacs-igc-pgtk'):
+;; IDE module for NixOS Emacs 32+ (`emacs-igc-pgtk'):
 ;; - Tree-sitter grammars are provisioned declaratively via
 ;;   `epkgs.treesit-grammars.with-all-grammars' (on `treesit-extra-load-path'
 ;;   via NixOS site-start.el); runtime grammar compilation is disabled.
-;; - `lsp-mode' + `lsp-ui' + `consult-lsp' + `lsp-treemacs' are built with
-;;   compile-time `LSP_USE_PLISTS="true"'.
-;; - `flymake' + `flymake-popon', `apheleia', `dape', and `envrc'.
+;; - Built-in `eglot' + `refactor' + `consult-eglot' for language servers.
+;; - Built-in `flymake' (manual-only inline diagnostics), `apheleia', `dape',
+;;   and `envrc'.
 
 ;;; Code:
 
-(require 'ar-macros)
+(require 'macros-config)
 
-(declare-function ar/lsp-sync-workspaces "dev-config")
-(declare-function lsp-workspace-folders-add "lsp-mode")
-(declare-function lsp-session "lsp-mode")
-(declare-function lsp--session-workspaces "lsp-mode")
-(declare-function lsp-execute-code-action-by-kind "lsp-mode")
-(declare-function consult-lsp-symbols "consult-lsp")
+(declare-function ar/eldoc-hover "eldoc-popup")
+(declare-function ar/eldoc-popup--display "eldoc-popup")
+(declare-function eglot-ensure "eglot")
+(declare-function consult-eglot-symbols "consult-eglot")
+(declare-function flymake--update-current-eol-overlay "flymake")
 
-(defvar lsp-ui-mode-map)
-(defvar lsp-mode-map)
-(defvar lsp-python-ty-clients-server-command)
-(defvar lsp-enabled-clients)
-(defvar lsp-use-plists)
+(defvar eglot-mode-map)
+(defvar eglot-server-programs)
+(defvar eldoc-display-functions)
+(defvar flymake--eol-current-overlay)
 
 ;; Tree-sitter: use Nix-bundled grammars without overwriting `treesit-extra-load-path'.
 (use-package treesit
@@ -35,111 +33,112 @@
   (treesit-enabled-modes t)
   (treesit-font-lock-level 4))
 
-;; Language servers: lsp-mode.
-(defcustom ar/lsp-excluded-modes
+;; Language servers: built-in Eglot + refactor + consult-eglot.
+(defcustom ar/eglot-excluded-modes
   '(emacs-lisp-mode lisp-interaction-mode lisp-mode
                     makefile-mode makefile-ts-mode snippet-mode ron-mode)
-  "Major modes in which lsp auto-start is never attempted."
+  "Major modes in which Eglot auto-start is never attempted."
   :type '(repeat symbol)
   :group 'ar)
 
-(defun ar/lsp-ensure-maybe ()
-  "Start lsp for the current buffer unless its mode is excluded.
-Interactive sessions defer through `lsp-deferred'.  Batch runs import
-the buffer directory as a workspace folder and call `lsp' directly."
-  (unless (apply #'derived-mode-p ar/lsp-excluded-modes)
-    ;; Python uses Astral's ty (types/navigation) + ruff (lint/fixes/imports).
-    (when (derived-mode-p 'python-base-mode)
-      (setq-local lsp-enabled-clients '(ty-ls ruff)))
-    (if noninteractive
-        (progn
-          (require 'lsp-mode)
-          (lsp-workspace-folders-add default-directory)
-          (lsp))
-      (lsp-deferred))))
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/eglot-ensure-maybe ()
+  "Start Eglot for the current buffer unless its mode is excluded."
+  (unless (or noninteractive
+              (and buffer-file-name
+                   (string-prefix-p ".emjupy_"
+                                    (file-name-nondirectory buffer-file-name)))
+              (apply #'derived-mode-p ar/eglot-excluded-modes))
+    (eglot-ensure)))
 
-(use-package lsp-mode
+(use-package eglot
   :defer t
-  :commands (lsp lsp-deferred
-                 lsp-execute-code-action
-                 lsp-organize-imports
-                 lsp-rename
-                 lsp-find-declaration
-                 lsp-find-type-definition
-                 lsp-find-implementation
-                 lsp-inlay-hints-mode
-                 lsp-semantic-tokens-mode)
-  :hook ((prog-mode . ar/lsp-ensure-maybe)
-         (lsp-completion-mode . ar/lsp-completion-orderless))
+  :commands (eglot eglot-ensure
+                   eglot-code-actions
+                   eglot-find-declaration
+                   eglot-find-typeDefinition
+                   eglot-find-implementation
+                   eglot-inlay-hints-mode
+                   eglot-semantic-tokens-mode)
+  :hook ((prog-mode . ar/eglot-ensure-maybe)
+         (eglot-managed-mode . ar/eglot-completion-orderless))
   :preface
-  (defun ar/lsp-completion-orderless ()
-    "Use orderless for the `lsp-capf' completion category."
-    (setf (alist-get 'styles (alist-get 'lsp-capf completion-category-defaults))
+  ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+  (defun ar/eglot-completion-orderless ()
+    "Use orderless for the `eglot-capf' completion category."
+    (setf (alist-get 'styles (alist-get 'eglot-capf completion-category-defaults))
           '(orderless)))
   :custom
-  (lsp-log-io nil)
-  (lsp-idle-delay 0.500)
-  (lsp-file-watch-threshold 2000)
-  (lsp-completion-provider :none)
-  (lsp-diagnostics-provider :flymake)
-  (lsp-semantic-tokens-enable t)
-  (lsp-eldoc-render-all t)
+  (eglot-autoshutdown t)
+  (eglot-events-buffer-config '(:size 0 :format full))
+  (eglot-documentation-renderer 'markdown-ts-view-mode)
   :config
-  ;; Plist-consistency tripwire: verify compile-time and runtime match.
-  (with-eval-after-load 'lsp-completion
-    (when (and (boundp 'lsp-completion-plist-value-when-compiled)
-               (not (equal lsp-use-plists
-                           lsp-completion-plist-value-when-compiled)))
-      (warn "LSP_USE_PLISTS mismatch: lsp-mode compiled with lsp-use-plists=%s but runs with %s"
-            lsp-completion-plist-value-when-compiled lsp-use-plists)))
+  (add-to-list 'eglot-server-programs '((nix-mode nix-ts-mode) . ("nixd")))
+  (add-to-list 'eglot-server-programs '((python-mode python-ts-mode) . ("ty" "server"))))
 
-  (defvar lsp--workspaces nil
-    "Live mirror of the lsp session's real workspaces.")
-  (defun ar/lsp-sync-workspaces (&rest _)
-    "Refresh the `lsp--workspaces' mirror from the live lsp session."
-    (setq lsp--workspaces (lsp--session-workspaces (lsp-session))))
-  (add-hook 'lsp-after-initialize-hook #'ar/lsp-sync-workspaces)
-  (add-hook 'lsp-after-open-hook #'ar/lsp-sync-workspaces)
-  (add-hook 'lsp-after-uninitialized-functions #'ar/lsp-sync-workspaces))
+(ar/define-large-file-guard eglot-inlay-hints-mode)
 
-(use-package lsp-python-ty
-  :after lsp-mode
-  :custom
-  (lsp-python-ty-clients-server-command '("ty" "server")))
-
-(ar/define-large-file-guard lsp-inlay-hints-mode)
-
-;; lsp-ui: sideline diagnostics, hover doc popup, peek definitions.
-(use-package lsp-ui
-  :after lsp-mode
-  :commands (lsp-ui-doc-show lsp-ui-doc-glance lsp-ui-sideline-mode lsp-ui-peek-mode)
-  :hook (lsp-mode . lsp-ui-mode)
-  :custom
-  (lsp-ui-doc-enable t)
-  (lsp-ui-doc-position 'at-point)
-  (lsp-ui-doc-use-childframe t)
-  (lsp-ui-sideline-enable t)
-  (lsp-ui-sideline-show-hover nil)
-  (lsp-ui-sideline-show-diagnostics nil)
-  (lsp-ui-peek-enable t)
-  (lsp-ui-peek-list-width 60)
-  (lsp-ui-imenu-buffer-position 'right)
-  :bind (:map lsp-ui-mode-map
-              ("C-c l d" . lsp-ui-doc-glance)
-              ("C-c l p" . lsp-ui-peek-find-references)))
+;; Built-in Emacs 32 unified refactoring frontend (backed by Eglot).
+(use-package refactor
+  :defer t
+  :commands (refactor refactor-rename refactor-organize-imports))
 
 ;; Workspace symbol search through consult.
-(use-package consult-lsp
-  :after (consult lsp-mode)
+(use-package consult-eglot
+  :after (consult eglot)
+  :commands (consult-eglot-symbols)
   :config
-  (define-key lsp-mode-map [remap xref-find-apropos] #'consult-lsp-symbols))
+  (define-key eglot-mode-map [remap xref-find-apropos] #'consult-eglot-symbols))
 
-;; Treemacs views over LSP data.
-(use-package lsp-treemacs
+;; Built-in ElDoc: keep echo area single-line while typing; PGTK child-frame on `K'.
+(autoload 'ar/eldoc-hover "eldoc-popup" nil t)
+
+(use-package eldoc
   :defer t
-  :commands (lsp-treemacs-errors-list lsp-treemacs-symbols))
+  :custom
+  (eldoc-echo-area-use-multiline-p nil)
+  (eldoc-echo-area-prefer-doc-buffer t)
+  :config
+  (require 'eldoc-popup)
+  (setq eldoc-display-functions
+        '(eldoc-display-in-echo-area ar/eldoc-popup--display)))
 
-;; Diagnostics: built-in flymake + flymake-popon at point.
+;; Diagnostics: built-in flymake with manual-only Emacs 32 inline diagnostics.
+(defvar ar/flymake--manual-inline-request nil
+  "Non-nil only while manually displaying inline Flymake diagnostics.")
+
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(define-advice flymake--update-current-eol-overlay (:before-while (&rest _) manual-only)
+  "Suppress automatic inline display; dismiss an open overlay after leaving its line."
+  (if ar/flymake--manual-inline-request
+      t
+    (when (and (bound-and-true-p flymake--eol-current-overlay)
+               (overlay-buffer flymake--eol-current-overlay)
+               (not (<= (line-beginning-position)
+                        (overlay-start flymake--eol-current-overlay)
+                        (line-end-position))))
+      (overlay-put flymake--eol-current-overlay 'display nil)
+      (setq flymake--eol-current-overlay nil))
+    nil))
+
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/flymake-toggle-inline-diagnostic ()
+  "Manually show or hide the fancy inline Flymake diagnostic on the current line."
+  (interactive)
+  (require 'flymake)
+  (if (and (bound-and-true-p flymake--eol-current-overlay)
+           (overlay-buffer flymake--eol-current-overlay)
+           (<= (line-beginning-position)
+               (overlay-start flymake--eol-current-overlay)
+               (line-end-position)))
+      (progn
+        (overlay-put flymake--eol-current-overlay 'display nil)
+        (setq flymake--eol-current-overlay nil))
+    (let ((ar/flymake--manual-inline-request t))
+      (flymake--update-current-eol-overlay)
+      (unless (bound-and-true-p flymake--eol-current-overlay)
+        (message "No Flymake diagnostics on current line")))))
+
 (use-package flymake
   :defer t
   :commands (flymake-goto-next-error
@@ -149,12 +148,8 @@ the buffer directory as a workspace folder and call `lsp' directly."
              flymake-start)
   :hook (prog-mode . flymake-mode)
   :custom
-  (flymake-show-diagnostics-at-end-of-line nil))
-
-(use-package flymake-popon
-  :after flymake
-  :commands (flymake-popon-mode)
-  :hook (flymake-mode . flymake-popon-mode))
+  (flymake-show-diagnostics-at-end-of-line nil)
+  (flymake-inline-diagnostics '((current-line . fancy) (t . nil))))
 
 ;; Python: interpreter and indentation.
 (use-package python
@@ -180,10 +175,24 @@ the buffer directory as a workspace folder and call `lsp' directly."
   (setf (alist-get 'python-mode apheleia-mode-alist) '(ruff-isort ruff))
   (setf (alist-get 'python-ts-mode apheleia-mode-alist) '(ruff-isort ruff)))
 
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/python-ruff-fix-all ()
-  "Apply ruff's fix-all code action (safe autofixes) to the buffer."
+  "Apply ruff safe autofixes to the current file and revert the buffer."
   (interactive)
-  (lsp-execute-code-action-by-kind "source.fixAll"))
+  (unless buffer-file-name
+    (user-error "Buffer is not visiting a file"))
+  (unless (executable-find "ruff")
+    (user-error "ruff executable not found on PATH"))
+  (when (buffer-modified-p)
+    (save-buffer))
+  (with-current-buffer (get-buffer-create "*ruff-fix*")
+    (erase-buffer))
+  (let ((exit-code (call-process "ruff" nil "*ruff-fix*" nil
+                                 "check" "--fix" buffer-file-name)))
+    (revert-buffer t t t)
+    (if (zerop exit-code)
+        (message "Ruff autofixes applied cleanly")
+      (message "Ruff finished with exit code %d (see *ruff-fix*)" exit-code))))
 
 ;; Debugger: dape (DAP).
 (use-package dape
@@ -203,20 +212,20 @@ the buffer directory as a workspace folder and call `lsp' directly."
 ;; Code leader tree (SPC c).
 (ar/global-leader
   "c"     '(:ignore t :wk "code")
-  "c a"   '(lsp-execute-code-action :wk "Code actions (lightbulb)")
-  "c i"   '(lsp-organize-imports :wk "Organize imports")
-  "c r"   '(lsp-rename :wk "Rename symbol")
+  "c a"   '(refactor :wk "Code actions (refactor)")
+  "c i"   '(refactor-organize-imports :wk "Organize imports")
+  "c r"   '(refactor-rename :wk "Rename symbol")
   "c f"   '(apheleia-format-buffer :wk "Format buffer (async)")
   "c e"   '(consult-flymake :wk "Diagnostics (consult)")
   "c E"   '(flymake-show-project-diagnostics :wk "Project diagnostics")
   "c B"   '(flymake-show-buffer-diagnostics :wk "Buffer diagnostics")
+  "c I"   '(ar/flymake-toggle-inline-diagnostic :wk "Toggle inline diagnostic")
+  "c K"   '(eldoc-doc-buffer :wk "ElDoc buffer")
   "c !"   '(flymake-start :wk "Force diagnostics run")
-  "c H"   '(lsp-inlay-hints-mode :wk "Toggle inlay hints")
-  "c T"   '(lsp-semantic-tokens-mode :wk "Toggle semantic tokens")
+  "c H"   '(eglot-inlay-hints-mode :wk "Toggle inlay hints")
+  "c T"   '(eglot-semantic-tokens-mode :wk "Toggle semantic tokens")
   "c D"   '(xref-find-references :wk "Find references")
-  "c A"   '(consult-lsp-symbols :wk "Workspace symbols")
-  "c x"   '(lsp-treemacs-errors-list :wk "Problems panel (treemacs)")
-  "c y"   '(lsp-treemacs-symbols :wk "Symbols view (treemacs)")
+  "c A"   '(consult-eglot-symbols :wk "Workspace symbols")
   "c d"   '(:ignore t :wk "debug")
   "c d d" '(dape :wk "Start debugger (dape)")
   "c d b" '(dape-breakpoint-toggle :wk "Toggle breakpoint")
@@ -230,9 +239,9 @@ the buffer directory as a workspace folder and call `lsp' directly."
   "c d R" '(dape-repl :wk "REPL")
   "c g"   '(:ignore t :wk "goto")
   "c g d" '(xref-find-definitions :wk "Definition")
-  "c g D" '(lsp-find-declaration :wk "Declaration")
-  "c g t" '(lsp-find-type-definition :wk "Type definition")
-  "c g i" '(lsp-find-implementation :wk "Implementation"))
+  "c g D" '(eglot-find-declaration :wk "Declaration")
+  "c g t" '(eglot-find-typeDefinition :wk "Type definition")
+  "c g i" '(eglot-find-implementation :wk "Implementation"))
 
 (general-define-key
  :states 'motion
@@ -241,8 +250,8 @@ the buffer directory as a workspace folder and call `lsp' directly."
 
 (general-define-key
  :states 'normal
- "K" #'eldoc
- "<f2>" #'lsp-rename)
+ "K" #'ar/eldoc-hover
+ "<f2>" #'refactor-rename)
 
 (provide 'dev-config)
 ;;; dev-config.el ends here

@@ -18,7 +18,7 @@
         config.lib.stylix.colors.withHashtag));
 
   nixEnvEl = ''
-    ;;; ar-nix-env.el --- Nix-generated Stylix palette and XDG paths -*- lexical-binding: t; -*-
+    ;;; nix-env.el --- Nix-generated Stylix palette and XDG paths -*- lexical-binding: t; -*-
 
     ;;; Commentary:
 
@@ -54,12 +54,14 @@
 
     ${stylixColorDefs}
 
-    (provide 'ar-nix-env)
-    ;;; ar-nix-env.el ends here
+    (provide 'nix-env)
+    ;;; nix-env.el ends here
   '';
 
   configModuleFiles = [
-    "ar-macros.el"
+    "macros-config.el"
+    "eldoc-popup.el"
+    "jupyter-html.el"
     "core-config.el"
     "editor-config.el"
     "ui-config.el"
@@ -75,29 +77,102 @@
 
   configSrc = pkgs.runCommandLocal "ar-emacs-config-src" {} ''
     mkdir -p "$out"
-    cp ${pkgs.writeText "ar-nix-env.el" nixEnvEl} "$out/ar-nix-env.el"
+    cp ${pkgs.writeText "nix-env.el" nixEnvEl} "$out/nix-env.el"
     ${lib.concatStringsSep "\n" (map (file: ''
         cp ${./config + "/${file}"} "$out/${file}"
       '')
       configModuleFiles)}
   '';
-in {
-  home.sessionVariables = {
-    LSP_USE_PLISTS = "true";
-  };
 
+  jupyterHtmlViewerPython = pkgs.python3.withPackages (ps: [ps.pygobject3]);
+
+  # Native Wayland GTK3 + WebKitGTK2 + WebGL standalone viewer shared by
+  # `emjupy-figure-window-command' and `jupyter-html.el' interactive Org outputs.
+  jupyterHtmlViewerScript = pkgs.writeText "jupyter-html-viewer.py" ''
+    #!${jupyterHtmlViewerPython}/bin/python3
+    # Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+    """Standalone Wayland WebKitGTK2 + WebGL viewer for Emacs Jupyter outputs."""
+    import sys
+
+    import gi
+
+    gi.require_version("GLib", "2.0")
+    gi.require_version("Gtk", "3.0")
+    for version in ("4.1", "4.0"):
+        try:
+            gi.require_version("WebKit2", version)
+            break
+        except ValueError:
+            continue
+
+    from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
+
+
+    def main() -> None:
+        if len(sys.argv) < 2:
+            sys.exit("Usage: jupyter-html-viewer URL [TITLE]")
+        url = sys.argv[1]
+        title = sys.argv[2] if len(sys.argv) > 2 else "Jupyter Interactive Output"
+        GLib.set_prgname("jupyter-html-viewer")
+        GLib.set_application_name("Jupyter Interactive Output")
+        window = Gtk.Window(title=title)
+        window.set_default_size(960, 720)
+        view = WebKit2.WebView()
+        settings = view.get_settings()
+        settings.set_enable_webgl(True)
+        settings.set_allow_file_access_from_file_urls(True)
+        view.connect(
+            "notify::title",
+            lambda v, _: v.get_title() and window.set_title(v.get_title()),
+        )
+        view.load_uri(url)
+        window.add(view)
+        window.connect("destroy", Gtk.main_quit)
+        window.show_all()
+        Gtk.main()
+
+
+    if __name__ == "__main__":
+        main()
+  '';
+
+  jupyterHtmlViewer = pkgs.stdenvNoCC.mkDerivation {
+    pname = "jupyter-html-viewer";
+    version = "1.0.0";
+    dontUnpack = true;
+    dontBuild = true;
+    nativeBuildInputs = [
+      pkgs.gobject-introspection
+      pkgs.wrapGAppsHook3
+    ];
+    buildInputs = [
+      pkgs.glib-networking
+      pkgs.gtk3
+      pkgs.libsoup_3
+      pkgs.webkitgtk_4_1
+    ];
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 ${jupyterHtmlViewerScript} "$out/bin/jupyter-html-viewer"
+      runHook postInstall
+    '';
+  };
+in {
   # Emacs-specific runtime tools not already provided by dev/python/ripgrep/fd-find/texlive.
-  home.packages = with pkgs; [
-    enchant
-    ffmpegthumbnailer
-    imagemagick
-    mediainfo
-    nixd
-    poppler-utils
-    texlab
-    wl-clipboard
-    zstd
-  ];
+  home.packages =
+    [jupyterHtmlViewer]
+    ++ (with pkgs; [
+      enchant
+      ffmpegthumbnailer
+      imagemagick
+      mediainfo
+      nixd
+      poppler-utils
+      python3Packages.jupytext
+      texlab
+      wl-clipboard
+      zstd
+    ]);
 
   programs.emacs = {
     enable = true;
@@ -113,7 +188,6 @@ in {
           pname = "ar-emacs-config";
           version = "1.0.0";
           src = configSrc;
-          env.LSP_USE_PLISTS = "true";
           packageRequires = emacsPackagesLib.select final;
         };
       };
@@ -136,7 +210,7 @@ in {
   };
 
   xdg.configFile = {
-    "emacs/ar-nix-env.el".text = nixEnvEl;
+    "emacs/nix-env.el".text = nixEnvEl;
     "emacs/early-init.el".source = ./config/early-init.el;
     "emacs/init.el".source = ./config/init.el;
   };

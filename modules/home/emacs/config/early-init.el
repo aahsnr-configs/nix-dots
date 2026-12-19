@@ -9,7 +9,7 @@
 
 ;;; Code:
 
-;; Load Nix-generated Stylix palette and XDG fallback paths (`ar-nix-env.el').
+;; Load Nix-generated Stylix palette and XDG fallback paths (`nix-env.el').
 ;; Loaded relative to this file because `site-start.el' has not added Nix
 ;; site-lisp packages to `load-path' yet during early-init.
 (defvar ar/nix-emacs-repo-dir)
@@ -19,12 +19,12 @@
 (defvar ar/nix-eln-cache-dir)
 
 (let ((env-file (and (or load-file-name buffer-file-name)
-                     (expand-file-name "ar-nix-env"
+                     (expand-file-name "nix-env"
                                        (file-name-directory
                                         (or load-file-name buffer-file-name))))))
   (if (and env-file (file-readable-p (concat env-file ".el")))
       (load env-file nil 'nomessage)
-    (require 'ar-nix-env)))
+    (require 'nix-env)))
 
 ;; GC deferral: on Emacs IGC (MPS incremental/generational GC, `(featurep 'mps)`),
 ;; `gc-cons-threshold' and `gc-cons-percentage' have no effect and `gcmh' is not used.
@@ -43,13 +43,10 @@
       inhibit-default-init t
       native-comp-async-report-warnings-errors 'silent)
 
-;; Match the compile-time LSP_USE_PLISTS="true" set in programs.emacs.overrides.
-(setenv "LSP_USE_PLISTS" "true")
-
 ;; XDG-compliant directory split (immutable Nix store config vs. writable state):
 ;; - `ar/config-dir': editable NixOS module directory (fallback: XDG emacs config dir)
 ;; - `ar/etc-dir':    writable user data (custom.el, abbrev_defs)
-;; - `ar/var-dir':    writable runtime state (histories, caches, org-persist, persp)
+;; - `ar/var-dir':    writable runtime state (histories, caches, org-persist)
 ;; - `eln-cache':     XDG cache dir via `startup-redirect-eln-cache'
 (defvar ar/config-dir
   (file-name-as-directory
@@ -120,7 +117,6 @@
                    (ar/var-file "transient/")
                    (ar/var-file "eshell/")
                    (ar/var-file "org/")
-                   (ar/var-file "persp/")
                    ar/eln-cache-dir))
   (make-directory dir t))
 

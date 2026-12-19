@@ -8,8 +8,8 @@
 
 ;;; Code:
 
-(require 'ar-nix-env)
-(require 'ar-macros)
+(require 'nix-env)
+(require 'macros-config)
 (eval-when-compile (require 'transient))
 
 (defvar which-key-replacement-alist)
@@ -161,7 +161,7 @@
 ;; Assisted-by: Antigravity:gemini-4-argon (2026-12-11)
 ;; Bind gc/M-; explicitly instead of calling `evilnc-default-hotkeys', which
 ;; would claim `,` prefixes (colliding with `evil-snipe-override-mode') and
-;; `C-c {l,c,p}` (colliding with `lsp-ui' and `hl-todo').
+;; `C-c {l,c,p}` (colliding with `hl-todo' and mode-local `C-c' bindings).
 (use-package evil-nerd-commenter
   :after evil
   :commands (evilnc-comment-operator
@@ -226,9 +226,7 @@
     (embrace-add-pair ?* "*" "*")
     (embrace-add-pair ?_ "_" "_")
     (embrace-add-pair ?` "`" "`"))
-  (add-hook 'markdown-mode-hook #'ar/embrace-markdown-setup)
-  (add-hook 'markdown-ts-mode-hook #'ar/embrace-markdown-setup)
-  (add-hook 'gfm-mode-hook #'ar/embrace-markdown-setup))
+  (add-hook 'markdown-ts-mode-hook #'ar/embrace-markdown-setup))
 
 (use-package evil-textobj-anyblock
   :after evil
@@ -266,7 +264,7 @@
   :commands (evil-quick-diff-install evil-quick-diff evil-quick-diff-cancel)
   :hook (prog-mode . ar/evil-quick-diff-install-maybe))
 
-;; general.el leader definers are declared in `ar-macros' for byte-compilation.
+;; general.el leader definers are declared in `macros-config' for byte-compilation.
 (use-package general
   :demand t
   :after evil)
@@ -322,19 +320,45 @@
  "o" #'ar/evil-open-below-smart
  "O" #'ar/evil-open-above-smart)
 
-(use-package super-save
-  :hook (after-init . super-save-mode)
-  :custom
-  (super-save-auto-save-when-idle t)
-  (super-save-idle-duration 10)
-  (super-save-remote-files nil)
-  (super-save-triggers
-   '(other-window
-     windmove-up
-     windmove-down
-     windmove-left
-     windmove-right
-     ace-window)))
+;; Auto-save modified local file-visiting buffers when idle or switching focus/windows.
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/auto-save-local-buffer-p ()
+  "Return non-nil when the current buffer is a writable existing local file."
+  (and buffer-file-name
+       (not buffer-read-only)
+       (not (file-remote-p buffer-file-name))
+       (file-exists-p buffer-file-name)
+       (file-writable-p buffer-file-name)
+       (verify-visited-file-modtime (current-buffer))))
+
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/save-modified-local-buffers (&optional frame)
+  "Silently save modified local writable file buffers, skipping popups/child-frames."
+  (let ((target (or frame (selected-frame))))
+    (unless (or noninteractive
+                (active-minibuffer-window)
+                (frame-parent target)
+                (and (fboundp 'ar/popup-p)
+                     (ar/popup-p (frame-selected-window target))))
+      (dolist (buf (buffer-list))
+        (with-current-buffer buf
+          (when (and (buffer-modified-p)
+                     (ar/auto-save-local-buffer-p))
+            (let ((inhibit-message t))
+              (save-buffer))))))))
+
+;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
+(defun ar/save-on-focus-out ()
+  "Save modified local buffers when Emacs loses frame focus."
+  (unless (frame-focus-state)
+    (ar/save-modified-local-buffers)))
+
+(setopt auto-save-visited-interval 10
+        auto-save-visited-predicate #'ar/auto-save-local-buffer-p)
+(unless noninteractive
+  (auto-save-visited-mode 1))
+(add-hook 'window-selection-change-functions #'ar/save-modified-local-buffers)
+(add-function :after after-focus-change-function #'ar/save-on-focus-out)
 
 (setq delete-pair-blink-delay 0.1
       delete-pair-push-mark t)
@@ -355,7 +379,8 @@
      ((nth 3 ppss)
       (let ((start (nth 8 ppss)))
         (goto-char start)
-        (unless (memq (char-after) '(?\" ?\|))
+        (unless (and (char-after)
+                     (memq (char-syntax (char-after)) '(?\" ?\|)))
           (forward-char 1))
         (delete-pair 1)))
      (t
@@ -410,9 +435,9 @@
                                      suffix)))
            (doc (format "Jump to %s %s node." (if previous "previous" "next") node)))
       (defalias cmd-name
-        `(lambda ()
-           (interactive)
-           (evil-textobj-tree-sitter-goto-textobj ,node ,previous))
+        (lambda ()
+          (interactive)
+          (evil-textobj-tree-sitter-goto-textobj node previous))
         doc)
       (general-define-key
        :states '(normal visual motion)
@@ -440,8 +465,8 @@
 (defun ar/evil-ts-obj-maybe-enable ()
   "Enable `evil-ts-obj-mode' in prog modes, excluding Lisp/Makefile/snippet/ron."
   (unless (derived-mode-p
-           'emacs-lisp-mode 'lisp-mode
-           'makefile-mode 'snippet-mode 'ron-mode)
+           'emacs-lisp-mode 'lisp-interaction-mode 'lisp-mode
+           'makefile-mode 'makefile-ts-mode 'snippet-mode 'ron-mode)
     (evil-ts-obj-mode)))
 
 (use-package evil-ts-obj
@@ -462,7 +487,7 @@
              evil-ts-obj-slurp
              evil-ts-obj-barf)
   :hook ((prog-mode . ar/evil-ts-obj-maybe-enable)
-         ((LaTeX-mode markdown-mode markdown-ts-mode yaml-mode yaml-ts-mode) . evil-ts-obj-mode)))
+         ((LaTeX-mode markdown-ts-mode yaml-ts-mode) . evil-ts-obj-mode)))
 
 (ar/define-large-file-guard evil-ts-obj-mode)
 
@@ -502,15 +527,17 @@
 
 (defun ar/treesit-goto-next-thing (thing)
   "Jump to the start of the next tree-sitter THING after point."
-  (when-let* ((node (ignore-errors
-                      (treesit-thing-next (min (point-max) (1+ (point))) thing))))
-    (goto-char (treesit-node-start node))))
+  (require 'treesit)
+  (when (treesit-parser-list)
+    (when-let* ((node (treesit-thing-next (min (point-max) (1+ (point))) thing)))
+      (goto-char (treesit-node-start node)))))
 
 (defun ar/treesit-goto-prev-thing (thing)
   "Jump to the start of the previous tree-sitter THING before point."
-  (when-let* ((node (ignore-errors
-                      (treesit-thing-prev (max (point-min) (1- (point))) thing))))
-    (goto-char (treesit-node-start node))))
+  (require 'treesit)
+  (when (treesit-parser-list)
+    (when-let* ((node (treesit-thing-prev (max (point-min) (1- (point))) thing)))
+      (goto-char (treesit-node-start node)))))
 
 (general-define-key
  :states '(normal visual motion)
@@ -773,8 +800,7 @@ tramp ssh json yaml toml dap ast"
     (setq-local jinx-local-words ar/jinx-personal-words))
   (dolist (mode '(org-mode
                   LaTeX-mode
-                  markdown-mode
-                  gfm-mode
+                  markdown-ts-mode
                   text-mode))
     (add-hook (intern (format "%s-hook" mode)) #'ar/jinx-personal-words-h))
   :custom
@@ -857,16 +883,9 @@ tramp ssh json yaml toml dap ast"
   :defer t
   :commands (aya-create aya-expand aya-open-line))
 
-(use-package sudo-edit
+(use-package visual-wrap
   :defer t
-  :commands (sudo-edit))
-
-(ar/global-leader
-  "f E" '(sudo-edit :wk "Sudo edit"))
-
-(use-package adaptive-wrap
-  :defer t
-  :hook (visual-line-mode . adaptive-wrap-prefix-mode))
+  :hook (visual-line-mode . visual-wrap-prefix-mode))
 
 (use-package visual-fill-column
   :defer t
