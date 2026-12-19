@@ -82,6 +82,8 @@ HOST=""
 REPO_DIR=""
 IMPORT_KEYS_DIR=""
 SKIP_OPTIONAL_SECRETS=0
+FORCE_REKEY=0
+RECIPIENTS_CHANGED=0
 NO_PUSH=0
 DRY_RUN=0
 TIMESTAMP=""
@@ -164,6 +166,7 @@ Options:
   --repo <path>             Path to local nix-dots checkout
   --import-keys <dir>       Import existing SSH keys from <dir> instead of prompting
   --skip-optional-secrets   Only encrypt the 6 required secrets (password + 5 SSH keys)
+  --force-rekey             Force rekeying existing secrets/*.age even if recipients are unchanged
   --no-push                 Commit locally after rebuild verification, but do not push
   --dry-run                 Show planned steps without modifying files or rebuilding
   -h, --help                Show this help text and exit
@@ -193,6 +196,10 @@ parse_args() {
             SKIP_OPTIONAL_SECRETS=1
             shift
             ;;
+        --force-rekey)
+            FORCE_REKEY=1
+            shift
+            ;;
         --no-push)
             NO_PUSH=1
             shift
@@ -220,12 +227,39 @@ parse_args() {
 # PHASE 0 & 1: PREFLIGHT, HOST DETECTION & REPO PLACEMENT
 # =============================================================================
 
+check_dependencies() {
+    local -a required=(awk diff find git grep sed sort ssh ssh-keygen wc)
+    local -a crypto=(age mkpasswd)
+    local -a missing=()
+    local cmd
+
+    for cmd in "${required[@]}"; do
+        command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
+    done
+
+    for cmd in "${crypto[@]}"; do
+        if ! command -v "$cmd" >/dev/null 2>&1; then
+            if ((DRY_RUN)); then
+                log_warn "[dry-run] '${cmd}' not found on PATH (required for non-dry runs)."
+            else
+                missing+=("$cmd")
+            fi
+        fi
+    done
+
+    if ((${#missing[@]} > 0)); then
+        die "Missing required command(s): ${missing[*]}. Run the installed 'post-install-setup' command on PATH, or run via: nix shell nixpkgs#age nixpkgs#mkpasswd nixpkgs#git nixpkgs#openssh -c $0"
+    fi
+}
+
 preflight() {
     section "Phase 0: Preflight Checks"
 
     if ((EUID == 0)); then
         die "Run ${SCRIPT_NAME} as your normal user (ahsan), not as root; sudo is invoked only where required."
     fi
+
+    check_dependencies
 
     if [[ -z "$HOST" ]]; then
         HOST="$(hostname -s 2>/dev/null || uname -n)"
@@ -291,6 +325,7 @@ resolve_and_relocate_repo() {
             mv "$REPO_DIR" "$target_dir"
             ln -s "$target_dir" "${HOME}/nix-dots"
             REPO_DIR="$target_dir"
+            cd "$REPO_DIR"
             log_ok "Relocated repo to ${REPO_DIR} (with ~/nix-dots symlink)"
         fi
     else
@@ -371,9 +406,20 @@ update_secrets_nix() {
     local secrets_nix="${REPO_DIR}/secrets.nix"
     backup_file "$secrets_nix"
 
+    # Snapshot active recipients before edits so same-host re-runs can skip redundant rekeying.
+    local old_recipients="${TMP_DIR}/recipients-old.txt"
+    awk '
+        /^[[:space:]]*(admin|aevora|zephyrus)[[:space:]]*=/ && !/REPLACE_WITH_/ {
+            if (match($0, /"[^"]+"/)) {
+                print substr($0, RSTART + 1, RLENGTH - 2)
+            }
+        }
+    ' "$secrets_nix" | sort -u >"$old_recipients"
+
     if ((DRY_RUN)); then
         log_info "[dry-run] Would update ${secrets_nix} with admin + ${HOST} recipient keys and active allSystems list"
         printf '%s\n%s\n' "$ADMIN_PUBKEY" "$HOST_PUBKEY" >"$RECIPIENTS_FILE"
+        RECIPIENTS_CHANGED=1
         return 0
     fi
 
@@ -435,6 +481,14 @@ update_secrets_nix() {
     local recipient_count
     recipient_count="$(wc -l <"$RECIPIENTS_FILE")"
     ((recipient_count >= 2)) || die "Expected at least 2 valid recipients in ${secrets_nix}, found ${recipient_count}."
+
+    local new_recipients_sorted="${TMP_DIR}/recipients-new.txt"
+    sort -u "$RECIPIENTS_FILE" >"$new_recipients_sorted"
+    if [[ ! -s "$old_recipients" ]] || ! diff -q "$old_recipients" "$new_recipients_sorted" >/dev/null 2>&1; then
+        RECIPIENTS_CHANGED=1
+    else
+        RECIPIENTS_CHANGED=0
+    fi
     log_ok "Prepared ${recipient_count} age recipient(s) from secrets.nix"
 }
 
@@ -622,6 +676,11 @@ rekey_existing_secrets() {
 
     ((${#existing_ages[@]} > 0)) || return 0
 
+    if ((RECIPIENTS_CHANGED == 0 && FORCE_REKEY == 0)); then
+        log_ok "Active recipients in secrets.nix unchanged; skipping redundant rekey of ${#existing_ages[@]} existing .age file(s) (pass --force-rekey to force)."
+        return 0
+    fi
+
     log_info "Found ${#existing_ages[@]} existing .age file(s); rekeying for updated recipients in secrets.nix..."
     if ((DRY_RUN)); then
         log_info "[dry-run] Would rekey ${#existing_ages[@]} existing .age file(s) using ${ADMIN_KEY_PATH}"
@@ -659,7 +718,7 @@ encrypt_required_secrets() {
         else
             if sudo test -s "$TEMP_PASSWORD_FILE" 2>/dev/null &&
                 confirm "Reuse existing yescrypt password hash from ${TEMP_PASSWORD_FILE}?" "y"; then
-                sudo cat "$TEMP_PASSWORD_FILE" | tee "$tmp_pass" >/dev/null
+                { sudo cat "$TEMP_PASSWORD_FILE"; } >"$tmp_pass"
             else
                 log_info "Enter the login password for 'ahsan' (hashed locally with yescrypt):"
                 mkpasswd -m yescrypt >"$tmp_pass"
@@ -922,7 +981,9 @@ run_host_first_boot_tasks() {
             log_info "[dry-run] Would ensure libvirt 'default' NAT network is autostarted and active"
         elif sudo virsh net-info default >/dev/null 2>&1; then
             sudo virsh net-autostart default >/dev/null 2>&1 || true
-            if ! sudo virsh net-info default 2>/dev/null | grep -Eq 'Active:[[:space:]]+yes'; then
+            local net_info=""
+            net_info="$(sudo virsh net-info default 2>/dev/null || true)"
+            if ! grep -Eq 'Active:[[:space:]]+yes' <<<"$net_info"; then
                 sudo virsh net-start default >/dev/null
             fi
             log_ok "libvirt 'default' NAT network is active and autostarted"
@@ -955,7 +1016,7 @@ assert_no_plaintext_secrets_staged() {
             '(^|/)(id_ed25519[^/]*$|.*\.key$|.*\.pem$|\.env($|\.)|ahsan-password$)' | grep -vE '\.(pub|age)$' || true
     )"
     if [[ -n "$bad_files" ]]; then
-        die "Refusing to proceed! Plaintext secret file(s) staged in Git:\n${bad_files}"
+        die "Refusing to proceed! Plaintext secret file(s) staged in Git:"$'\n'"${bad_files}"
     fi
 }
 
@@ -972,7 +1033,7 @@ stage_rebuild_and_verify() {
 
     git -C "$REPO_DIR" add \
         secrets.nix \
-        secrets/*.age \
+        'secrets/*.age' \
         "hosts/${HOST}/configuration.nix" \
         modules/home/git/default.nix
 

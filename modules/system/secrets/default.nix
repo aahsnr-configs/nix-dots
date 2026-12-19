@@ -68,9 +68,11 @@ in {
 
   config = lib.mkMerge [
     {
-      # Keep the agenix CLI available on all hosts for editing/rekeying secrets.
+      # Keep the agenix and age CLIs available on all hosts for editing/rekeying secrets
+      # and direct script execution before a rebuild.
       environment.systemPackages = [
         inputs.agenix.packages.${pkgs.stdenv.hostPlatform.system}.default
+        pkgs.age
       ];
 
       # On ephemeral-root hosts (aevora), point directly at /persist so agenix can
