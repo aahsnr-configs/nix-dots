@@ -52,7 +52,6 @@
 
   credentialDirs =
     lib.optionals hasSecrets [
-      "/run/agenix"
       "/run/agenix.d"
     ]
     ++ cfg.extraCredentialDirs;
@@ -66,7 +65,7 @@
       "/etc/ssh"
       "/etc/pam.d"
       "/etc/nix"
-      "/nix/var/nix/profiles/system"
+      "/nix/var/nix/profiles"
       "/etc/audit"
       "/var/log/audit"
     ]
@@ -97,7 +96,7 @@
     ++ [
       (watchDir "identity" "wa" "/etc/pam.d")
       (watchDir "nix-trust" "wa" "/etc/nix")
-      (watchFile "nix-trust" "wa" "/nix/var/nix/profiles/system")
+      (watchDir "nix-trust" "wa" "/nix/var/nix/profiles")
       (watchDir "audit-config" "wa" "/etc/audit")
       (watchDir "audit-config" "wa" "/var/log/audit")
     ]
@@ -125,6 +124,157 @@
       perArch "-S open,openat,openat2,creat,truncate,ftruncate -F exit=-EACCES -F auid>=1000 -F auid!=unset -k access-denied"
       ++ perArch "-S open,openat,openat2,creat,truncate,ftruncate -F exit=-EPERM -F auid>=1000 -F auid!=unset -k access-denied"
     );
+
+  auditRulesFile = pkgs.writeText "nixdots-audit.rules" (lib.concatStringsSep "\n" auditRules + "\n");
+
+  # Load audit rules directly via `auditctl` CLI (stderr diagnostics in journald, zero blank lines,
+  # safe symlink resolution for NixOS /etc paths, and graceful skipping of boot-time-absent SSH keys).
+  auditLoadScript = pkgs.writeShellApplication {
+    name = "nixdots-load-audit-rules";
+    runtimeInputs = [
+      config.security.audit.package
+      pkgs.coreutils
+      pkgs.gawk
+    ];
+    text = ''
+      set -euo pipefail
+
+      status_val() {
+        local key="$1"
+        local out="$2"
+        awk -v k="$key" '$1 == k { print $2; exit }' <<<"$out"
+      }
+
+      status_out="$(auditctl -s 2>&1)" || {
+        printf 'nixdots-load-audit-rules: failed to query audit status: %s\n' "$status_out" >&2
+        exit 1
+      }
+
+      cur_enabled="$(status_val enabled "$status_out")"
+      if [ "$cur_enabled" = "2" ]; then
+        echo "nixdots-load-audit-rules: audit subsystem is locked (enabled=2); skipping rule reload until reboot."
+        exit 0
+      fi
+
+      auditctl -D >/dev/null
+
+      status_out="$(auditctl -s 2>&1)"
+      cur_backlog="$(status_val backlog_limit "$status_out")"
+      cur_failure="$(status_val failure "$status_out")"
+      cur_rate="$(status_val rate_limit "$status_out")"
+
+      if [ "$cur_backlog" != "${toString cfg.backlogLimit}" ]; then
+        auditctl -b "${toString cfg.backlogLimit}" >/dev/null
+      fi
+      if [ "$cur_failure" != "1" ]; then
+        auditctl -f 1 >/dev/null
+      fi
+      if [ "$cur_rate" != "0" ]; then
+        auditctl -r 0 >/dev/null
+      fi
+
+      declare -A seen_rules=()
+      loaded=0
+      skipped=0
+      failed=0
+
+      while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        case "$line" in
+          \#*) continue ;;
+        esac
+
+        read -r -a args <<<"$line"
+
+        skip_rule=0
+        for idx in "''${!args[@]}"; do
+          arg="''${args[$idx]}"
+          case "$arg" in
+            path=* | dir=*)
+              kind="''${arg%%=*}"
+              target="''${arg#*=}"
+              if [ ! -e "$target" ]; then
+                printf 'nixdots-load-audit-rules: warning: skipping absent watch path: %s\n' "$target" >&2
+                skip_rule=1
+                skipped=$((skipped + 1))
+                break
+              fi
+              if [ -L "$target" ]; then
+                resolved="$(readlink -f "$target")"
+                if [ ! -e "$resolved" ]; then
+                  printf 'nixdots-load-audit-rules: warning: skipping dangling symlink watch: %s -> %s\n' "$target" "$resolved" >&2
+                  skip_rule=1
+                  skipped=$((skipped + 1))
+                  break
+                fi
+                target="$resolved"
+              fi
+              if [ -d "$target" ]; then
+                kind="dir"
+              else
+                kind="path"
+              fi
+              args[idx]="''${kind}=''${target}"
+              ;;
+          esac
+        done
+
+        if [ "$skip_rule" -eq 1 ]; then
+          continue
+        fi
+
+        canonical="''${args[*]}"
+        if [ -n "''${seen_rules[$canonical]:-}" ]; then
+          continue
+        fi
+        seen_rules[$canonical]=1
+
+        if auditctl "''${args[@]}"; then
+          loaded=$((loaded + 1))
+        else
+          printf 'nixdots-load-audit-rules: error: failed to load rule: %s\n' "$canonical" >&2
+          failed=$((failed + 1))
+        fi
+      done <"${auditRulesFile}"
+
+      target_enabled="${
+        if cfg.immutable
+        then "2"
+        else "1"
+      }"
+      status_out="$(auditctl -s 2>&1)"
+      cur_enabled="$(status_val enabled "$status_out")"
+      if [ "$cur_enabled" != "$target_enabled" ]; then
+        auditctl -e "$target_enabled" >/dev/null
+      fi
+
+      printf 'nixdots-load-audit-rules: loaded %d rule(s), skipped %d absent path(s), failed %d rule(s).\n' "$loaded" "$skipped" "$failed"
+
+      if [ "$failed" -gt 0 ]; then
+        exit 1
+      fi
+    '';
+  };
+
+  # Clean stop hook that avoids upstream auditctl -e 0 status=255/EXCEPTION when already off or locked.
+  auditStopScript = pkgs.writeShellApplication {
+    name = "nixdots-stop-audit-rules";
+    runtimeInputs = [
+      config.security.audit.package
+      pkgs.gawk
+    ];
+    text = ''
+      set -euo pipefail
+
+      status_out="$(auditctl -s 2>/dev/null || true)"
+      cur_enabled="$(awk '$1 == "enabled" { print $2; exit }' <<<"$status_out")"
+
+      if [ "$cur_enabled" = "1" ]; then
+        auditctl -D >/dev/null || true
+        auditctl -e 0 >/dev/null || true
+      fi
+    '';
+  };
 
   auditReportTool = pkgs.writeShellApplication {
     name = "nixdots-audit-report";
@@ -287,7 +437,7 @@ in {
         "d /var/log/audit 0700 root root -"
       ];
 
-      # Guarantee /var/log, /home, /etc/ssh, and tmpfiles dirs exist before `auditctl -R` runs.
+      # Guarantee /var/log, /home, /etc/ssh, and tmpfiles dirs exist before loading rules.
       systemd.services.audit-rules-nixos = {
         after = [
           "local-fs.target"
@@ -299,6 +449,10 @@ in {
             "/var/log"
           ]
           ++ lib.optional usePersistHostKey "/persist";
+        serviceConfig = {
+          ExecStart = lib.mkForce (lib.getExe auditLoadScript);
+          ExecStopPost = lib.mkForce [(lib.getExe auditStopScript)];
+        };
       };
 
       environment.systemPackages = [auditReportTool];

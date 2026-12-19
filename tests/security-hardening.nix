@@ -307,7 +307,7 @@
     assert failedAssertionsOf tunedAuditEval == [];
     assert tunedCfg.security.audit.enable == "lock";
     assert hasElem "-a never,exit -F auid=unset" tunedCfg.security.audit.rules;
-    assert anyInfix "-F dir=/run/agenix -F perm=wa" tunedCfg.security.audit.rules;
+    assert anyInfix "-F dir=/run/agenix.d -F perm=wa" tunedCfg.security.audit.rules;
     assert anyInfix "/persist/etc/ssh/ssh_host_ed25519_key" tunedCfg.security.audit.rules;
     assert anyInfix "access-denied" tunedCfg.security.audit.rules;
     assert hasElem "/persist" tunedCfg.systemd.services.audit-rules-nixos.unitConfig.RequiresMountsFor;
