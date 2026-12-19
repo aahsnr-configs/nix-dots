@@ -820,20 +820,23 @@ update_host_config() {
     [[ -f "$host_cfg" ]] || die "Missing host config: ${host_cfg}"
     backup_file "$host_cfg"
 
-    local block
-    block="  nixDots.secrets = {\n    enable = true;\n"
-    local entry opt_name _s _d
-    for entry in "${OPTIONAL_SECRETS[@]}"; do
-        IFS='|' read -r opt_name _s _d <<<"$entry"
-        if [[ "${ENABLED_OPTIONAL[$opt_name]:-0}" == "1" ]]; then
-            block+="    ${opt_name}.enable = true;\n"
-        fi
-    done
-    block+="  };"
+    local block_file="${TMP_DIR}/secrets-block.nix"
+    {
+        printf '  nixDots.secrets = {\n'
+        printf '    enable = true;\n'
+        local entry opt_name _s _d
+        for entry in "${OPTIONAL_SECRETS[@]}"; do
+            IFS='|' read -r opt_name _s _d <<<"$entry"
+            if [[ "${ENABLED_OPTIONAL[$opt_name]:-0}" == "1" ]]; then
+                printf '    %s.enable = true;\n' "$opt_name"
+            fi
+        done
+        printf '  };\n'
+    } >"$block_file"
 
     if ((DRY_RUN)); then
         log_info "[dry-run] Would remove temporary hashedPasswordFile and set nixDots.secrets block in ${host_cfg}:"
-        printf '%b\n' "$block"
+        cat "$block_file"
         return 0
     fi
 
@@ -859,10 +862,13 @@ update_host_config() {
     [[ -n "$last_brace" ]] || die "Could not locate closing '}' in ${host_cfg}"
 
     local tmp_final="${TMP_DIR}/host-final.nix"
-    awk -v ins_line="$last_brace" -v blk="$block" '
+    awk -v ins_line="$last_brace" -v blk_file="$block_file" '
         NR == ins_line {
             print ""
-            printf "%b\n", blk
+            while ((getline line < blk_file) > 0) {
+                print line
+            }
+            close(blk_file)
         }
         { print }
     ' "$tmp_clean" >"$tmp_final"
