@@ -1,5 +1,5 @@
 # Quality-of-life modules: expanded snacks.nvim (NvDash-style dashboard, notifier,
-# lazygit, bufdelete, input, scope, scroll, statuscolumn), flash, grug-far,
+# lazygit, bufdelete, input, scope, scroll), flash, grug-far,
 # persistence, treesitter-context, and diffview.
 {...}: {
   plugins = {
@@ -59,7 +59,8 @@
         quickfile.enabled = true;
         scope.enabled = true;
         scroll.enabled = true;
-        statuscolumn.enabled = true;
+        # Disabled so the native gutter stays compact (snacks reserves extra left/right sign & fold slots).
+        statuscolumn.enabled = false;
         words.enabled = true;
       };
     };

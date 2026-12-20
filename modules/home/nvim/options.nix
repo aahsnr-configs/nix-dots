@@ -11,9 +11,11 @@
   opts = {
     # Line numbers and cursor context
     number = true;
+    numberwidth = 2;
     cursorline = true;
     scrolloff = 10;
-    signcolumn = "yes";
+    signcolumn = "yes:1";
+    foldcolumn = "0";
     termguicolors = true;
     laststatus = 3;
     sessionoptions = "buffers,curdir,folds,help,tabpages,winsize,winpos,terminal,localoptions";
