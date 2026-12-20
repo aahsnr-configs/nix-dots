@@ -172,6 +172,41 @@
   immutableKeybindingsData = immutableCfg.home.file.".gemini/antigravity-cli/keybindings.json".source.passthru.data;
   opencodeAgentsMd = builtins.readFile ../../../modules/home/opencode/AGENTS.md;
 
+  # Paseo Home Manager module evaluations (standalone, integrated, immutable, daemon, disabled).
+  paseoStandaloneCfg =
+    (evalHmBase [../../../modules/home/paseo] []).config;
+
+  paseoIntegratedCfg =
+    (evalHmBase [
+      ../../../modules/home/antigravity
+      ../../../modules/home/opencode
+      ../../../modules/home/paseo
+    ] []).config;
+
+  paseoImmutableDaemonCfg =
+    (evalHmBase [../../../modules/home/paseo] [
+      {
+        nixDots.paseo = {
+          mutableSettings = false;
+          desktop.enable = false;
+          daemon = {
+            enable = true;
+            listen = "127.0.0.1:6799";
+            extraArgs = ["--verbose"];
+            environmentFile = "/run/agenix/paseo-env";
+          };
+          providers.antigravity.command = ["/run/current-system/sw/bin/agy"];
+        };
+      }
+    ]).config;
+
+  paseoDisabledCfg =
+    (evalHmBase [../../../modules/home/paseo] [
+      {
+        nixDots.paseo.enable = false;
+      }
+    ]).config;
+
   pkgNames = cfg: map (p: p.pname or p.name) cfg.home.packages;
   hasPkg = cfg: name: builtins.elem name (pkgNames cfg);
   pluginFileNames = cfg:
@@ -349,4 +384,39 @@ in
   assert adcCfg.nixDots.antigravity.app.config.userSettings.enableAdc == true;
   assert !(adcCfg.home.activation ? antigravityClearAdcState);
   assert !(adcCfg.programs.antigravity-cli.settings ? modelProvider);
-  assert !(adcCfg.systemd.user.services ? antigravity-keyring-seed); true
+  assert !(adcCfg.systemd.user.services ? antigravity-keyring-seed);
+  # Paseo module: standalone, integrated with Antigravity+OpenCode, immutable+daemon, disabled.
+  assert failedAssertions paseoStandaloneCfg == [];
+  assert failedAssertions paseoIntegratedCfg == [];
+  assert failedAssertions paseoImmutableDaemonCfg == [];
+  assert failedAssertions paseoDisabledCfg == [];
+  assert hasPkg paseoStandaloneCfg "paseo";
+  assert hasPkg paseoStandaloneCfg "paseo-desktop";
+  assert paseoStandaloneCfg.home.activation ? paseoConfigActivation;
+  assert paseoStandaloneCfg.home.activation ? "paseoPluginSetting-better-paseo-presentation";
+  assert !(paseoStandaloneCfg.home.file ? ".paseo/config.json");
+  assert !(paseoStandaloneCfg.systemd.user.services ? paseo);
+  assert paseoStandaloneCfg.nixDots.paseo.resolvedConfig.version == 1;
+  assert paseoStandaloneCfg.nixDots.paseo.resolvedConfig.daemon.listen == "127.0.0.1:6767";
+  assert paseoStandaloneCfg.nixDots.paseo.resolvedConfig.daemon.relay.enabled == false;
+  assert paseoStandaloneCfg.nixDots.paseo.resolvedConfig.pluginsEnabled == true;
+  assert paseoStandaloneCfg.nixDots.paseo.resolvedConfig.agents.providers.copilot.enabled == false;
+  assert !(paseoStandaloneCfg.nixDots.paseo.resolvedConfig.agents.providers ? antigravity);
+  assert !(paseoStandaloneCfg.nixDots.paseo.resolvedConfig.agents.providers ? opencode);
+  assert paseoIntegratedCfg.nixDots.paseo.resolvedConfig.agents.providers.antigravity.env.AGY_CLI_DISABLE_AUTO_UPDATE == "true";
+  assert paseoIntegratedCfg.nixDots.paseo.resolvedConfig.agents.providers.antigravity.env.AGY_CLI_AUTO_COMPACT_OVERRIDE == "500K";
+  assert paseoIntegratedCfg.nixDots.paseo.resolvedConfig.agents.providers.opencode.env.OPENCODE_CONFIG == "/home/ahsan/.config/opencode/home-manager.json";
+  assert hasPkg paseoImmutableDaemonCfg "paseo";
+  assert !(hasPkg paseoImmutableDaemonCfg "paseo-desktop");
+  assert paseoImmutableDaemonCfg.home.file ? ".paseo/config.json";
+  assert paseoImmutableDaemonCfg.home.file ? ".paseo/plugin-settings/better-paseo/presentation.json";
+  assert paseoImmutableDaemonCfg.home.activation ? paseoImmutableConfig;
+  assert !(paseoImmutableDaemonCfg.home.activation ? paseoConfigActivation);
+  assert paseoImmutableDaemonCfg.systemd.user.services ? paseo;
+  assert lib.hasInfix "--no-relay" (lib.concatStringsSep " " paseoImmutableDaemonCfg.systemd.user.services.paseo.Service.ExecStart);
+  assert lib.hasInfix "--verbose" (lib.concatStringsSep " " paseoImmutableDaemonCfg.systemd.user.services.paseo.Service.ExecStart);
+  assert paseoImmutableDaemonCfg.systemd.user.services.paseo.Service.EnvironmentFile == "/run/agenix/paseo-env";
+  assert paseoImmutableDaemonCfg.nixDots.paseo.resolvedConfig.agents.providers.antigravity.command == ["/run/current-system/sw/bin/agy"];
+  assert !(hasPkg paseoDisabledCfg "paseo");
+  assert !(hasPkg paseoDisabledCfg "paseo-desktop");
+  assert !(paseoDisabledCfg.home.activation ? paseoConfigActivation); true

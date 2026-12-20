@@ -65,6 +65,7 @@
     ./noctalia
     ./nvim
     ./opencode
+    ./paseo
     ./pay-respects
     ./pixi
     ./pkgs

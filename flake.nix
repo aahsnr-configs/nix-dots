@@ -171,6 +171,9 @@
       flake = false;
     };
 
+    # Keep Paseo's own locked nixpkgs so buildNpmPackage's npmDepsHash matches upstream.
+    paseo.url = "github:getpaseo/paseo";
+
     preservation.url = "github:nix-community/preservation";
 
     nix-skills = {
