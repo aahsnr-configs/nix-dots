@@ -75,6 +75,10 @@
     directories = [
       # Core identity & system state (SSH keys live directly in /persist/etc/ssh above)
       {
+        directory = "/root/.local/share/nix";
+        mode = "0700";
+      }
+      {
         directory = "/var/lib/nixos";
         inInitrd = true;
       }

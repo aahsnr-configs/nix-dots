@@ -42,5 +42,6 @@
     ddcutil
     lm_sensors
     libqalculate
+    lynis
   ];
 }
