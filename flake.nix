@@ -7,27 +7,6 @@
 {
   description = "NixOS configuration of Ahsanur Rahman";
 
-  nixConfig = {
-    extra-substituters = [
-      "https://install.determinate.systems"
-      "https://nix-community.cachix.org"
-      "https://nixpkgs-unfree.cachix.org"
-      "https://cache.numtide.com?priority=50"
-      "https://cache.lantian.pub/lantian"
-      "https://hyprland.cachix.org"
-      "https://noctalia.cachix.org"
-    ];
-    extra-trusted-public-keys = [
-      "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
-      "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs="
-      "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
-      "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
-      "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
-      "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
-    ];
-  };
-
   inputs = {
     agenix = {
       url = "github:ryantm/agenix";
@@ -64,11 +43,6 @@
 
     agy-memory = {
       url = "github:maxLWS/agy-memory";
-      flake = false;
-    };
-
-    context-mode = {
-      url = "https://registry.npmjs.org/context-mode/-/context-mode-2.2.7.tgz";
       flake = false;
     };
 
@@ -170,9 +144,6 @@
       url = "github:noctalia-dev/official-plugins";
       flake = false;
     };
-
-    # Keep Paseo's own locked nixpkgs so buildNpmPackage's npmDepsHash matches upstream.
-    paseo.url = "github:getpaseo/paseo";
 
     preservation.url = "github:nix-community/preservation";
 

@@ -104,7 +104,6 @@ rm -f /root/.cache/nix/binary-cache-v*.sqlite*
 chmod 1777 /mnt/tmp
 TMPDIR=/mnt/tmp nixos-install --root /mnt --no-root-passwd --no-channel-copy --no-write-lock-file \
   --flake /tmp/nix-dots#aevora \
-  --option accept-flake-config true \
   --option max-jobs 2 \
   --option cores 4 \
   --option narinfo-cache-positive-ttl 3600 \
@@ -119,7 +118,6 @@ rm -f /root/.cache/nix/binary-cache-v*.sqlite*
 chmod 1777 /mnt/tmp
 TMPDIR=/mnt/tmp nixos-install --root /mnt --no-root-passwd --no-channel-copy --no-write-lock-file \
   --flake /tmp/nix-dots#zephyrus \
-  --option accept-flake-config true \
   --option max-jobs 1 \
   --option cores 4 \
   --option narinfo-cache-positive-ttl 3600 \
@@ -166,7 +164,7 @@ gh-upload-ssh-keys --account personal --account work  # specific accounts only
 
 ```bash
 cd ~/Git/configs/nix-dots
-nixos-rebuild switch --sudo --accept-flake-config --flake .#aevora   # or .#zephyrus
+nixos-rebuild switch --sudo --flake .#aevora   # or .#zephyrus
 nix flake check --no-build --no-write-lock-file
 nix build --no-link --no-write-lock-file .#checks.x86_64-linux.shell-scripts
 nix run .#closure-audit -- --host zephyrus
