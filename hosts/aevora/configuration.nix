@@ -37,4 +37,8 @@
     inputRemapper.enable = true;
     peripherals.openRgb = true;
   };
+
+  nixDots.secrets = {
+    enable = true;
+  };
 }

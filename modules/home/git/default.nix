@@ -22,31 +22,31 @@
       name = "configs";
       gitUser = "aahsnr-configs";
       email = "ahsanur041@proton.me";
-      publicKey = "";
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFS3zQW4AxRMjGXdG8yXtl9oP4ntvyqmqAXel5270/Lw ahsanur041@proton.me";
     }
     {
       name = "personal";
       gitUser = "aahsnr-personal";
       email = "ahsanur041@gmail.com";
-      publicKey = "";
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICbDuP30i791oF7KP9IHgD5/0NsMr2dJ9e5Q8PJf8N4Y ahsanur041@gmail.com";
     }
     {
       name = "work";
       gitUser = "aahsnr-work";
       email = "aahsnr@duck.com";
-      publicKey = "";
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFJN+lw8UKUaao5EoDUlbkrvvwSaJoLjrWQNnVt2DW5K aahsnr@duck.com";
     }
     {
       name = "common";
       gitUser = "aahsnr-common";
       email = "ahsan.05rahman@gmail.com";
-      publicKey = "";
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDMjSoV91F0ib/KKLus7bvpeH2OChbU0EvFzx3pVNlV3 ahsan.05rahman@gmail.com";
     }
     {
       name = "halcyon";
       gitUser = "halcyon-linux";
       email = "aahsnr041@proton.me";
-      publicKey = "";
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICSzfyKmyY0fSMCxR6FtsNqoiX9jddgFfrl6wpp8OSXG aahsnr041@proton.me";
     }
   ];
 
@@ -63,12 +63,13 @@
     })
     accountsWithPubKeys);
 
-  allowedSignersLines = map (acc: let
-    parts = lib.splitString " " (lib.trim acc.publicKey);
-    keyType = builtins.elemAt parts 0;
-    keyBlob = builtins.elemAt parts 1;
-  in ''${acc.email} namespaces="git" ${keyType} ${keyBlob}'')
-  accountsWithPubKeys;
+  allowedSignersLines =
+    map (acc: let
+      parts = lib.splitString " " (lib.trim acc.publicKey);
+      keyType = builtins.elemAt parts 0;
+      keyBlob = builtins.elemAt parts 1;
+    in ''${acc.email} namespaces="git" ${keyType} ${keyBlob}'')
+    accountsWithPubKeys;
 in {
   # Ensure ~/Git/<account> workspace directories and ~/.ssh/config.d exist.
   systemd.user.tmpfiles.rules =
