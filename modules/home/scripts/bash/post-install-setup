@@ -22,13 +22,10 @@
 #      toggles so synthetic Phase-2 contract checks never collide).
 #   6. Applies host first-boot tasks (zephyrus /etc/asusd/asusd.ron EPP flags if present,
 #      QEMU/libvirt `default` NAT network autostart).
-#   7. Stages ONLY safe files (hard-blocking plaintext private keys/.env), runs
-#      `nixos-rebuild switch --sudo --accept-flake-config --flake .#<host>`, verifies
-#      `/run/agenix/ahsan-password` and `~/.ssh/id_ed25519_aahsnr_*` symlinks, and ONLY
-#      THEN removes temporary `/persist/passwords`.
-#   8. Commits and pushes directly to `aahsnr-configs/nix-dots` (current branch via
-#      `git push -u origin HEAD`) so nightly `nixos-upgrade` keeps agenix active.
-#   9. Runs a post-boot health report and prints remaining interactive-only logins.
+#   7. Runs `nixos-rebuild switch --sudo --accept-flake-config --flake path:<repo>#<host>`,
+#      verifies `/run/agenix/ahsan-password` and `~/.ssh/id_ed25519_aahsnr_*` symlinks,
+#      and ONLY THEN removes temporary `/persist/passwords`.
+#   8. Runs a post-boot health report and prints remaining manual/interactive steps.
 #
 # Usage: post-install-setup [OPTIONS]
 # License: MIT
@@ -90,7 +87,6 @@ IMPORT_KEYS_DIR=""
 SKIP_OPTIONAL_SECRETS=0
 FORCE_REKEY=0
 RECIPIENTS_CHANGED=0
-NO_PUSH=0
 DRY_RUN=0
 TIMESTAMP=""
 BACKUP_DIR=""
@@ -167,7 +163,7 @@ usage() {
 Usage: ${SCRIPT_NAME} [OPTIONS]
 
 Automates post-first-boot NixOS setup and Phase-2 agenix switchover for nix-dots
-on 'aevora' or 'zephyrus', then commits and pushes to ${TARGET_REPO_SLUG}.
+on 'aevora' or 'zephyrus' (leaves Git staging, committing, and pushing to you).
 
 Options:
   --host <aevora|zephyrus>  Override auto-detected hostname
@@ -175,7 +171,6 @@ Options:
   --import-keys <dir>       Import existing SSH keys from <dir> instead of prompting
   --skip-optional-secrets   Only encrypt the 6 required secrets (password + 5 SSH keys)
   --force-rekey             Force rekeying existing secrets/*.age even if recipients are unchanged
-  --no-push                 Commit locally after rebuild verification, but do not push
   --dry-run                 Show planned steps without modifying files or rebuilding
   -h, --help                Show this help text and exit
   -V, --version             Show version and exit
@@ -206,10 +201,6 @@ parse_args() {
             ;;
         --force-rekey)
             FORCE_REKEY=1
-            shift
-            ;;
-        --no-push)
-            NO_PUSH=1
             shift
             ;;
         --dry-run)
@@ -1045,47 +1036,21 @@ run_host_first_boot_tasks() {
 }
 
 # =============================================================================
-# PHASE 7: STAGE, REBUILD & VERIFY LOCKOUT-FREE BEFORE REMOVING /persist/passwords
+# PHASE 7: REBUILD & VERIFY LOCKOUT-FREE BEFORE REMOVING /persist/passwords
 # =============================================================================
 
-assert_no_plaintext_secrets_staged() {
-    local bad_files
-    bad_files="$(
-        git -C "$REPO_DIR" diff --cached --name-only | grep -E \
-            '(^|/)(id_ed25519[^/]*$|.*\.key$|.*\.pem$|\.env($|\.)|ahsan-password$)' | grep -vE '\.(pub|age)$' || true
-    )"
-    if [[ -n "$bad_files" ]]; then
-        die "Refusing to proceed! Plaintext secret file(s) staged in Git:"$'\n'"${bad_files}"
-    fi
-}
-
-stage_rebuild_and_verify() {
-    section "Phase 7: Stage .age/.nix Files, Rebuild & Verify agenix"
+rebuild_and_verify() {
+    section "Phase 7: Rebuild & Verify agenix"
 
     if ((DRY_RUN)); then
-        log_info "[dry-run] Would stage secrets.nix, secrets/*.age, hosts/${HOST}/configuration.nix, modules/home/git/default.nix"
-        log_info "[dry-run] Would run: nixos-rebuild switch --sudo --accept-flake-config --flake ${REPO_DIR}#${HOST}"
+        log_info "[dry-run] Would run: nixos-rebuild switch --sudo --accept-flake-config --flake path:${REPO_DIR}#${HOST}"
         log_info "[dry-run] Would verify /run/agenix/ahsan-password and ~/.ssh/id_ed25519_aahsnr_* symlinks"
         log_info "[dry-run] Would remove ${TEMP_PASSWORD_DIR} ONLY after verification passes"
         return 0
     fi
 
-    git -C "$REPO_DIR" add \
-        secrets.nix \
-        'secrets/*.age' \
-        "hosts/${HOST}/configuration.nix" \
-        modules/home/git/default.nix
-
-    # Include any disk-ID update made to hosts/<host>/disko.nix during Live-ISO install
-    if ! git -C "$REPO_DIR" diff --quiet -- "hosts/${HOST}/disko.nix" 2>/dev/null; then
-        git -C "$REPO_DIR" add "hosts/${HOST}/disko.nix"
-    fi
-
-    assert_no_plaintext_secrets_staged
-    log_ok "Staged encrypted secrets and Nix configs (verified zero plaintext secrets staged)"
-
     log_info "Running nixos-rebuild switch for ${HOST}..."
-    nixos-rebuild switch --sudo --accept-flake-config --flake "${REPO_DIR}#${HOST}"
+    nixos-rebuild switch --sudo --accept-flake-config --flake "path:${REPO_DIR}#${HOST}"
 
     # Hard verification BEFORE touching /persist/passwords
     sudo test -s /run/agenix/ahsan-password ||
@@ -1109,96 +1074,11 @@ stage_rebuild_and_verify() {
 }
 
 # =============================================================================
-# PHASE 8: COMMIT & PUSH TO aahsnr-configs/nix-dots
-# =============================================================================
-
-ensure_github_push_auth() {
-    local configs_key="${SSH_DIR}/${KEY_PREFIX}configs"
-    local configs_pub="${configs_key}.pub"
-
-    # 1. Try SSH auth with the newly active agenix configs key
-    if [[ -r "$configs_key" ]]; then
-        local ssh_out
-        ssh_out="$(ssh -i "$configs_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 || true)"
-        if grep -q "successfully authenticated" <<<"$ssh_out"; then
-            git -C "$REPO_DIR" remote set-url origin "git@github.com:${TARGET_REPO_SLUG}.git"
-            log_ok "GitHub SSH authentication verified; origin set to git@github.com:${TARGET_REPO_SLUG}.git"
-            return 0
-        fi
-    fi
-
-    # 2. If `gh` is logged in, offer to upload the configs SSH key (auth + signing) or use gh HTTPS
-    if gh auth status >/dev/null 2>&1; then
-        if [[ -f "$configs_pub" ]] && confirm "Upload ${configs_pub} to GitHub via 'gh ssh-key add' (auth + signing)?" "y"; then
-            gh ssh-key add "$configs_pub" --title "nix-dots-${HOST}-configs" --type authentication || true
-            gh ssh-key add "$configs_pub" --title "nix-dots-${HOST}-configs-signing" --type signing || true
-            git -C "$REPO_DIR" remote set-url origin "git@github.com:${TARGET_REPO_SLUG}.git"
-            return 0
-        fi
-        gh auth setup-git || true
-        return 0
-    fi
-
-    # 3. Guide the user to add the configs public key or run `gh auth login`
-    log_warn "GitHub push authentication is not yet active for ${TARGET_REPO_SLUG}."
-    if [[ -f "$configs_pub" ]]; then
-        printf '\nAdd this public key to https://github.com/settings/ssh/new (as BOTH Authentication & Signing key):\n\n'
-        cat "$configs_pub"
-        printf '\n'
-        git -C "$REPO_DIR" remote set-url origin "git@github.com:${TARGET_REPO_SLUG}.git"
-        if confirm "Press Enter once added to GitHub (or answer n to authenticate via 'gh auth login' instead)" "y"; then
-            return 0
-        fi
-    fi
-
-    if confirm "Run 'gh auth login -h github.com -p https -w' now?" "y"; then
-        gh auth login -h github.com -p https -w
-        gh auth setup-git
-        git -C "$REPO_DIR" remote set-url origin "https://github.com/${TARGET_REPO_SLUG}.git"
-        return 0
-    fi
-
-    return 1
-}
-
-commit_and_push() {
-    section "Phase 8: Commit & Push to ${TARGET_REPO_SLUG}"
-
-    if ((DRY_RUN)); then
-        log_info "[dry-run] Would commit staged changes and push current branch (git push -u origin HEAD)"
-        return 0
-    fi
-
-    assert_no_plaintext_secrets_staged
-
-    if git -C "$REPO_DIR" diff --cached --quiet; then
-        log_info "No new staged changes to commit."
-    else
-        printf '\nStaged changes summary:\n'
-        git -C "$REPO_DIR" status --short
-        git -C "$REPO_DIR" commit -m "feat(secrets): enable agenix on ${HOST}"
-        log_ok "Committed Phase-2 agenix switchover for ${HOST}"
-    fi
-
-    if ((NO_PUSH)); then
-        log_info "Skipping push (--no-push). Push manually before 04:00 nightly nixos-upgrade."
-        return 0
-    fi
-
-    if ensure_github_push_auth; then
-        git -C "$REPO_DIR" push -u origin HEAD
-        log_ok "Pushed current branch to ${TARGET_REPO_SLUG} (nightly nixos-upgrade is now safe)"
-    else
-        log_warn "Skipped push (unauthenticated). Push manually via: git -C '${REPO_DIR}' push -u origin HEAD"
-    fi
-}
-
-# =============================================================================
-# PHASE 9: HEALTH SUMMARY & REMAINING INTERACTIVE STEPS
+# PHASE 8: HEALTH SUMMARY & REMAINING INTERACTIVE STEPS
 # =============================================================================
 
 post_boot_summary() {
-    section "Phase 9: Post-Boot Health Report & Remaining Steps"
+    section "Phase 8: Post-Boot Health Report & Remaining Steps"
 
     if ((DRY_RUN)); then
         log_info "[dry-run] Complete. No changes were made."
@@ -1228,16 +1108,16 @@ post_boot_summary() {
     cat <<EOF
 
 Remaining manual / interactive steps:
-  1. Back up your offline recovery key and plaintext key backup to Bitwarden / encrypted USB,
+  1. Review, stage, commit, and push your updated nix-dots files before the 04:00
+     nightly nixos-upgrade timer runs (NEVER stage plaintext private keys or .env):
+       - secrets.nix, secrets/*.age, hosts/${HOST}/configuration.nix, modules/home/git/default.nix
+  2. Back up your offline recovery key and plaintext key backup to Bitwarden / encrypted USB,
      then shred the local backup folder:
        - Admin recovery key: ${ADMIN_KEY_PATH}
        - Plaintext backup:   ${SSH_BACKUP_DIR}
-  2. Upload the remaining GitHub SSH public keys (Authentication + Signing) to their accounts:
-       - ~/.ssh/${KEY_PREFIX}personal.pub  -> aahsnr-personal
-       - ~/.ssh/${KEY_PREFIX}work.pub      -> aahsnr-work
-       - ~/.ssh/${KEY_PREFIX}common.pub    -> aahsnr-common
-       - ~/.ssh/${KEY_PREFIX}halcyon.pub   -> halcyon-linux
-  3. Optional interactive logins (stored persistently on @home):
+  3. Upload the GitHub SSH public keys (Authentication + Signing) via 'gh-upload-ssh-keys'
+     or manually to their accounts (~/.ssh/${KEY_PREFIX}*.pub).
+  4. Optional interactive logins (stored persistently on @home):
        - Google Drive mount:  rclone config   (create remote 'gdrive', then: systemctl --user start rclone-gdrive)
        - Antigravity OAuth:   agy-auth login  (then: agy-auth export-age if you want to back it up in agenix)
        - GitHub CLI:          gh auth login
@@ -1261,8 +1141,7 @@ main() {
     encrypt_optional_secrets
     update_host_config
     run_host_first_boot_tasks
-    stage_rebuild_and_verify
-    commit_and_push
+    rebuild_and_verify
     post_boot_summary
 }
 
