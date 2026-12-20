@@ -80,6 +80,7 @@
   :config
   (evil-mode 1)
   (evil-select-search-module 'evil-search-module 'evil-search)
+  (define-key evil-motion-state-map (kbd "SPC") nil)
   (setq-default evil-shift-width tab-width)
   (dolist (keymap (list evil-ex-completion-map
                         evil-ex-search-keymap))
@@ -267,7 +268,9 @@
 ;; general.el leader definers are declared in `macros-config' for byte-compilation.
 (use-package general
   :demand t
-  :after evil)
+  :after evil
+  :config
+  (general-auto-unbind-keys))
 
 (ar/global-leader
   "SPC" '(execute-extended-command :wk "M-x")

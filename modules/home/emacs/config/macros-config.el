@@ -46,6 +46,7 @@ finishes loading.  BODY is automatically wrapped in `with-no-warnings'.
 (with-no-warnings
   (general-create-definer ar/global-leader
     :states '(normal insert visual motion emacs)
+    :keymaps 'override
     :prefix "SPC"
     :global-prefix "C-SPC")
 
