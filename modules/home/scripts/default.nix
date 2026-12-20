@@ -37,6 +37,21 @@
     text = builtins.readFile ./bash/post-install-setup;
   };
 
+  # Package the automated GitHub CLI SSH authentication + signing key uploader.
+  # `writeShellApplication` automatically runs `bash -n` and `shellcheck` in checkPhase.
+  ghUploadSshKeys = pkgs.writeShellApplication {
+    name = "gh-upload-ssh-keys";
+    runtimeInputs = [
+      pkgs.gh
+      pkgs.openssh
+      pkgs.jq
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.coreutils
+    ];
+    text = builtins.readFile ./bash/gh-upload-ssh-keys;
+  };
+
   # Package the instant Stylix specialisation switcher with pinned non-setuid tools.
   # Note: intentionally omits pkgs.sudo (uses /run/wrappers/bin/sudo) and pkgs.hyprland
   # (uses the running flake compositor's hyprctl on PATH).
@@ -138,5 +153,5 @@
     })
   ];
 in {
-  home.packages = [gitSetup postInstallSetup themeSwitch] ++ pythonScripts;
+  home.packages = [gitSetup postInstallSetup ghUploadSshKeys themeSwitch] ++ pythonScripts;
 }

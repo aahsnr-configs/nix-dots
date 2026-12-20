@@ -1,0 +1,324 @@
+#!/usr/bin/env bash
+#
+# gh-upload-ssh-keys - Automate uploading all 5 nix-dots GitHub SSH public keys
+# as BOTH Authentication Keys and Signing Keys via GitHub CLI (`gh`).
+#
+# nix-dots uses SSH commit/tag signing (`gpg.format = "ssh"` in modules/home/git),
+# so no GPG keys are needed: each account's Ed25519 `.pub` key is registered twice
+# on GitHub (`--type authentication` and `--type signing`), idempotently.
+
+set -Eeuo pipefail
+
+readonly VERSION="1.0.0"
+SCRIPT_NAME="${BASH_SOURCE[0]##*/}"
+readonly SCRIPT_NAME
+
+readonly SSH_DIR="${HOME}/.ssh"
+readonly KEY_PREFIX="id_ed25519_aahsnr_"
+readonly REQUIRED_SCOPES="admin:public_key,admin:ssh_signing_key"
+
+# Exact account list matching modules/home/git/default.nix and post-install-setup
+readonly -a ACCOUNTS=(
+  "configs|aahsnr-configs|ahsanur041@proton.me"
+  "personal|aahsnr-personal|ahsanur041@gmail.com"
+  "work|aahsnr-work|aahsnr@duck.com"
+  "common|aahsnr-common|ahsan.05rahman@gmail.com"
+  "halcyon|halcyon-linux|aahsnr041@proton.me"
+)
+
+TITLE_PREFIX=""
+DRY_RUN=0
+SKIP_VERIFY=0
+declare -a SELECTED_ACCOUNTS=()
+
+log_info() { printf '[INFO] %s\n' "$*"; }
+log_ok() { printf '[ OK ] %s\n' "$*"; }
+log_warn() { printf '[WARN] %s\n' "$*" >&2; }
+log_err() { printf '[ERR ] %s\n' "$*" >&2; }
+die() {
+  log_err "$*"
+  exit 1
+}
+
+usage() {
+  cat <<EOF
+Usage: ${SCRIPT_NAME} [OPTIONS]
+
+Automates authenticating all 5 nix-dots GitHub accounts via GitHub CLI (gh),
+uploading each ~/.ssh/${KEY_PREFIX}<account>.pub as both an Authentication Key
+and a Signing Key (idempotently), and verifying SSH auth.
+
+Options:
+  --account <name>          Limit to specific account(s): configs, personal, work,
+                            common, halcyon (repeatable; defaults to all 5)
+  --title-prefix <prefix>   Key title prefix on GitHub (default: host name)
+  --skip-verify             Skip final 'ssh -T git@github.com' verification pass
+  --dry-run                 Show planned actions without logging in or uploading
+  -h, --help                Show this help text and exit
+  -V, --version             Show version and exit
+EOF
+}
+
+parse_args() {
+  while (($# > 0)); do
+    case "$1" in
+      --account)
+        (($# >= 2)) || die "--account requires an account name"
+        SELECTED_ACCOUNTS+=("$2")
+        shift 2
+        ;;
+      --title-prefix)
+        (($# >= 2)) || die "--title-prefix requires a non-empty prefix"
+        TITLE_PREFIX="$2"
+        shift 2
+        ;;
+      --skip-verify)
+        SKIP_VERIFY=1
+        shift
+        ;;
+      --dry-run)
+        DRY_RUN=1
+        shift
+        ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      -V | --version)
+        printf '%s %s\n' "$SCRIPT_NAME" "$VERSION"
+        exit 0
+        ;;
+      *)
+        die "Unknown option: $1 (try --help)"
+        ;;
+    esac
+  done
+}
+
+account_selected() {
+  local name="$1"
+  if ((${#SELECTED_ACCOUNTS[@]} == 0)); then
+    return 0
+  fi
+  local sel
+  for sel in "${SELECTED_ACCOUNTS[@]}"; do
+    if [[ "$sel" == "$name" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+validate_selected_accounts() {
+  local sel entry name found
+  for sel in "${SELECTED_ACCOUNTS[@]}"; do
+    found=0
+    for entry in "${ACCOUNTS[@]}"; do
+      IFS='|' read -r name _ _ <<<"$entry"
+      if [[ "$sel" == "$name" ]]; then
+        found=1
+        break
+      fi
+    done
+    ((found == 1)) || die "Unknown account '${sel}'. Valid accounts: configs, personal, work, common, halcyon."
+  done
+}
+
+ensure_gh_account() {
+  local git_user="$1"
+  local email="$2"
+
+  if ! gh auth switch --hostname github.com --user "$git_user" >/dev/null 2>&1; then
+    printf '\n'
+    log_info "GitHub CLI is not authenticated as '${git_user}' (<${email}>)."
+    log_info "Browser login will open; ensure github.com is signed into '${git_user}'."
+    gh auth login \
+      --hostname github.com \
+      --git-protocol ssh \
+      --web \
+      --scopes "$REQUIRED_SCOPES"
+    gh auth switch --hostname github.com --user "$git_user" >/dev/null 2>&1 || true
+  fi
+
+  local actual_user=""
+  actual_user="$(gh api /user --jq .login 2>/dev/null || true)"
+  if [[ "$actual_user" != "$git_user" ]]; then
+    log_err "Active gh user is '${actual_user:-<unknown>}', expected '${git_user}'! Refusing to upload keys to the wrong account."
+    return 1
+  fi
+
+  # Verify both required scopes work; refresh once automatically if missing.
+  if ! gh api /user/keys >/dev/null 2>&1 || ! gh api /user/ssh_signing_keys >/dev/null 2>&1; then
+    log_info "Refreshing gh token scopes (${REQUIRED_SCOPES}) for '${git_user}'..."
+    gh auth refresh --hostname github.com --scopes "$REQUIRED_SCOPES"
+    if ! gh api /user/keys >/dev/null 2>&1 || ! gh api /user/ssh_signing_keys >/dev/null 2>&1; then
+      log_err "gh still lacks ${REQUIRED_SCOPES} for '${git_user}' after refresh."
+      return 1
+    fi
+  fi
+
+  log_ok "Authenticated as '${git_user}' with required SSH key scopes"
+  return 0
+}
+
+upload_key_if_missing() {
+  local key_type="$1"
+  local api_endpoint="$2"
+  local pub_file="$3"
+  local key_material="$4"
+  local title="$5"
+  local git_user="$6"
+
+  local existing_keys=""
+  existing_keys="$(gh api "$api_endpoint" --paginate --jq '.[].key' 2>/dev/null || true)"
+  if grep -Fqx -- "$key_material" <<<"$existing_keys"; then
+    log_ok "${key_type} key already present on '${git_user}' (skipping)"
+    return 0
+  fi
+
+  gh ssh-key add "$pub_file" --type "$key_type" --title "$title"
+  log_ok "Uploaded ${key_type} key '${title}' to '${git_user}'"
+}
+
+verify_ssh_account() {
+  local name="$1"
+  local git_user="$2"
+  local priv_file="${SSH_DIR}/${KEY_PREFIX}${name}"
+
+  if [[ ! -r "$priv_file" ]]; then
+    log_warn "Private key ${priv_file} not readable; skipping SSH auth test for '${name}'."
+    return 1
+  fi
+
+  local -a ssh_opts=(
+    -i "$priv_file"
+    -o IdentitiesOnly=yes
+    -o ConnectTimeout=10
+    -o StrictHostKeyChecking=accept-new
+  )
+  if [[ ! -t 0 ]]; then
+    ssh_opts+=(-o BatchMode=yes)
+  fi
+
+  local ssh_out=""
+  ssh_out="$(ssh "${ssh_opts[@]}" -T git@github.com 2>&1 || true)"
+  if grep -Fq "Hi ${git_user}!" <<<"$ssh_out"; then
+    log_ok "SSH auth verified for '${name}' (${git_user})"
+    return 0
+  fi
+
+  log_err "SSH auth check failed for '${name}' (${git_user}): ${ssh_out}"
+  return 1
+}
+
+main() {
+  parse_args "$@"
+  validate_selected_accounts
+
+  if [[ -z "$TITLE_PREFIX" ]]; then
+    TITLE_PREFIX="$(hostname -s 2>/dev/null || uname -n)"
+  fi
+
+  if ((DRY_RUN == 0)); then
+    local cmd
+    for cmd in gh ssh awk grep jq; do
+      command -v "$cmd" >/dev/null 2>&1 || die "Missing required command: ${cmd}"
+    done
+  fi
+
+  local -a summary_rows=()
+  local failures=0
+  local entry name git_user email pub_file key_material auth_title sign_title
+  local auth_status sign_status ssh_status
+
+  for entry in "${ACCOUNTS[@]}"; do
+    IFS='|' read -r name git_user email <<<"$entry"
+    account_selected "$name" || continue
+
+    pub_file="${SSH_DIR}/${KEY_PREFIX}${name}.pub"
+    auth_title="${TITLE_PREFIX}-${name}"
+    sign_title="${TITLE_PREFIX}-${name}-signing"
+    auth_status="FAIL"
+    sign_status="FAIL"
+    ssh_status="SKIP"
+
+    printf '\n=== Account: %s (%s <%s>) ===\n' "$name" "$git_user" "$email"
+
+    if [[ ! -r "$pub_file" ]]; then
+      if ((DRY_RUN)); then
+        log_warn "[dry-run] Public key not found yet: ${pub_file} (run post-install-setup first)"
+        summary_rows+=("${name}|${git_user}|dry-run|dry-run|dry-run")
+        continue
+      fi
+      log_err "Missing public key: ${pub_file} (run post-install-setup first)"
+      failures=$((failures + 1))
+      summary_rows+=("${name}|${git_user}|MISSING|MISSING|SKIP")
+      continue
+    fi
+
+    key_material="$(awk 'NF >= 2 { print $1 " " $2; exit }' "$pub_file")"
+    if [[ -z "$key_material" ]]; then
+      log_err "Could not parse public key material from ${pub_file}"
+      failures=$((failures + 1))
+      summary_rows+=("${name}|${git_user}|INVALID|INVALID|SKIP")
+      continue
+    fi
+
+    if ((DRY_RUN)); then
+      log_info "[dry-run] Would ensure gh login + scopes (${REQUIRED_SCOPES}) for '${git_user}'"
+      log_info "[dry-run] Would upload ${pub_file} as authentication ('${auth_title}') and signing ('${sign_title}')"
+      if ((SKIP_VERIFY == 0)); then
+        log_info "[dry-run] Would verify SSH auth via ${SSH_DIR}/${KEY_PREFIX}${name}"
+      fi
+      summary_rows+=("${name}|${git_user}|dry-run|dry-run|dry-run")
+      continue
+    fi
+
+    if ! ensure_gh_account "$git_user" "$email"; then
+      failures=$((failures + 1))
+      summary_rows+=("${name}|${git_user}|AUTH_ERR|AUTH_ERR|SKIP")
+      continue
+    fi
+
+    if upload_key_if_missing "authentication" "/user/keys" "$pub_file" "$key_material" "$auth_title" "$git_user"; then
+      auth_status="OK"
+    else
+      failures=$((failures + 1))
+    fi
+
+    if upload_key_if_missing "signing" "/user/ssh_signing_keys" "$pub_file" "$key_material" "$sign_title" "$git_user"; then
+      sign_status="OK"
+    else
+      failures=$((failures + 1))
+    fi
+
+    if ((SKIP_VERIFY == 0)); then
+      if verify_ssh_account "$name" "$git_user"; then
+        ssh_status="OK"
+      else
+        ssh_status="FAIL"
+        failures=$((failures + 1))
+      fi
+    fi
+
+    summary_rows+=("${name}|${git_user}|${auth_status}|${sign_status}|${ssh_status}")
+  done
+
+  if ((DRY_RUN == 0)); then
+    gh auth switch --hostname github.com --user aahsnr-configs >/dev/null 2>&1 || true
+  fi
+
+  printf '\n=== Summary ===\n'
+  printf '%-10s %-18s %-10s %-10s %-10s\n' "ACCOUNT" "GITHUB USER" "AUTH KEY" "SIGN KEY" "SSH TEST"
+  local row s_name s_user s_auth s_sign s_ssh
+  for row in "${summary_rows[@]}"; do
+    IFS='|' read -r s_name s_user s_auth s_sign s_ssh <<<"$row"
+    printf '%-10s %-18s %-10s %-10s %-10s\n' "$s_name" "$s_user" "$s_auth" "$s_sign" "$s_ssh"
+  done
+
+  if ((failures > 0)); then
+    die "Completed with ${failures} error(s)."
+  fi
+}
+
+main "$@"

@@ -152,6 +152,16 @@ It moves `~/nix-dots` into `~/Git/configs/nix-dots` (with a `~/nix-dots` symlink
 
 If you forked this repo, change `system.autoUpgrade.flake` in [`modules/system/nix/default.nix`](modules/system/nix/default.nix) or turn `system.autoUpgrade.enable` off.
 
+### Upload GitHub SSH authentication & signing keys
+
+`nix-dots` uses SSH commit and tag signing (`gpg.format = "ssh"`), so no GPG keys are needed. After `post-install-setup` completes, run [`gh-upload-ssh-keys`](modules/home/scripts/bash/gh-upload-ssh-keys) (already on `PATH`) to sign into each of the 5 GitHub accounts via `gh`, idempotently upload each `~/.ssh/id_ed25519_aahsnr_<account>.pub` as both an **Authentication** and **Signing** key, and verify SSH auth:
+
+```bash
+gh-upload-ssh-keys --dry-run                          # preview without uploading
+gh-upload-ssh-keys                                    # all 5 accounts
+gh-upload-ssh-keys --account personal --account work  # specific accounts only
+```
+
 ## Rebuilds & checks
 
 ```bash
