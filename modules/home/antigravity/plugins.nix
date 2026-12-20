@@ -24,10 +24,7 @@
   jsonFormat = pkgs.formats.json {};
   tomlFormat = pkgs.formats.toml {};
 
-  mkJsonFile = name: data:
-    (jsonFormat.generate name data).overrideAttrs (old: {
-      passthru = (old.passthru or {}) // {inherit data;};
-    });
+  mkJsonFile = jsonFormat.generate;
   mkTomlFile = name: data:
     (tomlFormat.generate name data).overrideAttrs (old: {
       passthru = (old.passthru or {}) // {inherit data;};
@@ -90,92 +87,14 @@
     }
   ];
 
-  # Workaround for mksglu/context-mode#1410 (spawn-cwd): Antigravity launches plugin MCP servers
-  # with cwd set to `~/.gemini/config/plugins/context-mode`. Avoid leaving cwd inside the plugin
-  # directory by moving to `CONTEXT_MODE_FALLBACK_CWD`, `OLDPWD`, or `$HOME` when needed.
-  contextModeLauncher = pkgs.writeShellApplication {
-    name = "context-mode-plugin-launch";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.nodejs
-    ];
-    text = ''
-      plugin_dir="$HOME/.gemini/config/plugins/context-mode"
-      plugin_real="$(readlink -f -- "$plugin_dir" 2>/dev/null || printf '%s' "$plugin_dir")"
-      pkg_real="$(readlink -f -- "${inputs.context-mode}" 2>/dev/null || printf '%s' "${inputs.context-mode}")"
-
-      is_plugin_dir() {
-        local candidate="$1"
-        local real
-        real="$(readlink -f -- "$candidate" 2>/dev/null || printf '%s' "$candidate")"
-        [ "$candidate" = "$plugin_dir" ] || [ "$real" = "$plugin_real" ] || [ "$real" = "$pkg_real" ]
-      }
-
-      if [ -n "''${PWD:-}" ] && [ -d "$PWD" ] && ! is_plugin_dir "$PWD"; then
-        cd -- "$PWD"
-      elif [ -n "''${CONTEXT_MODE_FALLBACK_CWD:-}" ] && [ -d "$CONTEXT_MODE_FALLBACK_CWD" ] && ! is_plugin_dir "$CONTEXT_MODE_FALLBACK_CWD"; then
-        cd -- "$CONTEXT_MODE_FALLBACK_CWD"
-      elif [ -n "''${OLDPWD:-}" ] && [ -d "$OLDPWD" ] && ! is_plugin_dir "$OLDPWD"; then
-        cd -- "$OLDPWD"
-      else
-        cd -- "$HOME"
-      fi
-
-      exec node "${inputs.context-mode}/server.mjs" --agent gemini "$@"
-    '';
-  };
-
-  contextModeSkill = pkgs.writeText "context-mode-SKILL.md" ''
-    ---
-    name: context-mode
-    description: "Routing rules for context-mode in Antigravity CLI. Use for indexing large files, logs, or web documentation into local SQLite FTS5 and retrieving focused snippets without bloating the context window."
-    ---
-
-    # Context Mode Routing Rules (Antigravity CLI)
-
-    - **Large files, logs, or reference docs (for analysis, not editing):** Index first with `ctx_index(path: "...")` (or `content:` / `url:`, optional `source:`), then query with `ctx_search(queries: [...])` (optional `scope`, `source`, `offset`, `sort`, `after`) to retrieve focused snippets without dumping whole files into context.
-    - **Batching queries:** Combine related questions into a single `ctx_search(queries: [...])` call instead of making separate calls.
-    - **Diagnostics & maintenance:** Use `ctx_stats` to inspect token savings, `ctx_doctor` to verify runtime health, and `ctx_purge` to clear stale indexes.
-    - **Files you intend to edit:** Use native file reads or `agy-fast` rather than `ctx_search`.
-  '';
-
-  # context-mode v2.2.7 pre-built zero-node_modules bundle running on Node 24 (`node:sqlite`).
-  contextModePlugin = pkgs.linkFarm "antigravity-plugin-context-mode" [
-    {
-      name = "plugin.json";
-      path = mkJsonFile "context-mode-plugin.json" {
-        name = "context-mode";
-        version = "2.2.7";
-        description = "Local SQLite FTS5 indexing and context-window saver for Antigravity";
-      };
-    }
-    {
-      name = "mcp_config.json";
-      path = mkJsonFile "context-mode-mcp-config.json" {
-        mcpServers.context-mode = {
-          command = "${contextModeLauncher}/bin/context-mode-plugin-launch";
-          args = [];
-          disabledTools = [
-            "ctx_execute"
-            "ctx_batch"
-          ];
-        };
-      };
-    }
-    {
-      name = "skills/context-mode/SKILL.md";
-      path = contextModeSkill;
-    }
-  ];
-
   # lean-ctx MCP server scoped strictly to unique code-intelligence tools (no shell hooks, no proxy).
-  # Shell command rewriting stays owned by `rtk`; wire-level folding stays owned by `bili`.
+  # Shell command rewriting stays owned by `rtk`.
   leanCtxRules = pkgs.writeText "lean-ctx-AGENTS.md" ''
     # lean-ctx Rules (Scoped MCP-Only)
 
     - Use `lean-ctx_lean-ctx` exclusively for `ctx_compose` (search + read + symbols), `ctx_callgraph` (callers/impact), and `ctx_search(action="symbol"|"semantic")`.
     - File reads, literal/regex search, edits, and checks stay on native `read_file` / `edit_file`, `agy-fast`, and `rtk`.
-    - Never enable `lean-ctx proxy` alongside `billion-context` (`bili`) or `lean-ctx` shell hooks alongside `rtk`.
+    - Never enable `lean-ctx` shell hooks alongside `rtk`.
   '';
 
   leanCtxPlugin = pkgs.linkFarm "antigravity-plugin-lean-ctx" [
@@ -290,9 +209,6 @@
     // lib.optionalAttrs pcfg.agyMemory {
       "${pluginsDir}/agy-memory".source = inputs.agy-memory;
     }
-    // lib.optionalAttrs pcfg.contextMode {
-      "${pluginsDir}/context-mode".source = contextModePlugin;
-    }
     // lib.optionalAttrs pcfg.keenable {
       "${pluginsDir}/keenable".source = inputs.keenable;
     }
@@ -321,7 +237,7 @@ in {
 
       activation.antigravityCleanPluginBackups = lib.mkIf pcfg.cleanHmBackups (
         lib.hm.dag.entryAfter ["linkGeneration"] ''
-          plugins_dir="${config.home.homeDirectory}/${pluginsDir}"
+          plugins_dir=${lib.escapeShellArg "${config.home.homeDirectory}/${pluginsDir}"}
           if [ -d "$plugins_dir" ]; then
             for bak in "$plugins_dir"/*.hm-bak; do
               [ -e "$bak" ] || [ -L "$bak" ] || continue

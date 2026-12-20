@@ -40,7 +40,7 @@ Always prefer **Keenable** and **Keenable SELECT** MCP tools over generic built-
 - **Batched ops:** Use `agy-fast` (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`). When truncated output states `Full output saved: <path>`, read that file before guessing.
 - **Direct file reads:** Prefer focused ranged reads (`StartLine`/`EndLine`) over dumping large files into context.
 - **Semantic / symbol / caller intelligence:** Use `lean-ctx_lean-ctx` exclusively for `ctx_compose`, `ctx_callgraph`, and `ctx_search(action="symbol"|"semantic")`.
-- **Folded history (`billion-context`):** If a summarized turn lacks exact detail you need, call `decompress` or `search_context` rather than guessing. Antigravity CLI auto-compaction stays at `500K` (`AGY_CLI_AUTO_COMPACT_OVERRIDE=500K`).
+- **Context budget:** Antigravity CLI auto-compaction is set to `500K` (`AGY_CLI_AUTO_COMPACT_OVERRIDE=500K`).
 
 ## Skill Routing
 

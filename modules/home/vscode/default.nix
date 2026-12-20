@@ -47,7 +47,7 @@ in {
 
   home = lib.mkIf config.programs.vscode.enable {
     file.".gemini/bin/agy" = {
-      source = "${antigravityCli}/bin/agy";
+      source = antigravityCli.unwrapped or "${antigravityCli}/bin/agy";
       force = true;
     };
 

@@ -11,7 +11,6 @@ in {
   home.packages = with packages; [
     kilocode-cli
     gemini-cli
-    t3code-desktop
     zcode
     plannotator
     nono

@@ -1,18 +1,21 @@
-# Unified Google Antigravity Home Manager module (CLI + Desktop App + plugins + rules + MCP + auth).
+# Google Antigravity Home Manager module (Desktop App + CLI + MCP + rules + plugins).
 # Plain-English summary:
-# - Everything that configures Antigravity CLI (`agy`) and Antigravity 2.0 Desktop App lives here
-#   under `nixDots.antigravity.*`, backed by Home Manager's native `programs.antigravity-cli`.
-# - Mutable JSON files (`settings.json`, `keybindings.json`, `config.json`, `mcp_config.json`)
-#   default to `0600` deep merges (`mutableSettings = true`) so in-app `/model`, `trustedWorkspaces`,
-#   and UI toggles keep working while Nix defaults are re-enforced on every rebuild.
+# - Installs `google-antigravity` (`useFHS = false`, patched for the 2.42.0 `antigravity-app`
+#   binary rename) and configures Home Manager's native `programs.antigravity-cli` with
+#   `mutableSettings = true` (required on NixOS so `agy`'s launcher can add `/nix/store`
+#   terminal-sandbox rules to `~/.gemini/antigravity-cli/settings.json`).
+# - Deploys 7 atomic plugins in `./plugins.nix`, shared `consensus` MCP, and `~/.gemini/AGENTS.md`.
 {
   config,
+  inputs,
   lib,
   options,
   pkgs,
   ...
 }: let
   cfg = config.nixDots.antigravity;
+  system = pkgs.stdenv.hostPlatform.system;
+  antigravityPkgs = inputs.antigravity-nix.packages.${system};
   jsonFormat = pkgs.formats.json {};
 
   sandboxActive =
@@ -20,100 +23,67 @@
     && (options.nixDots ? sandbox)
     && config.nixDots.sandbox.enable;
 
-  # Antigravity Cloud Code model IDs missing from billion-context's built-in table (#6963).
-  biliModelIds = [
-    "gemini-pro-orchestrator"
-    "gemini-pro-orchestrator-argon"
-    "gemini-pro-agent"
-    "gemini-flash-worker-agy"
-    "gemini-4-carbon-low"
-    "gemini-4-carbon-medium"
-    "gemini-4-carbon-high"
-    "gemini-4-argon"
-    "gemini-4-argon-low"
-    "gemini-4-argon-medium"
-    "gemini-4-argon-high"
-    "gemini-4-hydrogen-low"
-    "gemini-4-hydrogen-medium"
-    "gemini-4-hydrogen-high"
-    "gemini-4-hydrogen-xhigh"
-    "gemini-4-neon-low"
-    "gemini-4-neon-medium"
-    "gemini-4-neon-high"
-    "gemini-4-neon-xhigh"
-    "gemini-pro-latest"
-    "gemini-flash-latest"
-    "gemini-flash-lite-latest"
-  ];
+  # Native `autoPatchelfHook` build (`useFHS = false`) avoids nested `bwrap` around NixPak Brave
+  # and `PR_SET_NO_NEW_PRIVS` blocking `sudo` in the integrated terminal.
+  # Self-healing workaround for upstream `jacopone/antigravity-nix` hardcoding `antigravity`
+  # after Google renamed the 2.42.0 binary to `antigravity-app`.
+  appPackage =
+    (antigravityPkgs.google-antigravity.override {
+      useFHS = false;
+      inherit (cfg.app) browserPkg;
+      useUserProfile = false;
+    }).overrideAttrs (old: {
+      postInstall =
+        (old.postInstall or "")
+        + ''
+          if [ ! -e "$out/lib/google-antigravity2/antigravity" ] \
+            && [ -x "$out/lib/google-antigravity2/antigravity-app" ] \
+            && ! grep -Fq "$out/lib/google-antigravity2/antigravity-app" "$out/bin/antigravity"; then
+            substituteInPlace "$out/bin/antigravity" \
+              --replace-fail \
+                "$out/lib/google-antigravity2/antigravity" \
+                "$out/lib/google-antigravity2/antigravity-app"
+          fi
+        '';
+    });
 
-  biliConfig = {
-    autoUpdate = false;
-    advisoryCheck = false;
-    providers."https://daily-cloudcode-pa.googleapis.com" = {
-      protocol = "google";
-      models =
-        builtins.listToAttrs (
-          map (id: {
-            name = id;
-            value = {context = 1048576;};
-          })
-          biliModelIds
-        )
-        // cfg.bili.extraModels;
-    };
-    compress = {
-      inherit (cfg.bili) maxContextLimit;
-    };
+  idePackage = antigravityPkgs.google-antigravity-ide.override {
+    useFHS = false;
+    inherit (cfg.app) browserPkg;
+    useUserProfile = false;
   };
 
-  biliConfigFile = (jsonFormat.generate "billion-context.json" biliConfig).overrideAttrs (old: {
-    passthru = (old.passthru or {}) // {data = biliConfig;};
-  });
+  defaultCliSettings = {
+    colorScheme = "tokyo night";
+    editorMode = "vim";
+    enableTerminalSandbox = true;
+    toolPermission = "proceed-in-sandbox";
+    allowNonWorkspaceAccess = false;
+    notifications = true;
+  };
 
-  # Shared NixOS-safe environment guards scoped to enabled sub-features.
+  enableHmModule = cfg.cli.enable || cfg.rules.enable || (cfg.mcp.servers != {});
+
   commonSessionVars =
     lib.optionalAttrs cfg.cli.enable {
       # Stop `agy`'s built-in self-updater from failing against read-only /nix/store.
       AGY_CLI_DISABLE_AUTO_UPDATE = "true";
     }
     // lib.optionalAttrs (cfg.cli.enable && cfg.cli.autoCompactOverride != null && cfg.cli.autoCompactOverride != "") {
-      # Applies to interactive CLI v1.5.15+ (ignored by `agy acp` per upstream #1812 and Desktop App).
       AGY_CLI_AUTO_COMPACT_OVERRIDE = cfg.cli.autoCompactOverride;
     }
     // lib.optionalAttrs (cfg.plugins.enable && cfg.plugins.agyFast) {
-      # Stop agy-fast from attempting in-place self-updates on /nix/store symlinks.
       AGY_FAST_AUTO_UPDATE = "off";
-      # Persist full truncated agy-fast outputs to disk for lossless follow-up reads.
       AGY_FAST_SPILL = "1";
     }
     // lib.optionalAttrs (cfg.plugins.enable && cfg.plugins.rtk) {
-      # Disable anonymous RTK telemetry.
       RTK_TELEMETRY_DISABLED = "1";
     }
     // lib.optionalAttrs (cfg.plugins.enable && cfg.plugins.leanCtx) {
-      # Disable lean-ctx update checks against immutable /nix/store packages.
       LEAN_CTX_NO_UPDATE_CHECK = "1";
-    }
-    // lib.optionalAttrs cfg.bili.enable {
-      # Keep billion-context updates and advisory force-installs manual (upstream checks `!== "0"`).
-      ACP_AUTO_UPDATE = "0";
-      BILI_ADVISORY_CHECK = "0";
     };
-
-  ratioType =
-    lib.types.addCheck lib.types.number (v: v > 0 && v <= 1)
-    // {
-      description = "number strictly between 0 and 1 (inclusive)";
-    };
-  percentType =
-    lib.types.strMatching "^(100(\\.0+)?|[1-9][0-9]?(\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)%$";
 in {
   imports = [
-    ./auth.nix
-    ./cli.nix
-    ./app.nix
-    ./rules.nix
-    ./mcp.nix
     ./plugins.nix
   ];
 
@@ -121,17 +91,36 @@ in {
     enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Enable the unified Antigravity CLI, Desktop App, plugin, rules, MCP, and auth module.";
+      description = "Enable Google Antigravity Desktop App, CLI, plugins, rules, and MCP servers.";
     };
 
-    mutableSettings = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = ''
-        Merge declarative Antigravity JSON configs (`settings.json`, `keybindings.json`,
-        `config.json`, `mcp_config.json`) into writable `0600` files on Home Manager activation so
-        runtime `/model`, `trustedWorkspaces`, and Desktop App UI toggles keep working cleanly.
-      '';
+    app = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Install Google Antigravity 2.0 Desktop App (`google-antigravity`).";
+      };
+
+      browserPkg = lib.mkOption {
+        type = lib.types.package;
+        default =
+          if sandboxActive
+          then config.nixDots.sandbox.packages.brave
+          else pkgs.brave;
+        defaultText = lib.literalExpression "config.nixDots.sandbox.packages.brave or pkgs.brave";
+        description = ''
+          Browser package wired into `antigravity-nix`. Uses NixPak-sandboxed Brave when
+          `nixDots.sandbox.enable = true`; falls back to `pkgs.brave` in standalone evals.
+        '';
+      };
+    };
+
+    ide = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Install the separate legacy Google Antigravity IDE (`google-antigravity-ide`).";
+      };
     };
 
     cli = {
@@ -144,10 +133,7 @@ in {
       autoCompactOverride = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = "500K";
-        description = ''
-          Value exported as `AGY_CLI_AUTO_COMPACT_OVERRIDE` when `cli.enable = true` (null disables).
-          Applies only to interactive CLI v1.5.15+ (ignored by `agy acp` and Desktop App `language_server`).
-        '';
+        description = "Value exported as `AGY_CLI_AUTO_COMPACT_OVERRIDE` when `cli.enable = true` (null disables).";
       };
 
       settings = lib.mkOption {
@@ -162,7 +148,7 @@ in {
             allow = lib.mkOption {
               type = lib.types.nullOr (lib.types.listOf lib.types.str);
               default = null;
-              description = "Permissions allowed without prompting (null preserves runtime grants in mutable mode).";
+              description = "Permissions allowed without prompting (null preserves runtime grants).";
             };
             deny = lib.mkOption {
               type = lib.types.nullOr (lib.types.listOf lib.types.str);
@@ -180,122 +166,8 @@ in {
         description = ''
           Optional fine-grained permission rules merged into `settings.json`.
           When `plugins.rtk = true`, mirror each `command(<cmd>)` rule with a `command(rtk <cmd>)`
-          twin in the same list (`allow`/`ask`/`deny`) because Antigravity evaluates permissions
-          after `rtk hook antigravity` rewrites `CommandLine` (upstream `rtk#4916`).
+          twin in the same list (`allow`/`ask`/`deny`) per upstream `rtk#4916`.
         '';
-      };
-
-      keybindings = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.listOf lib.types.str);
-        default = {};
-        description = ''
-          Optional keybindings written to `~/.gemini/antigravity-cli/keybindings.json`, mapping
-          command action names to lists of hotkey strings (e.g. `{ "cli.clear_screen" = ["ctrl+l"]; }`).
-        '';
-      };
-    };
-
-    app = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Install and configure Google Antigravity 2.0 Desktop App (`google-antigravity`).";
-      };
-
-      useFHS = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Run `google-antigravity` inside its `buildFHSEnv` wrapper (upstream default).";
-      };
-
-      browserPkg = lib.mkOption {
-        type = lib.types.package;
-        default =
-          if sandboxActive
-          then config.nixDots.sandbox.packages.brave
-          else pkgs.brave;
-        defaultText = lib.literalExpression "config.nixDots.sandbox.packages.brave or pkgs.brave";
-        description = ''
-          Browser package wired into `antigravity-nix`. Uses NixPak-sandboxed Brave when
-          `nixDots.sandbox.enable = true` so Antigravity does not launch an unsandboxed Brave;
-          falls back to `pkgs.brave` in standalone evaluations without `modules/home/nixpak`.
-        '';
-      };
-
-      useUserProfile = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = ''
-          Whether Antigravity's browser wrapper attaches to your live browser profile directory.
-          Kept `false` by default because Brave runs inside a NixPak sandbox on nix-dots.
-        '';
-      };
-
-      config = lib.mkOption {
-        inherit (jsonFormat) type;
-        default = {};
-        description = "Extra settings merged into shared `~/.gemini/config/config.json` (used by App + CLI).";
-      };
-    };
-
-    ide = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Install the separate Google Antigravity IDE (`google-antigravity-ide`) package.";
-      };
-    };
-
-    auth = {
-      mode = lib.mkOption {
-        type = lib.types.enum [
-          "oauth"
-          "gemini-api-key"
-          "adc"
-        ];
-        default = "oauth";
-        description = ''
-          Unified authentication strategy for Antigravity:
-          - `"oauth"`: Personal Google OAuth via GNOME Keyring (`service=gemini`, `username=antigravity`)
-            with optional first-boot seeding from `/run/agenix/antigravity-oauth-token` (App + CLI).
-          - `"gemini-api-key"`: Direct Gemini API key (`modelProvider = "gemini"` + `/run/agenix/gemini-api-key`, CLI/SDK only).
-          - `"adc"`: Google Cloud Application Default Credentials (`AGY_ADC_AUTH=true` + `/run/agenix/antigravity-adc`, App + CLI).
-        '';
-      };
-
-      seedKeyringFromAgenix = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = ''
-          In `"oauth"` mode, run a systemd user oneshot service that seeds GNOME Keyring from
-          `auth.agenixPaths.oauthToken` only if no live Antigravity OAuth token exists yet.
-        '';
-      };
-
-      agenixPaths = {
-        oauthToken = lib.mkOption {
-          type = lib.types.str;
-          default = "/run/agenix/antigravity-oauth-token";
-          description = "Path to the agenix-decrypted raw OAuth token JSON stored verbatim in GNOME Keyring's `login` collection.";
-        };
-
-        geminiApiKey = lib.mkOption {
-          type = lib.types.str;
-          default = "/run/agenix/gemini-api-key";
-          description = "Path to the agenix-decrypted Gemini API key used in `gemini-api-key` mode.";
-        };
-
-        adc = lib.mkOption {
-          type = lib.types.str;
-          default = "/run/agenix/antigravity-adc";
-          description = "Path to the agenix-decrypted Google Cloud ADC JSON used in `adc` mode.";
-        };
-
-        pluginSecrets = lib.mkOption {
-          type = lib.types.str;
-          default = "/run/agenix/antigravity-plugin-secrets";
-          description = "Path to optional agenix-decrypted `~/.config/antigravity/plugin-secrets.json`.";
-        };
       };
     };
 
@@ -335,7 +207,7 @@ in {
       cleanHmBackups = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Remove stale `*.hm-bak` entries in `~/.gemini/config/plugins/` after link generation to prevent duplicate plugin discovery.";
+        description = "Remove stale `*.hm-bak` entries in `~/.gemini/config/plugins/` after link generation.";
       };
 
       agyFast = lib.mkOption {
@@ -348,16 +220,6 @@ in {
         type = lib.types.bool;
         default = true;
         description = "Enable the `agy-memory` project blackboard and session archive plugin.";
-      };
-
-      contextMode = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = ''
-          Enable the opt-in `context-mode` SQLite FTS5 indexing plugin with the `#1410` cwd wrapper.
-          Disabled by default because `billion-context` (`bili`) + `agy-fast` + `rtk` + scoped `lean-ctx`
-          avoid `PreToolUse` hook contention, per-read Node latency, and the `ctx_search` naming clash.
-        '';
       };
 
       keenable = lib.mkOption {
@@ -390,48 +252,35 @@ in {
         description = "Enable the `rtk` PreToolUse command-rewriting hook plugin.";
       };
     };
-
-    bili = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = ''
-          Declaratively manage `~/.config/billion-context/billion-context.json` (`autoUpdate = false`,
-          `advisoryCheck = false`, 1M Gemini 4 / Antigravity context windows for upstream `#6963`,
-          and `maxContextLimit`).
-          Install/update the `bili` CLI via `npm install -g billion-context --prefix=~/.local` until PR `#6969` merges.
-        '';
-      };
-
-      maxContextLimit = lib.mkOption {
-        type = lib.types.either ratioType percentType;
-        default = "10%";
-        description = ''
-          Normalized context usage threshold where `billion-context` triggers forced folding,
-          specified as a ratio in `(0, 1]` (e.g. `0.1`) or percent string (e.g. `"10%"`, `"75%"`).
-          Defaults to `"10%"` (~105K tokens on the 1M `1048576` Gemini 4 / Antigravity window).
-        '';
-      };
-
-      extraModels = lib.mkOption {
-        type = lib.types.attrsOf jsonFormat.type;
-        default = {};
-        description = "Additional `providers.<cloudcode>.models` overrides merged into `billion-context.json`.";
-      };
-    };
   };
 
   config = lib.mkIf cfg.enable {
-    home = {
-      packages = lib.mkIf (cfg.plugins.enable && (cfg.plugins.agyFast || cfg.plugins.agyMemory || cfg.plugins.contextMode)) [
-        # Node 24 runtime required by agy-fast, agy-memory, and optional context-mode (node:sqlite).
-        pkgs.nodejs
-      ];
-      sessionVariables = commonSessionVars;
+    warnings = lib.optional (cfg.cli.enable && cfg.cli.permissions != null && (cfg.cli.settings ? permissions)) ''
+      nixDots.antigravity: both `cli.permissions` and `cli.settings.permissions` are set; Home Manager merges `settings.permissions` over `permissions`, shadowing overlapping lists.
+    '';
+
+    programs.antigravity-cli = {
+      enable = enableHmModule;
+      package =
+        if cfg.cli.enable
+        then antigravityPkgs.google-antigravity-cli
+        else null;
+      mutableSettings = true;
+      settings = lib.mkIf cfg.cli.enable (lib.recursiveUpdate defaultCliSettings cfg.cli.settings);
+      permissions = lib.mkIf (cfg.cli.enable && cfg.cli.permissions != null) cfg.cli.permissions;
+      mcpServers = lib.mkIf (cfg.mcp.servers != {}) cfg.mcp.servers;
+      context = lib.mkIf cfg.rules.enable {
+        AGENTS = cfg.rules.agentsMd;
+      };
     };
 
-    xdg.configFile = lib.mkIf cfg.bili.enable {
-      "billion-context/billion-context.json".source = biliConfigFile;
+    home = {
+      packages =
+        lib.optional (cfg.app.enable || cfg.cli.enable || cfg.ide.enable) pkgs.libsecret
+        ++ lib.optional cfg.app.enable appPackage
+        ++ lib.optional cfg.ide.enable idePackage
+        ++ lib.optional (cfg.plugins.enable && (cfg.plugins.agyFast || cfg.plugins.agyMemory)) pkgs.nodejs;
+      sessionVariables = commonSessionVars;
     };
 
     systemd.user.sessionVariables = commonSessionVars;
