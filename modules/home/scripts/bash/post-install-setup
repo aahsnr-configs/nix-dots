@@ -22,7 +22,7 @@
 #      toggles so synthetic Phase-2 contract checks never collide).
 #   6. Applies host first-boot tasks (zephyrus /etc/asusd/asusd.ron EPP flags if present,
 #      QEMU/libvirt `default` NAT network autostart).
-#   7. Runs `nixos-rebuild switch --sudo --accept-flake-config --flake path:<repo>#<host>`,
+#   7. Runs `nixos-rebuild switch --sudo --flake path:<repo>#<host>`,
 #      verifies `/run/agenix/ahsan-password` and `~/.ssh/id_ed25519_aahsnr_*` symlinks,
 #      and ONLY THEN removes temporary `/persist/passwords`.
 #   8. Runs a post-boot health report and prints remaining manual/interactive steps.
@@ -1043,14 +1043,14 @@ rebuild_and_verify() {
     section "Phase 7: Rebuild & Verify agenix"
 
     if ((DRY_RUN)); then
-        log_info "[dry-run] Would run: nixos-rebuild switch --sudo --accept-flake-config --flake path:${REPO_DIR}#${HOST}"
+        log_info "[dry-run] Would run: nixos-rebuild switch --sudo --flake path:${REPO_DIR}#${HOST}"
         log_info "[dry-run] Would verify /run/agenix/ahsan-password and ~/.ssh/id_ed25519_aahsnr_* symlinks"
         log_info "[dry-run] Would remove ${TEMP_PASSWORD_DIR} ONLY after verification passes"
         return 0
     fi
 
     log_info "Running nixos-rebuild switch for ${HOST}..."
-    nixos-rebuild switch --sudo --accept-flake-config --flake "path:${REPO_DIR}#${HOST}"
+    nixos-rebuild switch --sudo --flake "path:${REPO_DIR}#${HOST}"
 
     # Hard verification BEFORE touching /persist/passwords
     sudo test -s /run/agenix/ahsan-password ||
@@ -1119,7 +1119,7 @@ Remaining manual / interactive steps:
      or manually to their accounts (~/.ssh/${KEY_PREFIX}*.pub).
   4. Optional interactive logins (stored persistently on @home):
        - Google Drive mount:  rclone config   (create remote 'gdrive', then: systemctl --user start rclone-gdrive)
-       - Antigravity OAuth:   agy-auth login  (then: agy-auth export-age if you want to back it up in agenix)
+       - Antigravity OAuth:   agy             (launches interactive login stored in GNOME Keyring)
        - GitHub CLI:          gh auth login
        - HP printer/scanner:  hp-setup
 EOF

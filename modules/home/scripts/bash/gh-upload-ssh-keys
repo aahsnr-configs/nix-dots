@@ -127,30 +127,105 @@ validate_selected_accounts() {
 ensure_gh_account() {
   local git_user="$1"
   local email="$2"
+  local actual_user=""
+  local choice=""
+  local token=""
 
-  if ! gh auth switch --hostname github.com --user "$git_user" >/dev/null 2>&1; then
+  while true; do
+    if gh auth switch --hostname github.com --user "$git_user" >/dev/null 2>&1; then
+      actual_user="$(gh api /user --jq .login 2>/dev/null || true)"
+      if [[ "$actual_user" == "$git_user" ]]; then
+        break
+      fi
+      log_warn "Switched to '${git_user}' in gh, but API returned '${actual_user:-<unknown>}'; re-authenticating."
+    fi
+
+    if [[ ! -t 0 ]]; then
+      log_err "GitHub CLI is not authenticated as '${git_user}' (<${email}>) and stdin is non-interactive."
+      return 1
+    fi
+
     printf '\n'
     log_info "GitHub CLI is not authenticated as '${git_user}' (<${email}>)."
-    log_info "Browser login will open; ensure github.com is signed into '${git_user}'."
-    gh auth login \
-      --hostname github.com \
-      --git-protocol ssh \
-      --web \
-      --scopes "$REQUIRED_SCOPES"
+    log_info "Tip: Opening https://github.com/login/device in a Private/Incognito window signed"
+    log_info "     into '${git_user}' avoids authorizing whichever account your browser already has open."
+    printf '  [m] Manual device login — print code & URL without auto-opening browser (default)\n'
+    printf '  [w] Auto-open browser device login (ensure browser is signed into %s)\n' "$git_user"
+    printf '  [t] Authenticate with a classic PAT (--with-token, needs %s)\n' "$REQUIRED_SCOPES"
+    printf '  [s] Skip %s\n' "$git_user"
+    printf 'Choice [M/w/t/s]: '
+    IFS= read -r choice || return 1
+    choice="${choice:-m}"
+
+    case "${choice,,}" in
+      m)
+        log_info "Open https://github.com/login/device in a browser/Incognito window signed into '${git_user}', then enter the code shown below."
+        GH_BROWSER=true gh auth login \
+          --hostname github.com \
+          --git-protocol ssh \
+          --skip-ssh-key \
+          --web \
+          --scopes "$REQUIRED_SCOPES" || true
+        ;;
+      w)
+        gh auth login \
+          --hostname github.com \
+          --git-protocol ssh \
+          --skip-ssh-key \
+          --web \
+          --scopes "$REQUIRED_SCOPES" || true
+        ;;
+      t)
+        printf 'Paste classic PAT for %s (input hidden): ' "$git_user"
+        IFS= read -rs token || return 1
+        printf '\n'
+        if [[ -z "$token" ]]; then
+          log_warn "Empty token; try again."
+          continue
+        fi
+        printf '%s\n' "$token" | gh auth login \
+          --hostname github.com \
+          --git-protocol ssh \
+          --skip-ssh-key \
+          --with-token || true
+        unset token
+        ;;
+      s)
+        log_warn "Skipping '${git_user}' at user request."
+        return 1
+        ;;
+      *)
+        log_warn "Unknown choice '${choice}'. Enter m, w, t, or s."
+        continue
+        ;;
+    esac
+
     gh auth switch --hostname github.com --user "$git_user" >/dev/null 2>&1 || true
-  fi
+    actual_user="$(gh api /user --jq .login 2>/dev/null || true)"
+    if [[ "$actual_user" == "$git_user" ]]; then
+      break
+    fi
 
-  local actual_user=""
-  actual_user="$(gh api /user --jq .login 2>/dev/null || true)"
-  if [[ "$actual_user" != "$git_user" ]]; then
-    log_err "Active gh user is '${actual_user:-<unknown>}', expected '${git_user}'! Refusing to upload keys to the wrong account."
-    return 1
-  fi
+    log_err "Authorized '${actual_user:-<unknown>}', expected '${git_user}'! Refusing to upload keys to the wrong account."
+    log_info "Make sure github.com in your browser (or an Incognito window) is signed into '${git_user}', then retry."
+  done
 
-  # Verify both required scopes work; refresh once automatically if missing.
+  # Verify both required scopes work; refresh once if missing.
   if ! gh api /user/keys >/dev/null 2>&1 || ! gh api /user/ssh_signing_keys >/dev/null 2>&1; then
+    if [[ ! -t 0 ]]; then
+      log_err "gh lacks ${REQUIRED_SCOPES} for '${git_user}' and stdin is non-interactive."
+      return 1
+    fi
     log_info "Refreshing gh token scopes (${REQUIRED_SCOPES}) for '${git_user}'..."
-    gh auth refresh --hostname github.com --scopes "$REQUIRED_SCOPES"
+    log_info "Open https://github.com/login/device signed into '${git_user}' and enter the code below."
+    gh auth switch --hostname github.com --user "$git_user" >/dev/null 2>&1 || true
+    GH_BROWSER=true gh auth refresh --hostname github.com --scopes "$REQUIRED_SCOPES"
+    gh auth switch --hostname github.com --user "$git_user" >/dev/null 2>&1 || true
+    actual_user="$(gh api /user --jq .login 2>/dev/null || true)"
+    if [[ "$actual_user" != "$git_user" ]]; then
+      log_err "Active gh user after refresh is '${actual_user:-<unknown>}', expected '${git_user}'! Refusing to upload keys."
+      return 1
+    fi
     if ! gh api /user/keys >/dev/null 2>&1 || ! gh api /user/ssh_signing_keys >/dev/null 2>&1; then
       log_err "gh still lacks ${REQUIRED_SCOPES} for '${git_user}' after refresh."
       return 1
