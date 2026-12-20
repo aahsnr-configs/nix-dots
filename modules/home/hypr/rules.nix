@@ -94,6 +94,13 @@
       no_anim = true;
     }
     {
+      name = "luciole_chooser";
+      match.class = "^(dev\\.noctalia\\.luciole-chooser)$";
+      float = true;
+      center = true;
+      size = "65% 70%";
+    }
+    {
       name = "xdg_desktop_portal_gtk";
       match.class = "^(xdg-desktop-portal-gtk)$";
       size = "600 600";

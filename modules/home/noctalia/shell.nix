@@ -24,7 +24,7 @@
   lockscreenOutput =
     if isLaptop
     then "eDP-1"
-    else "HDMI-A-5";
+    else "HDMI-A-1";
   loginBoxId = "lockscreen-login-box@${lockscreenOutput}";
 
   # Noctalia's PlacementMapper scales cx/cy proportionally when actual logical
@@ -275,7 +275,7 @@ in {
             "eDP-1".backend = "backlight";
           }
           else {
-            "HDMI-A-5".backend = "ddcutil";
+            "HDMI-A-1".backend = "ddcutil";
           };
       };
 
@@ -295,8 +295,9 @@ in {
 
       widget = {
         workspaces = {
-          style = "minimal";
-          show_labels = false;
+          style = "regular";
+          show_labels = true;
+          label_source = "id";
           hide_when_empty = false;
           active_pill_size = 2.2;
           inactive_pill_size = 1.0;

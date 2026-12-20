@@ -2,13 +2,18 @@
 # Plain-English summary:
 # - Remaps Caps Lock to Ctrl (`ctrl:nocaps`), sets flat mouse acceleration, enables VRR for fullscreen (`vrr = 2`),
 #   and uses `lua:leftscroll` scrolling columns by default (with hy3/master/monocle per workspace).
-{...}: {
+{config, ...}: let
+  colors = config.lib.stylix.colors;
+in {
   wayland.windowManager.hyprland.settings = {
     config = {
       general = {
         gaps_in = 4;
         gaps_out = 7;
         border_size = 3;
+        # Match Pyprland scratchpads (which set `group deny`) to normal active/inactive borders.
+        "col.nogroup_border_active" = "rgb(${colors.base0D})";
+        "col.nogroup_border" = "rgb(${colors.base03})";
         layout = "lua:leftscroll";
         resize_on_border = true;
         snap.enabled = true;
@@ -123,28 +128,28 @@
       {
         leaf = "windows";
         enabled = true;
-        speed = 4;
+        speed = 2.5;
         bezier = "wind";
         style = "popin";
       }
       {
         leaf = "windowsIn";
         enabled = true;
-        speed = 4;
+        speed = 2.5;
         bezier = "winIn";
         style = "popin";
       }
       {
         leaf = "windowsOut";
         enabled = true;
-        speed = 4;
+        speed = 2;
         bezier = "winOut";
         style = "popin";
       }
       {
         leaf = "windowsMove";
         enabled = true;
-        speed = 4;
+        speed = 2.5;
         bezier = "wind";
         style = "slide";
       }
@@ -157,20 +162,20 @@
       {
         leaf = "borderangle";
         enabled = true;
-        speed = 30;
+        speed = 20;
         bezier = "liner";
         style = "once";
       }
       {
         leaf = "fade";
         enabled = true;
-        speed = 4;
+        speed = 2.5;
         bezier = "default";
       }
       {
         leaf = "workspaces";
         enabled = true;
-        speed = 5;
+        speed = 3;
         bezier = "wind";
         style = "slidevert";
       }

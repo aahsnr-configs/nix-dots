@@ -69,6 +69,7 @@
             -e 's|Log::logger->|Log::logger()->|g' \
             -e 's|g_pInputManager->|Input::mgr()->|g' \
             -e 's|g_pSeatManager->|Seat::mgr()->|g' \
+            -e 's|Seat::mgr()->m_state\.|Seat::mgr()->state().|g' \
             -e 's|g_pPluginSystem->|Plugins::system()->|g' \
             -e 's|g_pHyprRenderer->|Render::renderer()->|g' \
             -e 's|Render::GL::g_pHyprOpenGL->|Render::GL::gl()->|g' \

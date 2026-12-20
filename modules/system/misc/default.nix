@@ -65,6 +65,7 @@
       dbusPackage = pkgs.dbus;
     };
     flatpak.enable = true; # Optional sandboxed GUI apps from Flathub
+    gvfs.enable = true; # Trash (`trash:///`) and remote mounts (`sftp://`, `smb://`) for Luciole
     udisks2.enable = true; # Auto-mount USB drives
     upower.enable = true; # Battery status and power alerts
   };

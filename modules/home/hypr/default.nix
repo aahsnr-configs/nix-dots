@@ -70,6 +70,24 @@ in {
     };
   };
 
+  # Theme Hyprtoolkit dialogs (hyprland-share-picker, hyprland-file-picker, ANR)
+  # from the active Stylix palette, font, and Papirus-Dark icon theme.
+  xdg.configFile."hypr/hyprtoolkit.conf".text = ''
+    background = 0xFF${colors.base00}
+    base = 0xFF${colors.base01}
+    alternate_base = 0xFF${colors.base02}
+    text = 0xFF${colors.base05}
+    bright_text = 0xFF${colors.base07}
+    accent = 0xFF${colors.base0D}
+    accent_secondary = 0xFF${colors.base0E}
+    icon_theme = ${config.stylix.icons.dark}
+    font_family = ${config.stylix.fonts.sansSerif.name}
+    font_family_monospace = ${config.stylix.fonts.monospace.name}
+    font_size = ${toString config.stylix.fonts.sizes.popups}
+    rounding_large = 10
+    rounding_small = 6
+  '';
+
   # Extend Stylix's Flatpak global override so Flatpak apps also inherit system
   # Fontconfig, GTK3/4 CSS, Papirus-Dark icons, and Bibata cursors.
   xdg.dataFile."flatpak/overrides/global".text = lib.mkForce ''
