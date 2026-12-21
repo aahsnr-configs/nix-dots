@@ -24,7 +24,6 @@
 (declare-function agent-shell-antigravity-make-agent-config "agent-shell-antigravity")
 (declare-function agent-shell-antigravity-make-authentication "agent-shell-antigravity")
 (declare-function gptel-make-gemini "gptel-gemini")
-(declare-function gptel-api-key-from-auth-source "gptel")
 (declare-function gptel-menu "gptel-transient")
 (declare-function gptel-rewrite "gptel-rewrite")
 (declare-function gptel-add "gptel-context")
@@ -70,7 +69,12 @@ Does not inspect login state, credentials, or network availability."
   (or (let ((env-key (getenv "GEMINI_API_KEY")))
         (and env-key (not (string-empty-p env-key)) env-key))
       (ar/llm-read-secret-file "/run/agenix/gemini-api-key")
-      (gptel-api-key-from-auth-source "generativelanguage.googleapis.com" "apikey")))
+      (when-let* ((match (car (auth-source-search
+                               :host "generativelanguage.googleapis.com"
+                               :user "apikey"
+                               :max 1)))
+                  (secret (plist-get match :secret)))
+        (if (functionp secret) (funcall secret) secret))))
 
 (defun ar/llm-gemini-agent ()
   "Start an interactive Gemini CLI ACP session in `agent-shell'."

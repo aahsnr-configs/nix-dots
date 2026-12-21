@@ -310,9 +310,9 @@
           export GEMINI_API_KEY="$(< /run/agenix/gemini-api-key)"
         fi
         if [[ ''${INSIDE_EMACS%%,*} == ghostel ]]; then
-          alias e='ghostel_cmd find-file-other-window'
-          alias dow='ghostel_cmd dired-other-window'
-          alias gst='ghostel_cmd magit-status-setup-buffer'
+          e() { ghostel_cmd find-file-other-window "$@"; }
+          dow() { ghostel_cmd dired-other-window "''${1:-$PWD}"; }
+          gst() { ghostel_cmd magit-status-setup-buffer "''${1:-$PWD}"; }
         fi
       '')
       (lib.mkOrder 1260 ''

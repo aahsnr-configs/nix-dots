@@ -18,8 +18,9 @@
 (defvar ediff-control-buffer)
 (defvar consult-buffer-sources)
 (defvar ar/consult-source-bufferlo-other)
+(defvar ibuffer-show-empty-filter-groups)
+(defvar ibuffer-filter-groups)
 
-(declare-function git-timemachine-quit "git-timemachine")
 (declare-function dired-virtual-revert "dired-x")
 (declare-function dirvish-copy-file-true-path "dirvish")
 (declare-function dirvish-copy-remote-path "dirvish")
@@ -35,7 +36,10 @@
 (declare-function project-switch-project "project" (dir))
 (declare-function ediff-scroll-vertically "ediff")
 (declare-function magit-run-git "magit-process")
-(declare-function ibuffer-vc-set-filter-groups-by-vc-root "ibuffer-vc")
+(declare-function ibuffer-vc-generate-filter-groups-by-vc-root "ibuffer-vc")
+(declare-function ibuffer-update "ibuffer")
+(declare-function treemacs-follow-mode "treemacs-follow-mode")
+(declare-function treemacs-git-mode "treemacs-git-mode")
 (declare-function treemacs-set-scope-type "treemacs-scope")
 (declare-function consult-buffer "consult")
 (declare-function consult--buffer-state "consult")
@@ -63,9 +67,7 @@
 (declare-function ar/ghostel-strip-direnv-h "vc-projects-config")
 (declare-function ediff-toggle-help "ediff")
 (declare-function ar/git-timemachine-setup "vc-projects-config")
-(declare-function ar/git-timemachine-teardown "vc-projects-config")
 (declare-function ar/dirvish-transient "vc-projects-config")
-(declare-function ar/dirvish--debounce-redisplay "vc-projects-config")
 (declare-function ar/ediff-transient "vc-projects-config")
 (declare-function ar/ediff-transient-active-p "vc-projects-config")
 (declare-function ar/ediff-setup-keys "vc-projects-config")
@@ -78,7 +80,7 @@
 ;;; Git porcelain (magit + forge)
 (use-package magit
   :defer t
-  :commands (magit-status magit-file-dispatch magit-blame)
+  :commands (magit-status magit-file-dispatch magit-blame magit-refresh)
   :custom
   (magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1)
   (magit-bury-buffer-function #'magit-restore-window-configuration)
@@ -93,7 +95,7 @@
   (magit-revision-show-gravatars nil)
   :config
   (when (and (display-graphic-p)
-             (image-type-available-p 'imagemagick))
+             (image-type-available-p 'png))
     (setq magit-revision-show-gravatars '("^Author:     " . "^Commit:     "))))
 
 (use-package forge
@@ -103,14 +105,13 @@
   (setq forge-add-default-bindings nil))
 
 (use-package magit-todos
-  :defer t
   :after magit
-  :hook (magit-mode . magit-todos-mode)
   :custom
   (magit-todos-exclude-globs
    '("*.map" "*.min.*" ".git/" "node_modules/" "dist/" "build/" "vendor/"))
   (magit-todos-depth 1)
   :config
+  (magit-todos-mode 1)
   (add-hook 'magit-log-wash-summary-hook #'hl-todo-search-and-highlight t)
   (add-hook 'magit-revision-wash-message-hook #'hl-todo-search-and-highlight t))
 
@@ -130,23 +131,12 @@
   (git-timemachine-abbreviation-length 7)
   (git-timemachine-show-minibuffer-details t)
   :config
-  (defvar-local ar/diff-hl-was-active nil
-    "Non-nil when `diff-hl-mode' was active before entering `git-timemachine'.")
   (defun ar/git-timemachine-setup ()
-    "Disable interfering modes when entering git-timemachine."
+    "Disable interfering modes in ephemeral `git-timemachine' buffers."
     (when (bound-and-true-p diff-hl-mode)
-      (diff-hl-mode -1)
-      (setq-local ar/diff-hl-was-active t))
+      (diff-hl-mode -1))
     (read-only-mode 1))
-  (defun ar/git-timemachine-teardown ()
-    "Re-enable modes when exiting git-timemachine."
-    (when (bound-and-true-p git-timemachine-mode)
-      (when (bound-and-true-p ar/diff-hl-was-active)
-        (diff-hl-mode 1)
-        (kill-local-variable 'ar/diff-hl-was-active))
-      (read-only-mode -1)))
-  (add-hook 'git-timemachine-mode-hook #'ar/git-timemachine-setup)
-  (advice-add #'git-timemachine-quit :before #'ar/git-timemachine-teardown))
+  (add-hook 'git-timemachine-mode-hook #'ar/git-timemachine-setup))
 
 (use-package git-link
   :defer t
@@ -286,7 +276,7 @@
      ("e" ,ar/config-dir "Emacs")
      ("d" "~/Downloads/" "Downloads")
      ("D" "~/Documents/" "Documents")
-     ("p" "~/projects/" "Projects")
+     ("g" "~/Git/" "Git")
      ("o" ,(if (boundp 'ar/org-directory)
                ar/org-directory
              (expand-file-name "~/org/")) "Org")
@@ -306,7 +296,7 @@
   (dirvish-reuse-session 'open)
   (dirvish-hide-cursor '(dirvish dirvish-side))
   (dirvish-hide-details '(dirvish dirvish-side))
-  (dirvish-preview-dispatchers '(image gif video audio epub archive pdf dired))
+  (dirvish-preview-dispatchers '(image gif video audio archive pdf dired))
   (dirvish-large-directory-threshold 20000)
   (dirvish-subtree-always-show-state t)
   (dirvish-side-width 30)
@@ -319,12 +309,6 @@
   (connection-local-set-profiles
    '(:application tramp :protocol "ssh")
    'remote-tramp-direct-async)
-  (when (fboundp 'dirvish-pre-redisplay-h)
-    (defun ar/dirvish--debounce-redisplay (fn window)
-      "Run FN's redisplay hook only for the selected WINDOW."
-      (when (eq (frame-selected-window) window)
-        (funcall fn window)))
-    (advice-add #'dirvish-pre-redisplay-h :around #'ar/dirvish--debounce-redisplay))
   (with-eval-after-load 'transient
     (defun ar/dirvish-title ()
       "Title line for `ar/dirvish-transient'."
@@ -494,6 +478,7 @@
 ;;; project.el
 (use-package project
   :defer t
+  :commands (project-forget-zombie-projects)
   :custom
   (project-list-file (ar/etc-file "projects.el"))
   (project-vc-extra-root-markers '("package.json"
@@ -595,13 +580,15 @@
 (use-package ibuffer
   :defer t
   :bind ([remap list-buffers] . ibuffer)
-  :init
-  (setq ibuffer-filter-group-name-face
-        `(:inherit (font-lock-string-face bold) :foreground ,ar/color-base0E))
   :config
-  (custom-set-faces
-   `(ibuffer-marked-face ((t (:foreground ,ar/color-base0D :weight bold))))
-   `(ibuffer-deletion-face ((t (:foreground ,ar/color-base08 :weight bold :strike-through t)))))
+  (when (facep 'ibuffer-filter-group-name)
+    (set-face-attribute 'ibuffer-filter-group-name nil
+                        :inherit '(font-lock-string-face bold)
+                        :foreground ar/color-base0E))
+  (set-face-attribute 'ibuffer-marked nil
+                      :foreground ar/color-base0D :weight 'bold)
+  (set-face-attribute 'ibuffer-deletion nil
+                      :foreground ar/color-base08 :weight 'bold :strike-through t)
   (setq ibuffer-show-empty-filter-groups nil)
   (dolist (rx '("^\\*Completions\\*$"
                 "^\\*Messages\\*$"
@@ -645,9 +632,12 @@
   :preface
   ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
   (defun ar/ibuffer-vc-filter-groups-h ()
-    "Group Ibuffer entries by VC root via `ibuffer-vc'."
-    (when (require 'ibuffer-vc nil t)
-      (ibuffer-vc-set-filter-groups-by-vc-root))))
+    "Group `*Ibuffer*' entries by VC root without hijacking `*Bufferlo Ibuffer*'."
+    (when (and (equal (buffer-name) "*Ibuffer*")
+               (require 'ibuffer-vc nil t))
+      (setq ibuffer-filter-groups
+            (ibuffer-vc-generate-filter-groups-by-vc-root))
+      (ibuffer-update nil t))))
 
 ;;; Workspaces: built-in tab-bar + bufferlo (per-frame & per-tab buffer isolation)
 (use-package tab-bar
@@ -745,6 +735,7 @@
   "TAB i"     '(bufferlo-ibuffer :wk "Ibuffer (local)")
   "TAB s"     '(bufferlo-bm-frame-save :wk "Save frame bookmark")
   "TAB l"     '(bufferlo-bm-frame-load :wk "Load frame bookmark")
+  "TAB P"     '(:ignore t :wk "project")
   "TAB P s"   '(ar/workspace-project-switch :wk "Switch project"))
 
 ;;; Ediff
@@ -919,13 +910,9 @@
   (unless (featurep 'ghostel)
     (require 'ghostel nil t)))
 
-(defun ar/ghostel-compile-setup-h ()
-  "Route compilation buffers through ghostel when it is available."
+(with-eval-after-load 'compile
   (when (require 'ghostel-compile nil t)
-    (ghostel-compile-global-mode 1)
-    (remove-hook 'compilation-mode-hook #'ar/ghostel-compile-setup-h)))
-
-(add-hook 'compilation-mode-hook #'ar/ghostel-compile-setup-h)
+    (ghostel-compile-global-mode 1)))
 
 (with-eval-after-load 'comint
   (when (require 'ghostel-comint nil t)

@@ -106,6 +106,7 @@
     "macrostep"
     "markdown-mode"
     "markdown-toc"
+    "nixos-options"
     "ob-async"
     "org-pdftools"
     "overseer"
@@ -114,6 +115,7 @@
     "persp-mode"
     "pipenv"
     "popon"
+    "posframe"
     "projectile"
     "pyvenv"
     "saveplace-pdf-view"
@@ -146,6 +148,8 @@
     assert (findPkg "consult-eglot").drvPath == ep.melpaPackages.consult-eglot.drvPath;
     assert builtins.elem "jupyter-html-viewer" homePkgNames;
     assert builtins.elem "jupytext" homePkgNames;
+    assert builtins.elem "rsync" homePkgNames;
+    assert builtins.elem "vips" homePkgNames;
     assert builtins.all (name: !(builtins.elem name installedNames)) removedPackages;
       pkgs.runCommandLocal "eval-emacs-home" {} ''
         echo "EMACS_HOME_EVAL_OK" > "$out"

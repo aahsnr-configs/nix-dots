@@ -16,6 +16,16 @@
 (declare-function ar/global-zoom-in "ui-config")
 (declare-function ar/global-zoom-out "ui-config")
 (declare-function ar/global-zoom-reset "ui-config")
+(declare-function emjupy-next-cell "emjupy")
+(declare-function emjupy-previous-cell "emjupy")
+(declare-function emjupy-execute-cell-at-point "emjupy")
+(declare-function emjupy-list-open "emjupy")
+(declare-function emjupy-list-up "emjupy")
+(declare-function emjupy-list-refresh "emjupy")
+(declare-function emjupy-list-kill-kernel "emjupy")
+(declare-function emjupy-list-kill-all-kernels "emjupy")
+(declare-function emjupy-list-dired "emjupy")
+(declare-function emjupy-create-new-notebook "emjupy")
 
 ;; Unified escape and minibuffer history binding.
 (defvar ar/minibuffer-escape-maps

@@ -183,7 +183,6 @@ pick up updated store derivations."
         vc-follow-symlinks t
         confirm-kill-processes nil
         compilation-ask-about-save nil
-        ad-redefinition-action 'accept
         echo-keystrokes 0.1
         create-lockfiles nil
         make-backup-files nil
@@ -252,6 +251,12 @@ pick up updated store derivations."
 (defvar ar/recentf-flush-timer nil
   "Periodic `recentf-save-list' timer (daemon hygiene).")
 
+(defun ar/recentf-save-silently ()
+  "Persist `recentf-list' without echoing or logging into `*Messages*'."
+  (let ((inhibit-message t)
+        (message-log-max nil))
+    (recentf-save-list)))
+
 (use-package saveplace
   :custom
   (save-place-forget-unreadable-files t)
@@ -276,10 +281,6 @@ pick up updated store derivations."
                (concat "\\`" (regexp-quote (recentf-expand-file-name ar/etc-dir))))
   (add-to-list 'recentf-exclude #'file-remote-p)
   (recentf-mode 1)
-  (defun ar/recentf-save-silently ()
-    "Persist `recentf-list' without echoing into the minibuffer."
-    (let ((inhibit-message t))
-      (recentf-save-list)))
   (unless (or noninteractive (timerp ar/recentf-flush-timer))
     (setq ar/recentf-flush-timer
           (run-with-idle-timer 300 t #'ar/recentf-save-silently))))
@@ -389,8 +390,10 @@ pick up updated store derivations."
 
 (use-package electric
   :init
-  (setq-default electric-indent-chars (append '(?\n ?\^?)
-                                              electric-indent-chars)))
+  (dolist (ch '(?\n ?\^?))
+    (unless (memq ch (default-value 'electric-indent-chars))
+      (setq-default electric-indent-chars
+                    (cons ch (default-value 'electric-indent-chars))))))
 
 (use-package paren
   :custom
@@ -426,10 +429,13 @@ pick up updated store derivations."
   (display-line-numbers-grow-only t)
   (display-line-numbers-type 'absolute)
   :config
-  (custom-set-faces
-   `(line-number ((t (:inherit shadow :foreground ,ar/color-base03))))
-   `(line-number-current-line
-     ((t (:inherit default :foreground ,ar/color-base0D :weight bold))))))
+  (set-face-attribute 'line-number nil
+                      :inherit 'shadow
+                      :foreground ar/color-base03)
+  (set-face-attribute 'line-number-current-line nil
+                      :inherit 'default
+                      :foreground ar/color-base0D
+                      :weight 'bold))
 
 (ar/define-large-file-guard display-line-numbers-mode)
 
@@ -439,8 +445,7 @@ pick up updated store derivations."
   (window-divider-default-right-width 1)
   (window-divider-default-bottom-width 1)
   :config
-  (custom-set-faces
-   `(window-divider ((t (:foreground ,ar/color-base02)))))
+  (set-face-attribute 'window-divider nil :foreground ar/color-base02)
   (window-divider-mode 1))
 
 (defun ar/hl-line-visual-exit-h ()
@@ -472,6 +477,12 @@ pick up updated store derivations."
   (add-hook 'evil-visual-state-exit-hook #'ar/hl-line-visual-exit-h)
   (global-hl-line-mode 1))
 
+(define-advice clean-buffer-list (:around (fn &rest args) silence-log)
+  "Suppress hourly `clean-buffer-list' spam in `*Messages*' and daemon logs."
+  (let ((inhibit-message t)
+        (message-log-max nil))
+    (apply fn args)))
+
 (use-package midnight
   :custom
   (clean-buffer-list-delay-general 1)
@@ -480,6 +491,7 @@ pick up updated store derivations."
   :config
   (setq midnight-period (* 60 60))
   (add-to-list 'clean-buffer-list-kill-never-buffer-names "*ahsan*")
+  (add-to-list 'clean-buffer-list-kill-never-regexps "\\` ")
   (unless noninteractive
     (midnight-mode 1)))
 

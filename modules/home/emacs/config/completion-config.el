@@ -9,13 +9,17 @@
 
 (defvar which-key-use-C-h-commands)
 (defvar xref-search-program)
+(defvar xref-show-xrefs-function)
+(defvar xref-show-definitions-function)
 
+(declare-function comint-completion-at-point "comint")
+(declare-function pcomplete-completions-at-point "pcomplete")
 (declare-function consult-narrow-help "consult")
 (declare-function consult--customize-put "consult")
 (declare-function corfu-quit "corfu")
 (declare-function grep-apply-setting "grep")
 (declare-function ar/dired-require-idle-h "completion-config")
-(declare-function ar/corfu-minibuffer-guard "completion-config")
+(declare-function ar/minibuffer-completion-in-region-h "completion-config")
 (declare-function ar/corfu-quit-before-save-a "completion-config")
 (declare-function ar/cape-history-local-h "completion-config")
 (declare-function ar/cape-file-local-h "completion-config")
@@ -222,7 +226,7 @@
         prefix-help-command #'embark-prefix-help-command)
   :config
   (add-to-list 'display-buffer-alist
-               '("\\`\\*Embark Collect \\(Live\\|Completions\\)\\*"
+               '("\\`\\*Embark \\(Collect\\|Live\\|Export\\)[: ]"
                  nil
                  (window-parameters (mode-line-format . none))))
   (setq embark-indicators
@@ -254,6 +258,7 @@
   (corfu-on-exact-match nil)
   (corfu-auto-delay 0.24)
   (corfu-auto-prefix 2)
+  (global-corfu-minibuffer nil)
   (global-corfu-modes '((not erc-mode
                              eshell-mode
                              circe-mode
@@ -273,16 +278,15 @@
   :config
   (keymap-unset corfu-map "RET")
 
-  (defun ar/corfu-minibuffer-guard ()
-    "Disable Corfu in the minibuffer and route CAPF to Vertico."
-    (setq-local corfu-auto nil)
-    (corfu-mode -1)
+  (defun ar/minibuffer-completion-in-region-h ()
+    "Route minibuffer `completion-in-region' to Consult/Vertico."
     (when (fboundp 'consult-completion-in-region)
       (setq-local completion-in-region-function #'consult-completion-in-region)))
   (defun ar/corfu-quit-before-save-a (&rest _)
     "Dismiss active Corfu popup before saving a buffer."
-    (corfu-quit))
-  (add-hook 'minibuffer-setup-hook #'ar/corfu-minibuffer-guard)
+    (when (bound-and-true-p completion-in-region-mode)
+      (corfu-quit)))
+  (add-hook 'minibuffer-setup-hook #'ar/minibuffer-completion-in-region-h)
   (add-hook 'evil-insert-state-exit-hook #'corfu-quit)
   (advice-add #'save-buffer :before #'ar/corfu-quit-before-save-a))
 
@@ -298,9 +302,10 @@
   :config
   (defalias 'ar/cape-file-in-string (cape-capf-inside-string #'cape-file))
   (defalias 'ar/cape-dabbrev-3 (cape-capf-prefix-length #'cape-dabbrev 3))
-  (add-hook 'completion-at-point-functions #'cape-elisp-block)
-  (add-hook 'completion-at-point-functions #'ar/cape-file-in-string)
-  (add-hook 'completion-at-point-functions #'ar/cape-dabbrev-3)
+  (setq cape-dabbrev-buffer-function #'ar/cape-dabbrev-buffers)
+  (add-hook 'completion-at-point-functions #'cape-elisp-block 20)
+  (add-hook 'completion-at-point-functions #'ar/cape-file-in-string 40)
+  (add-hook 'completion-at-point-functions #'ar/cape-dabbrev-3 90)
 
   (defun ar/cape-history-local-h ()
     "Complete from buffer-local history in comint/minibuffer buffers."
@@ -319,7 +324,7 @@
 (use-package yasnippet-capf
   :after (yasnippet corfu)
   :config
-  (add-to-list 'completion-at-point-functions #'yasnippet-capf))
+  (add-hook 'completion-at-point-functions #'yasnippet-capf 80))
 
 (use-package consult-yasnippet
   :defer t
@@ -337,13 +342,27 @@
   (and (buffer-live-p other-buffer)
        (< (buffer-size other-buffer) ar/dabbrev-buffer-scanning-size-limit)))
 
+(defun ar/cape-dabbrev-buffers ()
+  "Return live safe buffers eligible for `cape-dabbrev' scanning."
+  (let ((cur (current-buffer)))
+    (seq-filter
+     (lambda (buf)
+       (or (eq buf cur)
+           (and (ar/dabbrev-friend-buffer-p buf)
+                (not (member (buffer-name buf) (bound-and-true-p dabbrev-ignored-buffer-names)))
+                (not (seq-some (lambda (rx) (string-match-p rx (buffer-name buf)))
+                               (bound-and-true-p dabbrev-ignored-buffer-regexps)))
+                (with-current-buffer buf
+                  (not (apply #'derived-mode-p (bound-and-true-p dabbrev-ignored-buffer-modes)))))))
+     (buffer-list))))
+
 (use-package dabbrev
   :bind (("M-/" . dabbrev-completion)
          ("C-M-/" . dabbrev-expand))
   :custom
   (dabbrev-friend-buffer-function #'ar/dabbrev-friend-buffer-p)
   (dabbrev-upcase-means-case-search t)
-  (dabbrev-check-other-buffers nil)
+  (dabbrev-check-other-buffers t)
   :config
   (setq dabbrev-ignored-buffer-names '("*Messages*"
                                        "*scratch*"

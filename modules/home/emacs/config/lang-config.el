@@ -50,6 +50,12 @@
   (TeX-source-correlate-mode t)
   (TeX-source-correlate-start-server nil)
   (TeX-PDF-mode t)
+  (TeX-view-program-list
+   '(("Zathura"
+      ("zathura %o"
+       (mode-io-correlate
+        " --synctex-forward %n:0:\"%b\" -x \"emacsclient --no-wait +%{line} '%{input}'\""))
+      "zathura")))
   (TeX-view-program-selection '((output-pdf "Zathura")))
   (reftex-plug-into-AUCTeX t)
   :config
@@ -86,20 +92,19 @@
   :after markdown-ts-mode
   :commands (markdown-ts-toc-generate))
 
-;; nix (matches nix-dots's alejandra formatter)
+;; nix (matches nix-dots's alejandra formatter; `nixd' provides NixOS options via Eglot)
 (use-package nix-mode
+  :defer t)
+
+(use-package nix-format
   :defer t
   :custom
-  (nix-nixfmt-bin "alejandra"))
+  (nix-nixfmt-bin "alejandra")
+  (nix-nixfmt-args '("--quiet" "-")))
 
 (use-package nix-update
   :defer t
   :commands (nix-update-fetch))
-
-(use-package nixos-options
-  :defer t
-  :commands (nixos-options-get-documentation-for-option
-             nixos-options-get-option-by-name))
 
 (use-package nix-ts-mode
   :if (treesit-available-p)
@@ -135,7 +140,9 @@
 
 (use-package python-pytest
   :defer t
-  :commands (python-pytest python-pytest-file python-pytest-function)
+  :commands (python-pytest
+             python-pytest-file
+             python-pytest-run-def-or-class-at-point)
   :custom
   (python-pytest-executable "pytest"))
 

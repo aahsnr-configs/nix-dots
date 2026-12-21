@@ -24,6 +24,7 @@
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 
 (require 'subr-x)
+(require 'nix-env nil t)
 
 (declare-function corfu-quit "corfu")
 (declare-function eldoc-display-in-buffer "eldoc")
@@ -313,9 +314,13 @@
                             (current-buffer) (point))))
     (ar/eldoc-popup-hide)))
 
-(defun ar/eldoc-popup--on-window-change (&rest _)
-  "Dismiss the ElDoc child-frame when window or frame selection changes."
-  (ar/eldoc-popup-hide))
+(defun ar/eldoc-popup--on-window-change (&optional frame)
+  "Dismiss the ElDoc child-frame when selection leaves the anchor frame/window."
+  (when (and ar/eldoc-popup--anchor
+             (not (and frame (frame-parent frame)))
+             (not (and (eq (selected-frame) (nth 0 ar/eldoc-popup--anchor))
+                       (eq (selected-window) (nth 1 ar/eldoc-popup--anchor)))))
+    (ar/eldoc-popup-hide)))
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/eldoc-popup--show (parent docs)
@@ -342,14 +347,14 @@
              (frame-resize-pixelwise t)
              (window-min-height 1)
              (window-min-width 1))
-        (set-window-start win (point-min))
+        (set-window-start win 1)
         ;; Measure wrapped text pixel bounds while frame is invisible to avoid
         ;; GTK redraw flicker and ensure wrapping uses `max-text-w'.
         (when (frame-visible-p frame)
           (make-frame-invisible frame))
         (set-frame-size frame (+ max-text-w margin-px) max-text-h t)
         (pcase-let* ((`(,raw-w . ,raw-h)
-                      (window-text-pixel-size win (point-min) (point-max)
+                      (window-text-pixel-size win nil nil
                                               max-text-w max-text-h))
                      (content-w (max (* cw ar/eldoc-popup-min-width)
                                      (min max-text-w (+ raw-w cw))))
@@ -449,8 +454,11 @@ displays DOCS in a PGTK child-frame on graphic frames or `*eldoc*' on TTY."
           (eldoc-doc-buffer t)
         (message "No documentation at point")))
      ((null docs)
-      (when (ar/eldoc-popup--visible-p (selected-frame))
-        (ar/eldoc-popup-hide (selected-frame))))
+      (if (ar/eldoc-popup--visible-p (selected-frame))
+          (ar/eldoc-popup-hide (selected-frame))
+        (setq ar/eldoc-popup--anchor nil)
+        (ar/eldoc-popup--uninstall-hooks))
+      (message "No documentation at point"))
      (t
       (let* ((parent (selected-frame))
              (win (selected-window))

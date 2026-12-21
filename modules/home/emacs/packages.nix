@@ -15,7 +15,6 @@
     # Core (gcmh intentionally omitted on emacs-igc-pgtk)
     "compat"
     "nerd-icons"
-    "posframe"
     "general"
 
     # Editor: Evil stack, AST/multi-cursor, editing aids
@@ -154,7 +153,6 @@
     "cdlatex"
     "nix-mode"
     "nix-update"
-    "nixos-options"
     "nix-ts-mode"
     "pip-requirements"
     "python-pytest"

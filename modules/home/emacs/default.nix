@@ -169,15 +169,15 @@ in {
       nixd
       poppler-utils
       python3Packages.jupytext
+      rsync
       texlab
+      vips
       wl-clipboard
       zstd
     ]);
 
   programs.emacs = {
     enable = true;
-    # Emacs IGC (MPS incremental GC) + Pure GTK (native Wayland), pulled directly
-    # from emacs-overlay's own package output so it hits nix-community.cachix.org.
     package = inputs.emacs-overlay.packages.${pkgs.stdenv.hostPlatform.system}.emacs-igc-pgtk;
 
     overrides = final: prev:
@@ -199,13 +199,11 @@ in {
     enable = true;
     startWithUserSession = "graphical";
     client.enable = true;
-    # Generates a clean, space-free emacsclient wrapper and exports it as $EDITOR.
     defaultEditor = true;
   };
 
   stylix.targets.emacs = {
     enable = true;
-    # Keep ar/setup-fonts (JetBrains Mono + Symbols Nerd Font Mono + Noto Sans symbol fallbacks)
     fonts.enable = false;
   };
 

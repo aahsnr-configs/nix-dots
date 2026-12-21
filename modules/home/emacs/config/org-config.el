@@ -44,9 +44,6 @@
         org-publish-timestamp-directory (ar/var-file "org/timestamps/")
         org-id-locations-file (ar/var-file "org/id-locations"))
 
-(with-eval-after-load 'org-persist
-  (setq org-persist-directory (ar/var-file "org/persist/")))
-
 ;; Base directory for Org and Denote files, respecting XDG.
 (defvar ar/org-directory
   (let ((xdg-docs (getenv "XDG_DOCUMENTS_DIR")))
@@ -155,7 +152,6 @@
 (with-eval-after-load 'org
   (setopt org-list-allow-alphabetical t)
   (add-to-list 'org-file-apps '("\\.pdf\\'" . "zathura %s"))
-  (add-hook 'org-mode-hook #'visual-line-mode)
   (add-hook 'org-mode-hook #'ar/org-setup-yas-parents)
   (defun ar/org-babel-refresh-images ()
     "Refresh inline images or link previews after Babel execution."
@@ -480,17 +476,17 @@
              denote-wordcloud-list
              denote-wordcloud-list-by-frequency)
   :config
-  (custom-set-faces
-   `(denote-wordcloud-face-0 ((t (:foreground ,ar/color-base0D))))
-   `(denote-wordcloud-face-1 ((t (:foreground ,ar/color-base0A))))
-   `(denote-wordcloud-face-2 ((t (:foreground ,ar/color-base0B))))
-   `(denote-wordcloud-face-3 ((t (:foreground ,ar/color-base0C))))
-   `(denote-wordcloud-face-4 ((t (:foreground ,ar/color-base0E))))
-   `(denote-wordcloud-face-5 ((t (:foreground ,ar/color-base0F))))
-   `(denote-wordcloud-face-6 ((t (:foreground ,ar/color-base09))))
-   `(denote-wordcloud-face-7 ((t (:foreground ,ar/color-base08))))
-   `(denote-wordcloud-face-8 ((t (:foreground ,ar/color-base16))))
-   `(denote-wordcloud-face-9 ((t (:foreground ,ar/color-base12))))))
+  (dolist (spec `((denote-wordcloud-face-0 . ,ar/color-base0D)
+                  (denote-wordcloud-face-1 . ,ar/color-base0A)
+                  (denote-wordcloud-face-2 . ,ar/color-base0B)
+                  (denote-wordcloud-face-3 . ,ar/color-base0C)
+                  (denote-wordcloud-face-4 . ,ar/color-base0E)
+                  (denote-wordcloud-face-5 . ,ar/color-base0F)
+                  (denote-wordcloud-face-6 . ,ar/color-base09)
+                  (denote-wordcloud-face-7 . ,ar/color-base08)
+                  (denote-wordcloud-face-8 . ,ar/color-base16)
+                  (denote-wordcloud-face-9 . ,ar/color-base12)))
+    (set-face-attribute (car spec) nil :foreground (cdr spec))))
 
 (use-package consult-denote
   :after (consult denote)
@@ -588,18 +584,18 @@
     "Lazy load the babel package for LANG and register it."
     (cl-check-type lang (or symbol null))
     (when lang
-      (let* ((babel-lang
-              (if (string-prefix-p "jupyter-" (symbol-name lang))
+      (let* ((mapped-lang (or (cdr (assq lang ar/org-babel-mode-alist)) lang))
+             (babel-lang
+              (if (string-prefix-p "jupyter-" (symbol-name mapped-lang))
                   'jupyter
-                lang))
+                mapped-lang))
              (already-enabled
               (cdr (assq babel-lang org-babel-load-languages)))
              (loaded
               (if (eq babel-lang 'jupyter)
                   (require 'ob-jupyter nil t)
                 (unless already-enabled
-                  (or (require (intern (format "ob-%s" babel-lang)) nil t)
-                      (require babel-lang nil t))))))
+                  (require (intern (format "ob-%s" babel-lang)) nil t)))))
         (when loaded
           (if (eq babel-lang 'jupyter)
               (setq org-babel-load-languages
@@ -645,8 +641,9 @@
 
 (defun ar/org-src-simplify-buffer-name (org-buffer-name lang)
   "Simplify Org source edit buffer names while keeping them unique per buffer."
-  (if (and (boundp 'org-src--source-type)
-           (eq org-src--source-type 'example))
+  (if (and (derived-mode-p 'org-mode)
+           (fboundp 'org-element-at-point)
+           (eq (org-element-type (org-element-at-point)) 'example-block))
       (format "*Org Example[%s]*" org-buffer-name)
     (format "*Src %s[%s]*" (or lang "text") org-buffer-name)))
 
@@ -658,6 +655,7 @@
 (autoload 'denote-rename-file-keywords "denote" nil t)
 (autoload 'denote-dired "denote" nil t)
 (autoload 'denote-sequence-reparent "denote-sequence" nil t)
+(autoload 'denote-explore-random-signature "denote-explore" nil t)
 (autoload 'list-denotes "denote-menu" nil t)
 
 ;; Denote notes leader tree (SPC n).
@@ -782,10 +780,6 @@
    "c i" '(org-clock-in :wk "Clock in")
    "c o" '(org-clock-out :wk "Clock out")
    "c r" '(org-clock-report :wk "Clock report")))
-
-(when (locate-library "org-src-context")
-  (with-eval-after-load 'org
-    (require 'org-src-context)))
 
 (use-package org-timegrid
   :bind ("C-c a c" . org-timegrid-week)

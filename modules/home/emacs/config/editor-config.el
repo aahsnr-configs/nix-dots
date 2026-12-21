@@ -22,6 +22,7 @@
 (declare-function evil-define-key* "evil-core")
 (declare-function evil-set-command-properties "evil-common")
 (declare-function embrace-add-pair "embrace")
+(declare-function treesit-ready-p "treesit")
 (declare-function treesit-thing-next "treesit")
 (declare-function treesit-thing-prev "treesit")
 (declare-function yas-reload-all "yasnippet")
@@ -31,7 +32,7 @@
 (declare-function ar/jinx-mode-maybe "editor-config")
 (declare-function ar/jinx-personal-words-h "editor-config")
 (declare-function ar/yas-reload-snippets-on-save "editor-config")
-(declare-function evil-multiedit-default-keybinds "evil-multiedit")
+(declare-function evil-ex-define-cmd "evil-ex")
 (declare-function ar/evil-avy-goto-char-2 "editor-config")
 (declare-function ar/evil-avy-goto-line "editor-config")
 (declare-function ar/evil-avy-goto-char-timer "editor-config")
@@ -334,21 +335,38 @@
        (file-writable-p buffer-file-name)
        (verify-visited-file-modtime (current-buffer))))
 
+(defvar ar/save-buffers-timer nil
+  "Idle timer deferring auto-save outside redisplay.")
+
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/save-modified-local-buffers (&optional frame)
-  "Silently save modified local writable file buffers, skipping popups/child-frames."
+  "Silently save modified local file buffers, skipping popups and child-frames."
+  (setq ar/save-buffers-timer nil)
   (let ((target (or frame (selected-frame))))
-    (unless (or noninteractive
-                (active-minibuffer-window)
-                (frame-parent target)
-                (and (fboundp 'ar/popup-p)
-                     (ar/popup-p (frame-selected-window target))))
-      (dolist (buf (buffer-list))
-        (with-current-buffer buf
-          (when (and (buffer-modified-p)
-                     (ar/auto-save-local-buffer-p))
-            (let ((inhibit-message t))
-              (save-buffer))))))))
+    (when (frame-live-p target)
+      (unless (or noninteractive
+                  (active-minibuffer-window)
+                  (frame-parent target)
+                  (and (fboundp 'evil-insert-state-p)
+                       (evil-insert-state-p))
+                  (and (fboundp 'ar/popup-p)
+                       (ar/popup-p (frame-selected-window target))))
+        (dolist (buf (buffer-list))
+          (with-current-buffer buf
+            (when (and (buffer-modified-p)
+                       (ar/auto-save-local-buffer-p))
+              (let ((inhibit-message t)
+                    (message-log-max nil)
+                    (save-silently t))
+                (save-buffer)))))))))
+
+(defun ar/schedule-save-modified-local-buffers (&optional frame)
+  "Schedule `ar/save-modified-local-buffers' outside redisplay."
+  (unless noninteractive
+    (when (timerp ar/save-buffers-timer)
+      (cancel-timer ar/save-buffers-timer))
+    (setq ar/save-buffers-timer
+          (run-with-idle-timer 0 nil #'ar/save-modified-local-buffers frame))))
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (defun ar/save-on-focus-out ()
@@ -360,7 +378,7 @@
         auto-save-visited-predicate #'ar/auto-save-local-buffer-p)
 (unless noninteractive
   (auto-save-visited-mode 1))
-(add-hook 'window-selection-change-functions #'ar/save-modified-local-buffers)
+(add-hook 'window-selection-change-functions #'ar/schedule-save-modified-local-buffers)
 (add-function :after after-focus-change-function #'ar/save-on-focus-out)
 
 (setq delete-pair-blink-delay 0.1
@@ -465,12 +483,29 @@
     (add-to-list 'which-key-replacement-alist
                  '(("" . "\\`+?evil-textobj-tree-sitter-function--\\(.*\\)\\(?:\\.inner\\|\\.outer\\)") . (nil . "\\1")))))
 
+(defconst ar/evil-ts-obj-mode-lang-alist
+  '((python-mode . python)
+    (python-ts-mode . python)
+    (sh-mode . bash)
+    (bash-ts-mode . bash)
+    (c-mode . c)
+    (c-ts-mode . c)
+    (c++-mode . cpp)
+    (c++-ts-mode . cpp)
+    (rust-mode . rust)
+    (rust-ts-mode . rust)
+    (nix-mode . nix)
+    (nix-ts-mode . nix)
+    (yaml-mode . yaml)
+    (yaml-ts-mode . yaml))
+  "Major modes supported by `evil-ts-obj' mapped to their tree-sitter grammar.")
+
 (defun ar/evil-ts-obj-maybe-enable ()
-  "Enable `evil-ts-obj-mode' in prog modes, excluding Lisp/Makefile/snippet/ron."
-  (unless (derived-mode-p
-           'emacs-lisp-mode 'lisp-interaction-mode 'lisp-mode
-           'makefile-mode 'makefile-ts-mode 'snippet-mode 'ron-mode)
-    (evil-ts-obj-mode)))
+  "Enable `evil-ts-obj-mode' only for modes supported by `evil-ts-obj'."
+  (when-let* (((treesit-available-p))
+              (lang (cdr (assq major-mode ar/evil-ts-obj-mode-lang-alist)))
+              ((treesit-ready-p lang t)))
+    (evil-ts-obj-mode 1)))
 
 (use-package evil-ts-obj
   :defer t
@@ -489,8 +524,11 @@
              evil-ts-obj-clone-before-dwim
              evil-ts-obj-slurp
              evil-ts-obj-barf)
-  :hook ((prog-mode . ar/evil-ts-obj-maybe-enable)
-         ((LaTeX-mode markdown-ts-mode yaml-ts-mode) . evil-ts-obj-mode)))
+  :hook (((python-base-mode sh-mode bash-ts-mode
+           c-mode c-ts-mode c++-mode c++-ts-mode
+           rust-mode rust-ts-mode nix-mode nix-ts-mode
+           yaml-mode yaml-ts-mode)
+          . ar/evil-ts-obj-maybe-enable)))
 
 (ar/define-large-file-guard evil-ts-obj-mode)
 
@@ -606,11 +644,14 @@
                       (avy-goto-word-1 . avy-order-closest)))
   (avy-timeout-seconds 0.3)
   :config
-  (custom-set-faces
-   `(avy-lead-face-0 ((t (:background ,ar/color-base0D :foreground ,ar/color-base00 :weight bold))))
-   `(avy-lead-face-1 ((t (:background ,ar/color-base09 :foreground ,ar/color-base00 :weight bold))))
-   `(avy-lead-face-2 ((t (:background ,ar/color-base0B :foreground ,ar/color-base00 :weight bold))))
-   `(avy-lead-face ((t (:background ,ar/color-base0E :foreground ,ar/color-base00 :weight bold))))))
+  (set-face-attribute 'avy-lead-face-0 nil
+                      :background ar/color-base0D :foreground ar/color-base00 :weight 'bold)
+  (set-face-attribute 'avy-lead-face-1 nil
+                      :background ar/color-base09 :foreground ar/color-base00 :weight 'bold)
+  (set-face-attribute 'avy-lead-face-2 nil
+                      :background ar/color-base0B :foreground ar/color-base00 :weight 'bold)
+  (set-face-attribute 'avy-lead-face nil
+                      :background ar/color-base0E :foreground ar/color-base00 :weight 'bold))
 
 (use-package evil-easymotion
   :after evil
@@ -631,7 +672,7 @@
   (evilem-default-keybindings "gs")
   (define-key evilem-map "s" #'ar/evil-avy-goto-char-2)
   (define-key evilem-map "l" #'ar/evil-avy-goto-line)
-  (define-key evilem-map "SPC" #'ar/evil-avy-goto-char-timer))
+  (define-key evilem-map (kbd "SPC") #'ar/evil-avy-goto-char-timer))
 
 (use-package evil-snipe
   :after evil
@@ -645,9 +686,10 @@
   (evil-snipe-spillover-scope 'whole-buffer)
   (evil-snipe-tab-increment t)
   :config
-  (custom-set-faces
-   `(evil-snipe-first-match-face ((t (:foreground ,ar/color-base0D :underline t))))
-   `(evil-snipe-matches-face ((t (:foreground ,ar/color-base0E :underline t)))))
+  (set-face-attribute 'evil-snipe-first-match-face nil
+                      :foreground ar/color-base0D :underline t)
+  (set-face-attribute 'evil-snipe-matches-face nil
+                      :foreground ar/color-base0E :underline t)
   (dolist (mode '(dirvish-directory-view-mode
                   dirvish-mode
                   git-timemachine-mode
@@ -730,9 +772,9 @@
              evil-multiedit-abort
              evil-multiedit-toggle-or-restrict-region)
   :config
-  (custom-set-faces
-   `(iedit-occurrence ((t (:background ,ar/color-base0E :foreground ,ar/color-base00)))))
-  (evil-multiedit-default-keybinds))
+  (set-face-attribute 'iedit-occurrence nil
+                      :background ar/color-base0E :foreground ar/color-base00)
+  (evil-ex-define-cmd "ie[dit]" #'evil-multiedit-ex-match))
 
 (general-define-key
  :states '(normal visual)
@@ -798,14 +840,16 @@ tramp ssh json yaml toml dap ast"
        ((eq ar/jinx-module-ok t)
         (jinx-mode 1)))))
   (add-hook 'text-mode-hook #'ar/jinx-mode-maybe)
+  (defvar jinx-dir-local-words)
   (defun ar/jinx-personal-words-h ()
-    "Inject the personal vocabulary into prose buffers."
-    (setq-local jinx-local-words ar/jinx-personal-words))
-  (dolist (mode '(org-mode
-                  LaTeX-mode
-                  markdown-ts-mode
-                  text-mode))
-    (add-hook (intern (format "%s-hook" mode)) #'ar/jinx-personal-words-h))
+    "Merge personal vocabulary into `jinx-dir-local-words'."
+    (setq-local jinx-dir-local-words
+                (if (and (boundp 'jinx-dir-local-words)
+                         (stringp jinx-dir-local-words)
+                         (not (string-empty-p jinx-dir-local-words)))
+                    (concat jinx-dir-local-words " " ar/jinx-personal-words)
+                  ar/jinx-personal-words)))
+  (add-hook 'text-mode-hook #'ar/jinx-personal-words-h)
   :custom
   (jinx-languages "en_US")
   :config

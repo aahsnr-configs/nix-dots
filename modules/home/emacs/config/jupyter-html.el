@@ -364,11 +364,6 @@ Optional _ARG satisfies Org 9.4+'s 2-argument `:follow' link protocol."
            (ar/jupyter-html--escape-html label))))
       (_ label))))
 
-(with-eval-after-load 'org
-  (org-link-set-parameters "jupyter-html"
-                           :follow #'ar/jupyter-html-open-file
-                           :export #'ar/jupyter-html-export-link))
-
 (with-eval-after-load 'jupyter-org-client
   ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
   (cl-defmethod jupyter-org-result :around ((_mime (eql :text/html)) content params)

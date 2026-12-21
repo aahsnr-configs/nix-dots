@@ -46,56 +46,27 @@
 (ar/define-large-file-guard hs-indentation-mode)
 (ar/define-large-file-guard vimish-fold-mode)
 
-;; Theme (load Stylix Flamingo Haze early, falling back to built-in `modus-vivendi').
+;; Theme (load Stylix Base24 palette early, falling back to built-in `modus-vivendi').
+(defvar base16-theme-256-color-source)
+(setq base16-theme-256-color-source 'colors)
 (if (require 'base16-stylix-theme nil t)
-    (progn
-      (setq base16-theme-256-color-source 'colors)
-      (load-theme 'base16-stylix t))
+    (load-theme 'base16-stylix t)
   (load-theme 'modus-vivendi t))
-
-;; (use-package doom-themes
-;;   :demand t
-;;   :custom
-;;   (doom-themes-enable-bold t)
-;;   (doom-themes-enable-italic t)
-;;   (doom-themes-treemacs-theme "doom-atom")
-;;   :config
-;;   (doom-themes-visual-bell-config)
-;;   (doom-themes-treemacs-config)
-;;   (doom-themes-org-config))
 
 (use-package solaire-mode
   :demand t
-  :hook ((change-major-mode ghostel-mode ghostel-compile-view-mode after-revert
+  :hook ((ghostel-mode ghostel-compile-view-mode after-revert
           ediff-prepare-buffer org-capture-mode)
          . turn-on-solaire-mode)
   :config
-  (custom-set-faces
-   `(solaire-default-face ((t (:inherit default :background ,ar/color-base01)))))
+  (set-face-attribute 'solaire-default-face nil
+                      :inherit 'default
+                      :background ar/color-base01)
+  (set-face-attribute 'solaire-hl-line-face nil
+                      :inherit 'hl-line
+                      :background ar/color-base02)
   (add-to-list 'solaire-mode-remap-alist '(ghostel-default . solaire-default-face))
   (solaire-global-mode +1))
-
-(defun ar/posframe-poshandler-frame-center-near-bottom (info)
-  "Center INFO's posframe horizontally, positioned near the parent frame bottom."
-  (let ((parent-width (plist-get info :parent-frame-width))
-        (parent-height (plist-get info :parent-frame-height))
-        (posframe-width (plist-get info :posframe-width))
-        (posframe-height (plist-get info :posframe-height))
-        (font-height (plist-get info :font-height)))
-    (cons (/ (- parent-width posframe-width) 2)
-          (- parent-height posframe-height (* 2 font-height)))))
-
-(use-package posframe
-  :defer t
-  :custom-face
-  (child-frame-border ((t (:inherit region))))
-  :config
-  (with-no-warnings
-    (defun ar/posframe--isolate-fringe (&rest _)
-      (when (and (boundp 'posframe--frame)
-                 (frame-live-p posframe--frame))
-        (set-face-background 'fringe nil posframe--frame)))
-    (advice-add 'posframe--create-posframe :after #'ar/posframe--isolate-fringe)))
 
 (use-package nerd-icons
   :demand t
@@ -103,15 +74,22 @@
   (nerd-icons-font-family "Symbols Nerd Font Mono")
   (nerd-icons-color-icons t))
 
-;; Global typography (re-applied on daemon client frames).
+;; Global typography (base faces set once so `global-text-scale-adjust' survives
+;; new daemon frames; fontset fallbacks applied per top-level GUI frame).
+(defvar ar/fonts-initialized-p nil
+  "Non-nil once baseline typography faces have been applied.")
+
 (defun ar/setup-fonts (&optional frame)
   "Apply typography, baseline faces, and fontset fallbacks on GUI frames."
   (let ((target (or frame (selected-frame))))
-    (when (display-graphic-p target)
+    (when (and (display-graphic-p target)
+               (not (frame-parent target)))
       (with-selected-frame target
-        (set-face-attribute 'default nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
-        (set-face-attribute 'fixed-pitch nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
-        (set-face-attribute 'variable-pitch nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
+        (unless ar/fonts-initialized-p
+          (set-face-attribute 'default nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
+          (set-face-attribute 'fixed-pitch nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
+          (set-face-attribute 'variable-pitch nil :font "JetBrainsMono Nerd Font" :height 125 :weight 'medium)
+          (setq ar/fonts-initialized-p t))
         (set-fontset-font t '(#x25A0 . #x25FF) "Noto Sans" target)
         (set-fontset-font t '(#x2600 . #x26FF) "Noto Sans" target)
         (set-fontset-font t '(#x2700 . #x27BF) "Noto Sans" target)))))
@@ -207,6 +185,7 @@
   :defer t
   :hook (prog-mode . indent-bars-mode)
   :custom
+  (indent-bars-treesit-support t)
   (indent-bars-treesit-scope '((python function_definition class_definition))))
 
 ;; Skip `indent-bars-mode' in batch and low-color TTY frames where ANSI names
@@ -223,10 +202,20 @@
 (setq truncate-string-ellipsis " ↴ ")
 
 ;; Unified folding dispatcher.
+(defun ar/vimish-fold-at-point-p ()
+  "Return non-nil when point is on a `vimish-fold' overlay."
+  (cl-some (lambda (ov)
+             (memq (overlay-get ov 'type)
+                   '(vimish-fold--folded vimish-fold--unfolded)))
+           (overlays-in (line-beginning-position)
+                        (min (point-max) (1+ (line-end-position))))))
+
 (defun ar/fold-toggle ()
   "Toggle code fold at point using the best available folding engine."
   (interactive)
-  (cond ((bound-and-true-p outline-minor-mode) (outline-cycle))
+  (cond ((and (fboundp 'vimish-fold-toggle) (ar/vimish-fold-at-point-p))
+         (vimish-fold-toggle))
+        ((bound-and-true-p outline-minor-mode) (outline-cycle))
         ((bound-and-true-p hs-minor-mode)
          (if (fboundp 'hs-cycle) (hs-cycle) (hs-toggle-hiding)))
         ((fboundp 'vimish-fold-toggle)
@@ -237,7 +226,9 @@
 (defun ar/fold-open ()
   "Open code fold at point."
   (interactive)
-  (cond ((bound-and-true-p outline-minor-mode) (outline-show-subtree))
+  (cond ((and (fboundp 'vimish-fold-unfold) (ar/vimish-fold-at-point-p))
+         (vimish-fold-unfold))
+        ((bound-and-true-p outline-minor-mode) (outline-show-subtree))
         ((bound-and-true-p hs-minor-mode) (hs-show-block))
         ((fboundp 'vimish-fold-unfold) (vimish-fold-unfold))
         (t (user-error "No foldable region at point"))))
@@ -245,7 +236,9 @@
 (defun ar/fold-close ()
   "Close code fold at point."
   (interactive)
-  (cond ((bound-and-true-p outline-minor-mode) (outline-hide-subtree))
+  (cond ((and (fboundp 'vimish-fold-refold) (ar/vimish-fold-at-point-p))
+         (vimish-fold-refold))
+        ((bound-and-true-p outline-minor-mode) (outline-hide-subtree))
         ((bound-and-true-p hs-minor-mode) (hs-hide-block))
         ((fboundp 'vimish-fold-refold) (vimish-fold-refold))
         (t (user-error "No foldable region at point"))))
@@ -268,7 +261,7 @@
 
 (use-package hideshow
   :defer t
-  :hook ((prog-mode . hs-minor-mode)
+  :hook (((prog-mode yaml-ts-mode) . hs-minor-mode)
          ((python-base-mode yaml-ts-mode) . hs-indentation-mode))
   :commands (hs-minor-mode
              hs-indentation-mode
@@ -369,6 +362,11 @@
         (user-error "consult-ripgrep is not available")))))
 
 (use-package diff-hl
+  :commands (diff-hl-next-hunk
+             diff-hl-previous-hunk
+             diff-hl-stage-current-hunk
+             diff-hl-revert-hunk
+             diff-hl-show-hunk)
   :hook ((after-init . global-diff-hl-mode)
          (dired-mode . diff-hl-dired-mode)
          (magit-post-refresh . diff-hl-magit-post-refresh))
@@ -389,10 +387,9 @@
            ((eq type 'change) 'ar-diff-hl-bmp-modify)
            (t 'ar-diff-hl-bmp-insert))))
   (unless noninteractive
-    (custom-set-faces
-     `(diff-hl-insert ((t (:foreground ,ar/color-base0B :background unspecified))))
-     `(diff-hl-change ((t (:foreground ,ar/color-base0A :background unspecified))))
-     `(diff-hl-delete ((t (:foreground ,ar/color-base08 :background unspecified)))))))
+    (set-face-attribute 'diff-hl-insert nil :foreground ar/color-base0B :background 'unspecified)
+    (set-face-attribute 'diff-hl-change nil :foreground ar/color-base0A :background 'unspecified)
+    (set-face-attribute 'diff-hl-delete nil :foreground ar/color-base08 :background 'unspecified)))
 
 ;;; Rule-based popup window manager (Doom :ui popup port).
 
@@ -410,7 +407,6 @@
     ("^\\*Async Shell Command\\*$" :size 0.25 :select nil :quit t)
     ("^\\*Shell Command Output\\*$" :size 0.25 :select nil :quit t)
     ("^\\*Pp .*Output\\*$"     :size 0.30 :select t :quit t)
-    ("^\\*transient"           :size 0.35 :select t :quit t)
     ("^\\*envrc"               :size 0.20 :select nil :quit t)
     ("^\\*Local variables\\*$" :size 0.20 :select nil :quit t)
     (help-mode                 :size 0.40 :select t   :quit t)
@@ -426,11 +422,33 @@
     (occur-mode                :size 0.35 :select t   :quit t)
     (flymake-diagnostics-buffer-mode :size 0.35 :select t :quit t)
     (flymake-project-diagnostics-mode :size 0.35 :select t :quit t)
-    ("^\\*Embark \\(Collect\\|Live\\|Export\\):.*\\*$" :size 0.35 :select t :quit t)
+    ("^\\*Embark \\(Collect\\|Live\\|Export\\)[: ].*\\*$" :size 0.35 :select t :quit t)
     ("^\\*Org Select\\*$"      :size 0.30 :select t :quit t)
     ("^\\*Org-Babel Error Output\\*$" :size 0.30 :select nil :quit t)
     ("^\\*Org Export Dispatcher\\*$"  :size 0.30 :select t :quit t)
     ("^\\*Org Note\\*$"        :size 0.30 :select t :quit t)
+    ("^\\*Capture"             :ignore t)
+    ("^\\*Org Agenda"          :ignore t)
+    ("^\\*Org Time Grid\\*$"   :ignore t)
+    ("^\\*Src "                :ignore t)
+    ("^\\*Org Example"         :ignore t)
+    ("^\\*doom\\*\\'"          :ignore t)
+    ("^\\*scratch\\*\\'"       :ignore t)
+    ("^\\*Ibuffer\\*$"         :ignore t)
+    ("^\\*ahsan\\*\\'"         :ignore t)
+    ("^\\*Gemini"              :ignore t)
+    ("^\\*agent-shell"         :ignore t)
+    (agent-shell-mode          :ignore t)
+    ("^\\*ielm\\*$"            :ignore t)
+    (inferior-emacs-lisp-mode  :ignore t)
+    ("^\\*emjupy traceback\\*$" :size 0.35 :select t :quit t)
+    ("^\\*emjupy status\\*$"    :size 0.35 :select t :quit t)
+    ("^\\*emjupy variables\\*$" :size 0.35 :select nil :quit t)
+    ("^\\*emjupy"              :ignore t)
+    ("^\\*dape-"               :ignore t)
+    (dape-repl-mode            :ignore t)
+    (ghostel-mode              :ignore t)
+    (ghostel-compile-view-mode :ignore t)
     ("^\\*jupyter-repl"        :size 0.35 :select t :quit nil)
     (comint-mode               :size 0.30 :select t :quit nil)
     (inferior-python-mode      :size 0.30 :select t :quit nil)
@@ -443,22 +461,6 @@
     ("^\\*vc-.*\\*$"           :size 0.40 :select t :quit t)
     ("^\\*diff-hl\\*$"         :size 0.30 :select t :quit t)
     (profiler-report-mode      :size 0.40 :select t :quit t)
-    ("^\\*Capture"             :ignore t)
-    ("^\\*Org Agenda"          :ignore t)
-    ("^\\*Src "                :ignore t)
-    ("^\\*Org Example"         :ignore t)
-    ("^\\*doom\\*\\'"          :ignore t)
-    ("^\\*scratch\\*\\'"       :ignore t)
-    ("^\\*Ibuffer\\*$"         :ignore t)
-    ("^\\*ahsan\\*\\'"         :ignore t)
-    ("^\\*Gemini"              :ignore t)
-    ("^\\*agent-shell"         :ignore t)
-    ("^\\*ielm\\*$"            :ignore t)
-    ("^\\*emjupy traceback\\*$" :size 0.35 :select t :quit t)
-    ("^\\*emjupy status\\*$"    :size 0.35 :select t :quit t)
-    ("^\\*emjupy variables\\*$" :size 0.35 :select nil :quit t)
-    ("^\\*dape-"               :ignore t)
-    ("^\\*emjupy"              :ignore t)
     ("^\\*"                    :size 0.30 :select nil :quit t))
   "Ordered popup rules: (MATCHER . PLIST)."
   :type '(repeat sexp)
@@ -542,11 +544,21 @@
         (mode-line-invisible-mode -1))
       (kill-local-variable 'ar/popup--hide-modeline-was-active))))
 
+(defun ar/popup--dismiss-window (window)
+  "Disable `ar/popup-buffer-mode' in WINDOW's buffer and bury WINDOW."
+  (when (window-live-p window)
+    (let ((buf (window-buffer window)))
+      (when (buffer-live-p buf)
+        (with-current-buffer buf
+          (when (bound-and-true-p ar/popup-buffer-mode)
+            (ar/popup-buffer-mode -1)))))
+    (quit-restore-window window 'bury)))
+
 (defun ar/popup-quit ()
   "Quit the current popup window and restore the previous window."
   (interactive)
   (if (and (ar/popup-p) (window-parameter (selected-window) 'popup-quit))
-      (quit-restore-window (selected-window) 'bury)
+      (ar/popup--dismiss-window (selected-window))
     (call-interactively #'keyboard-quit)))
 
 (defun ar/popup-toggle ()
@@ -554,7 +566,7 @@
   (interactive)
   (cond
    ((ar/popup-p)
-    (quit-restore-window (selected-window) 'bury))
+    (ar/popup--dismiss-window (selected-window)))
    ((catch 'found
       (dolist (win (window-list))
         (when (ar/popup-p win)
@@ -570,7 +582,7 @@
   (interactive)
   (dolist (win (window-list))
     (when (ar/popup-p win)
-      (quit-restore-window win 'bury))))
+      (ar/popup--dismiss-window win))))
 
 (defun ar/popup-close-on-quit (&rest _)
   "Close the topmost popup window on `C-g'."
@@ -582,7 +594,7 @@
       (when (and (window-live-p win)
                  (not (eq win (selected-window)))
                  (window-parameter win 'popup-quit))
-        (quit-restore-window win 'bury)))))
+        (ar/popup--dismiss-window win)))))
 
 (defvar ar/popup--alist-entry nil
   "The display-buffer-alist entry installed by `ar/popup-global-mode'.")
@@ -610,11 +622,11 @@
 (defun ar/popup--match-p (buffer &optional _alist)
   "Display-buffer condition: non-nil when BUFFER has a popup rule."
   (when (stringp buffer)
-    (setq buffer (get-buffer buffer)))
+    (setq buffer (or (get-buffer buffer) buffer)))
   (let ((rule (ar/popup--rule-for buffer)))
     (and rule
          (not (plist-get (cdr rule) :ignore))
-         (not (minibufferp buffer))
+         (not (and (bufferp buffer) (minibufferp buffer)))
          (not (bound-and-true-p vertico--input)))))
 
 (unless noninteractive
@@ -710,12 +722,17 @@
                   (manual . 1)))))
 
 (defun ar/dashboard-center-visible (&rest args)
-  "Refresh the visible dashboard on the affected frame after a resize."
-  (let* ((frame (or (car args) (selected-frame)))
-         (window (get-buffer-window dashboard-buffer-name frame)))
-    (when (window-live-p window)
-      (with-selected-window window
-        (dashboard-insert-startupify-lists t)))))
+  "Refresh the visible dashboard on the affected frame after a real resize."
+  (unless (active-minibuffer-window)
+    (let ((frame (or (car args) (selected-frame))))
+      (when (frame-live-p frame)
+        (let ((window (get-buffer-window dashboard-buffer-name frame)))
+          (when (window-live-p window)
+            (let ((size (cons (window-width window) (window-height window))))
+              (unless (equal size (window-parameter window 'ar/dashboard-last-size))
+                (set-window-parameter window 'ar/dashboard-last-size size)
+                (with-selected-window window
+                  (dashboard-insert-startupify-lists t))))))))))
 
 (defconst ar/dashboard-banner
   (mapconcat
@@ -764,8 +781,8 @@
      dashboard-insert-newline
      doom-dashboard-insert-homepage-footer))
   :config
-  (custom-set-faces
-   `(dashboard-text-banner ((t (:foreground ,ar/color-base0D :weight bold))))))
+  (set-face-attribute 'dashboard-text-banner nil
+                      :foreground ar/color-base0D :weight 'bold))
 
 (use-package doom-dashboard
   :after dashboard

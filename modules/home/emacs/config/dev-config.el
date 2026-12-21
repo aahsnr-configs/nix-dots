@@ -36,7 +36,8 @@
 ;; Language servers: built-in Eglot + refactor + consult-eglot.
 (defcustom ar/eglot-excluded-modes
   '(emacs-lisp-mode lisp-interaction-mode lisp-mode
-                    makefile-mode makefile-ts-mode snippet-mode ron-mode)
+                    makefile-mode makefile-ts-mode snippet-mode ron-mode
+                    qml-ts-mode json-ts-mode mhtml-ts-mode)
   "Major modes in which Eglot auto-start is never attempted."
   :type '(repeat symbol)
   :group 'ar)
@@ -54,13 +55,12 @@
 (use-package eglot
   :defer t
   :commands (eglot eglot-ensure
-                   eglot-code-actions
                    eglot-find-declaration
                    eglot-find-typeDefinition
                    eglot-find-implementation
                    eglot-inlay-hints-mode
                    eglot-semantic-tokens-mode)
-  :hook ((prog-mode . ar/eglot-ensure-maybe)
+  :hook (((prog-mode LaTeX-mode markdown-ts-mode) . ar/eglot-ensure-maybe)
          (eglot-managed-mode . ar/eglot-completion-orderless))
   :preface
   ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
@@ -109,7 +109,7 @@
 
 ;; Assisted-by: Antigravity:gemini-4-neon (2026-12-16)
 (define-advice flymake--update-current-eol-overlay (:before-while (&rest _) manual-only)
-  "Suppress automatic inline display; dismiss an open overlay after leaving its line."
+  "Suppress automatic inline display; clear overlay after leaving its line."
   (if ar/flymake--manual-inline-request
       t
     (when (and (bound-and-true-p flymake--eol-current-overlay)
@@ -148,7 +148,6 @@
              flymake-start)
   :hook (prog-mode . flymake-mode)
   :custom
-  (flymake-show-diagnostics-at-end-of-line nil)
   (flymake-inline-diagnostics '((current-line . fancy) (t . nil))))
 
 ;; Python: interpreter and indentation.
@@ -199,7 +198,7 @@
   :defer t
   :commands (dape dape-breakpoint-toggle dape-breakpoint-log dape-breakpoint-expression
                   dape-continue dape-next dape-step-in dape-step-out dape-restart dape-kill
-                  dape-pause dape-disconnect dape-evaluate-expression dape-repl dape-info
+                  dape-pause dape-disconnect-quit dape-evaluate-expression dape-repl dape-info
                   dape-quit)
   :custom
   (dape-buffer-window-arrangement 'gud)

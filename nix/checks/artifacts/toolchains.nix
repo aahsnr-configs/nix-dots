@@ -67,6 +67,15 @@
     (unless (featurep 'mps)
       (error "Expected MPS/IGC-enabled Emacs"))
 
+    ;; Cold-boot autoload checks (before requiring deferred packages).
+    (dolist (fn '(denote-explore-random-signature
+                  diff-hl-next-hunk
+                  diff-hl-previous-hunk
+                  diff-hl-stage-current-hunk
+                  diff-hl-revert-hunk))
+      (unless (fboundp fn)
+        (error "Missing cold-boot autoload: %s" fn)))
+
     (dolist (feat '(org
                     igc
                     elisp-mode
@@ -89,6 +98,7 @@
                     xref
                     flymake
                     eldoc-popup
+                    indent-bars
                     treemacs-scope))
       (require feat))
 
@@ -142,9 +152,26 @@
                   ar/jupyter-html-toggle-auto-open
                   ar/jupyter-html-stop-server
                   ar/jupyter-html-clean-cache
-                  httpd/jupyter-html))
+                  httpd/jupyter-html
+                  magit-refresh
+                  project-forget-zombie-projects
+                  dape-disconnect-quit
+                  python-pytest-run-def-or-class-at-point))
       (unless (fboundp fn)
         (error "Missing expected function: %s" fn)))
+
+    (unless (eq (lookup-key evilem-map (kbd "SPC")) #'ar/evil-avy-goto-char-timer)
+      (error "Expected `evilem-map' SPC to bind `ar/evil-avy-goto-char-timer'"))
+    (unless (bound-and-true-p indent-bars-treesit-support)
+      (error "Expected `indent-bars-treesit-support' to be enabled"))
+    (unless (plist-get (cdr (ar/popup--rule-for "*Org Time Grid*")) :ignore)
+      (error "Expected `*Org Time Grid*' popup rule to be :ignore t"))
+    (ignore (ar/popup--match-p "*nonexistent-popup-probe*"))
+    (unless (memq 'hs-minor-mode yaml-ts-mode-hook)
+      (error "Expected `hs-minor-mode' on `yaml-ts-mode-hook'"))
+    (unless (and (memq 'ar/eglot-ensure-maybe LaTeX-mode-hook)
+                 (memq 'ar/eglot-ensure-maybe markdown-ts-mode-hook))
+      (error "Expected `ar/eglot-ensure-maybe' on `LaTeX-mode-hook' and `markdown-ts-mode-hook'"))
 
     (dolist (sym '(flymake-inline-diagnostics
                    eglot-documentation-renderer
@@ -156,6 +183,64 @@
     (dolist (lang '(markdown markdown-inline json yaml html))
       (unless (treesit-language-available-p lang)
         (error "Missing tree-sitter grammar: %s" lang)))
+
+    ;; Major-mode activation matrix: zero hook crashes, zero warnings, scoped evil-ts-obj.
+    (dolist (spec '((python-ts-mode . t)
+                    (nix-ts-mode . t)
+                    (yaml-ts-mode . t)
+                    (bash-ts-mode . t)
+                    (c-ts-mode . t)
+                    (c++-ts-mode . t)
+                    (rust-ts-mode . t)
+                    (org-mode . nil)
+                    (markdown-ts-mode . nil)
+                    (json-ts-mode . nil)
+                    (LaTeX-mode . nil)
+                    (mhtml-ts-mode . nil)
+                    (css-ts-mode . nil)
+                    (qml-ts-mode . nil)
+                    (go-ts-mode . nil)
+                    (js-ts-mode . nil)
+                    (typescript-ts-mode . nil)
+                    (emacs-lisp-mode . nil)))
+      (let ((mode (car spec))
+            (want-ts-obj (cdr spec)))
+        (with-temp-buffer
+          (let ((before-warn (if (get-buffer "*Warnings*")
+                                 (with-current-buffer "*Warnings*" (point-max))
+                               0)))
+            (funcall mode)
+            (let ((after-warn (if (get-buffer "*Warnings*")
+                                  (with-current-buffer "*Warnings*" (point-max))
+                                0)))
+              (when (> after-warn before-warn)
+                (error "Mode %s emitted warnings: %s"
+                       mode
+                       (with-current-buffer "*Warnings*"
+                         (buffer-substring-no-properties before-warn after-warn)))))
+            (let ((got-ts-obj (and (boundp 'evil-ts-obj-mode)
+                                   (not (null evil-ts-obj-mode)))))
+              (unless (eq got-ts-obj want-ts-obj)
+                (error "Mode %s: expected evil-ts-obj-mode=%S, got %S"
+                       mode want-ts-obj got-ts-obj)))))))
+
+    ;; Popup routing: interactive full-window/drawer/GUD modes must be ignored.
+    (dolist (feat '(agent-shell ielm dape ghostel org-timegrid))
+      (require feat))
+    (dolist (spec '(("Gemini Agent @ smoke" . agent-shell-mode)
+                    ("Antigravity Agent @ smoke" . agent-shell-mode)
+                    ("*ielm*" . inferior-emacs-lisp-mode)
+                    ("*dape-repl*" . dape-repl-mode)
+                    ("*ghostel*" . ghostel-mode)
+                    ("*Org Time Grid*" . org-timegrid-mode)))
+      (let ((buf (get-buffer-create (car spec))))
+        (unwind-protect
+            (with-current-buffer buf
+              (ignore-errors (funcall (cdr spec)))
+              (when (ar/popup--match-p buf)
+                (error "Expected popup manager to ignore %s (%s)"
+                       (car spec) major-mode)))
+          (kill-buffer buf))))
 
     (message "EMACS_BATCH_OK (Emacs %s, Org %s)" emacs-version (org-version))
   '';
