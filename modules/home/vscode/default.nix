@@ -1,7 +1,7 @@
 # Declarative Visual Studio Code module for nix-dots (`aevora` & `zephyrus`).
 # Uses Home Manager's native `programs.vscode` (disable per-host via `programs.vscode.enable = lib.mkForce false`).
-# Extensions come from `inputs.nix-vscode-extensions` (except `debugpy`/`jupyter`, which
-# prefer NixOS-patched `pkgs.vscode-extensions`) and the `agy` CLI from `inputs.antigravity-nix`.
+# Extensions come from `inputs.nix-vscode-extensions` (with targeted NixOS ELF patches for
+# native-binary extensions in `extensions.nix`) and the `agy` CLI from `inputs.antigravity-flake`.
 {
   config,
   inputs,
@@ -10,15 +10,13 @@
   ...
 }: let
   system = pkgs.stdenv.hostPlatform.system;
-  antigravityCli = inputs.antigravity-nix.packages.${system}.google-antigravity-cli;
+  antigravityCli = inputs.antigravity-flake.packages.${system}.antigravity-cli;
 
+  # `pkgs.vscode` already injects Wayland Ozone + IME flags when `NIXOS_OZONE_WL=1`
+  # and `WAYLAND_DISPLAY` are set; only pass `--disable-telemetry` here so headless CLI
+  # invocations (`code --version`, etc.) stay clean and free of duplicate Wayland flags.
   vscodePackage = pkgs.vscode.override {
-    commandLineArgs = lib.concatStringsSep " " [
-      "--ozone-platform-hint=auto"
-      "--enable-wayland-ime"
-      "--wayland-text-input-version=3"
-      "--disable-telemetry"
-    ];
+    commandLineArgs = "--disable-telemetry";
   };
 in {
   programs.vscode = {
@@ -35,7 +33,7 @@ in {
       enableUpdateCheck = false;
       enableExtensionUpdateCheck = false;
       extensions = import ./extensions.nix {
-        inherit inputs pkgs;
+        inherit inputs lib pkgs;
         vscodeVersion = config.programs.vscode.package.version;
       };
       userSettings = import ./settings.nix {
@@ -46,10 +44,26 @@ in {
   };
 
   home = lib.mkIf config.programs.vscode.enable {
+    # Symlink the Nix-built `agy` CLI into `~/.gemini/bin/agy` so the VS Code
+    # `Google.google-antigravity` extension reuses it instead of downloading an unpatched binary.
     file.".gemini/bin/agy" = {
-      source = antigravityCli.unwrapped or "${antigravityCli}/bin/agy";
+      source = "${antigravityCli}/bin/agy";
       force = true;
     };
+
+    # When `antigravity-cli` changes in Nix, clear the extension's cached version sidecar
+    # (`agy.version.json` / `agy.next`) so `Google.google-antigravity` re-detects the new version.
+    activation.vscodeCleanAgySidecar = lib.hm.dag.entryAfter ["writeBoundary"] ''
+      agy_dir="${config.home.homeDirectory}/.gemini/bin"
+      stamp="$agy_dir/.nix-agy-store-path"
+      target="${antigravityCli}"
+      if [ -z "''${DRY_RUN:-}" ] && [ -d "$agy_dir" ]; then
+        if [ ! -f "$stamp" ] || [ "$(cat "$stamp" 2>/dev/null || true)" != "$target" ]; then
+          rm -f "$agy_dir/agy.version.json" "$agy_dir/agy.next"
+          printf '%s\n' "$target" > "$stamp"
+        fi
+      fi
+    '';
 
     sessionVariables = {
       NIXOS_OZONE_WL = lib.mkDefault "1";

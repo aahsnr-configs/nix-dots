@@ -1,8 +1,10 @@
 # Declarative VS Code extensions sourced from `inputs.nix-vscode-extensions`
-# scoped to the configured VS Code version, using `pkgs.vscode-extensions` only
-# for native-binary extensions (`jupyter`, `debugpy`) that need NixOS ELF patches.
+# (`targetPlatform=linux-x64` VSIXs scoped to the active VS Code version), with
+# targeted NixOS ELF/permission patches (`patchelf` + `chmod +x`) for extensions
+# that ship native binaries or `.node` addons.
 {
   inputs,
+  lib,
   pkgs,
   vscodeVersion ? pkgs.vscode.version,
 }: let
@@ -17,16 +19,26 @@
     then mpLatest.${pub}.${name}
     else throw "VS Code marketplace extension `${pub}.${name}` not found for VS Code ${vscodeVersion}";
 
-  # Prefer NixOS-patched nixpkgs build for native-binary extensions only when
-  # the active VS Code version matches nixpkgs's un-overlaid vscode version
-  # (falling back to version-matched nix-vscode-extensions when pkgs/lock.json
-  # overlays vscode ahead of nixpkgs).
-  nixpkgsVscodeVersion = pkgs.vscode.passthru.nixpkgsBaseVersion or pkgs.vscode.version;
+  cppRpath = lib.makeLibraryPath [pkgs.stdenv.cc.cc.lib];
+  dotnetRpath = lib.makeLibraryPath [
+    pkgs.stdenv.cc.cc.lib
+    pkgs.icu
+    pkgs.openssl
+    pkgs.zlib
+  ];
+  dynLinker = "${pkgs.stdenv.cc.bintools.dynamicLinker}";
 
-  pickPatched = pub: name:
-    if vscodeVersion == nixpkgsVscodeVersion && (pkgs.vscode-extensions.${pub} or {}) ? ${name}
-    then pkgs.vscode-extensions.${pub}.${name}
-    else pickMp pub name;
+  patchExt = ext: postInstallHook:
+    ext.overrideAttrs (old: {
+      nativeBuildInputs = (old.nativeBuildInputs or []) ++ [pkgs.patchelf];
+      postInstall =
+        (old.postInstall or "")
+        + ''
+          extDir="$(find "$out/share/vscode/extensions" -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          ${postInstallHook}
+        '';
+      passthru = (old.passthru or {}) // {nixDotsPatched = true;};
+    });
 in [
   # --- AI Assistant (Google Antigravity only; Copilot is disabled) ---
   (pickMp "google" "google-antigravity")
@@ -37,16 +49,52 @@ in [
 
   # --- Python & Jupyter Stack (`ms-toolsai.jupyter-keymap` intentionally omitted) ---
   (pickMp "ms-python" "python")
-  (pickMp "ms-python" "vscode-pylance")
-  (pickPatched "ms-python" "debugpy")
+  # Ensure Pylance's native `pylance-service` binary is executable and NixOS-linked.
+  (patchExt (pickMp "ms-python" "vscode-pylance") ''
+    bin="$extDir/dist/bundled/bin/linux-x64/pylance-service"
+    if [ -f "$bin" ]; then
+      chmod +x "$bin"
+      patchelf --set-interpreter "${dynLinker}" --add-rpath "${cppRpath}" "$bin"
+    fi
+  '')
+  # Ensure debugpy's native attach library resolves `libstdc++.so.6` via RPATH.
+  (patchExt (pickMp "ms-python" "debugpy") ''
+    so="$extDir/bundled/libs/debugpy/_vendored/pydevd/pydevd_attach_to_process/attach_linux_amd64.so"
+    if [ -f "$so" ]; then
+      patchelf --add-rpath "${cppRpath}" "$so"
+    fi
+  '')
   (pickMp "charliermarsh" "ruff")
-  (pickPatched "ms-toolsai" "jupyter")
+  # Use `linux-x64` marketplace VSIX (nixpkgs's universal build omits `linux-x64` zeromq),
+  # patch `libstdc++.so.6` RPATH onto `zeromq` `.node` addons for Electron `dlopen()`,
+  # and expose a writable `temp -> /tmp` symlink inside the read-only Nix store dir.
+  (patchExt (pickMp "ms-toolsai" "jupyter") ''
+    for so in "$extDir"/dist/node_modules/zeromq*/prebuilds/linux-x64/node.napi.glibc.node; do
+      if [ -f "$so" ]; then
+        patchelf --add-rpath "${cppRpath}" "$so"
+      fi
+    done
+    ln -sfn /tmp "$extDir/temp"
+  '')
   (pickMp "ms-toolsai" "jupyter-renderers")
   (pickMp "ms-toolsai" "vscode-jupyter-cell-tags")
   (pickMp "ms-toolsai" "vscode-jupyter-slideshow")
 
   # --- Data Science & Markdown ---
-  (pickMp "ms-toolsai" "datawrangler")
+  # Make Data Wrangler's .NET 8 PROSE RPC host executable and patch RPATHs on it and
+  # its bundled native ML libraries (`lib_lightgbm`, `libLdaNative`, `libFastTreeNative`).
+  (patchExt (pickMp "ms-toolsai" "datawrangler") ''
+    rpc="$extDir/out/RpcClient/Release/net8.0/DataWrangler.PROSE.RpcClient"
+    if [ -f "$rpc" ]; then
+      chmod +x "$rpc"
+      patchelf --set-interpreter "${dynLinker}" --add-rpath "${dotnetRpath}" "$rpc"
+    fi
+    for so in "$extDir"/out/RpcClient/Release/net8.0/runtimes/linux-x64/native/*.so; do
+      if [ -f "$so" ]; then
+        patchelf --add-rpath "${cppRpath}" "$so"
+      fi
+    done
+  '')
   (pickMp "mechatroner" "rainbow-csv")
   (pickMp "yzhang" "markdown-all-in-one")
 

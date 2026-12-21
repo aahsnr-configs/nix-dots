@@ -1,7 +1,8 @@
 # Declarative VS Code `settings.json` for nix-dots.
-# Note: Stylix (`stylix.autoEnable = true`) owns `workbench.colorTheme` ("Stylix" / Flamingo Haze)
-# and `editor.fontFamily` / `terminal.integrated.fontFamily` ("JetBrainsMono Nerd Font"), so we
-# intentionally avoid hardcoding those keys here and only add gentle `[Stylix]` highlight polish.
+# Note: Stylix (`stylix.autoEnable = true`) owns `workbench.colorTheme` ("Stylix" —
+# Velvet Chrome / Molten Dusk / Flamingo Noir) and `editor.fontFamily` /
+# `terminal.integrated.fontFamily` ("JetBrainsMono Nerd Font"), so we intentionally
+# avoid hardcoding those keys here and only add gentle `[Stylix]` highlight polish.
 {
   config,
   lib,
@@ -110,6 +111,12 @@ in
     "chat.agent.enabled" = false;
     "chat.autopilot.enabled" = false;
     "chat.detectParticipant.enabled" = false;
+    "chat.mcp.access" = "none";
+    "extensions.allowed" = {
+      "GitHub.copilot" = false;
+      "GitHub.copilot-chat" = false;
+      "*" = true;
+    };
     "workbench.settings.showAISearchToggle" = false;
     "git.addAICoAuthor" = "off";
 

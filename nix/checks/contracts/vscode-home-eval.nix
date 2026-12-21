@@ -41,6 +41,15 @@
   settings = vsProfile.userSettings;
   extIds = map (e: lib.toLower (e.vscodeExtUniqueId or e.pname or e.name)) vsProfile.extensions;
   hasExt = id: builtins.elem (lib.toLower id) extIds;
+  extById = id:
+    lib.lists.findFirst
+    (e: lib.toLower (e.vscodeExtUniqueId or e.pname or e.name) == lib.toLower id)
+    null
+    vsProfile.extensions;
+  isPatchedExt = id: let
+    ext = extById id;
+  in
+    ext != null && (ext.passthru.nixDotsPatched or false);
   hasKey = key: command:
     builtins.any (kb: (kb.key or "") == key && (kb.command or "") == command) keybindings;
 
@@ -91,8 +100,16 @@ in
   assert argvSettings.password-store == "gnome-libsecret";
   assert settings."chat.disableAIFeatures" == true;
   assert settings."chat.agent.enabled" == false;
+  assert settings."chat.mcp.access" == "none";
+  assert settings."extensions.allowed"."GitHub.copilot" == false;
+  assert settings."extensions.allowed"."GitHub.copilot-chat" == false;
   assert settings."antigravity.enableInlineDiff" == true;
   assert settings."files.autoSave" != "afterDelay";
+  # Native-binary marketplace extensions receive NixOS ELF/permission patches.
+  assert isPatchedExt "ms-toolsai.jupyter";
+  assert isPatchedExt "ms-python.debugpy";
+  assert isPatchedExt "ms-python.vscode-pylance";
+  assert isPatchedExt "ms-toolsai.datawrangler";
   # Extensions sourced exclusively from `inputs.nix-vscode-extensions`.
   assert hasExt "google.google-antigravity";
   assert hasExt "vscodevim.vim";
@@ -121,9 +138,11 @@ in
   assert hasKey "ctrl+l" "antigravity.toggleChatFocus";
   assert hasKey "escape" "notebook.cell.quitEdit";
   assert builtins.length uniqueWhichKeyTopKeys == builtins.length whichKeyTopKeys;
-  # Antigravity CLI from `inputs.antigravity-nix` + Wayland env vars.
+  # Antigravity CLI from `inputs.antigravity-flake` + sidecar cleanup + Wayland env vars.
   assert defaultCfg.home.file ? ".gemini/bin/agy";
   assert !(disabledCfg.home.file ? ".gemini/bin/agy");
+  assert defaultCfg.home.activation ? vscodeCleanAgySidecar;
+  assert !(disabledCfg.home.activation ? vscodeCleanAgySidecar);
   assert defaultCfg.home.sessionVariables.NIXOS_OZONE_WL == "1";
   assert defaultCfg.home.sessionVariables.DOCKER_HOST == "unix://$XDG_RUNTIME_DIR/podman/podman.sock";
   assert defaultCfg.systemd.user.sessionVariables.NIXOS_OZONE_WL == "1";
