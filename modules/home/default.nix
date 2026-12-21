@@ -53,6 +53,7 @@
     ./gaming
     ./ghostty
     ./git
+    ./herdr
     ./hypr
     ./imv
     ./keyring

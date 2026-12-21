@@ -1,9 +1,13 @@
-# Declarative Antigravity tool/MCP/hook plugins under `~/.gemini/config/plugins/`.
+# Declarative Antigravity core plugins under `~/.gemini/config/plugins/`.
 # Plain-English summary:
-# - Every plugin is deployed as an atomic symlink or `pkgs.linkFarm` directory so unlisted or
-#   removed files can never linger on disk.
-# - Shared cross-agent skills live in `modules/home/skills/approved.nix` and are
-#   discovered via `~/.gemini/config/skills.json` (`include_only`).
+# - Every core plugin is deployed as an individual read-only Nix symlink or `pkgs.linkFarm`
+#   directory, keeping `~/.gemini/config/plugins/` writable so additional Marketplace plugins
+#   coexist cleanly alongside Nix-managed plugins.
+# - Wraps `agy-fast` and `agy-memory` to invoke Nix-pinned `${pkgs.nodejs}/bin/node`, shortens
+#   `keenable-select`'s MCP server key (`keenable-select` -> `select`), bundles `herdr`'s
+#   `PreInvocation` session-restore hook + `SKILL.md`, scopes `lean-ctx` strictly to MCP-only
+#   (`enabledTools`), isolates `rtk` as the sole `run_command` `PreToolUse` hook, and ships
+#   SVG logos so all 8 plugins pass `agy plugin validate --strict`.
 # - Cleans stale `*.hm-bak` entries inside `~/.gemini/config/plugins/` after link generation so
 #   Home Manager's `backupFileExtension = "hm-bak"` never causes Antigravity to load duplicates.
 {
@@ -17,7 +21,7 @@
   pcfg = cfg.plugins;
   system = pkgs.stdenv.hostPlatform.system;
   llmPackages = inputs.llm-agents-nix.packages.${system};
-  inherit (llmPackages) pdfvision rtk;
+  inherit (llmPackages) herdr pdfvision rtk;
   leanCtx = llmPackages.lean-ctx;
 
   pluginsDir = ".gemini/config/plugins";
@@ -30,6 +34,162 @@
       passthru = (old.passthru or {}) // {inherit data;};
     });
 
+  nodeBin = "${pkgs.nodejs}/bin/node";
+
+  # Wrap an upstream Node-based Antigravity plugin so `mcp_config.json` and `hooks.json`
+  # invoke the Nix-pinned `pkgs.nodejs` store binary instead of relying on GUI `PATH`.
+  wrapNodePlugin = name: src:
+    pkgs.runCommandLocal "antigravity-plugin-${name}" {
+      nativeBuildInputs = [pkgs.jq];
+    } ''
+      mkdir -p "$out"
+      for entry in ${src}/* ${src}/.[!.]* ${src}/..?*; do
+        [ -e "$entry" ] || continue
+        base="$(basename "$entry")"
+        if [ "$base" = "mcp_config.json" ] || [ "$base" = "hooks.json" ]; then
+          continue
+        fi
+        ln -s "$entry" "$out/$base"
+      done
+
+      if [ -f ${src}/mcp_config.json ]; then
+        jq --arg node ${lib.escapeShellArg nodeBin} '
+          .mcpServers |= with_entries(
+            if .value.command? == "node" then .value.command = $node else . end
+          )
+        ' ${src}/mcp_config.json > "$out/mcp_config.json"
+      fi
+
+      if [ -f ${src}/hooks.json ]; then
+        jq --arg node ${lib.escapeShellArg nodeBin} '
+          walk(
+            if type == "object" and (.command? | type == "string") and (.command | startswith("node ")) then
+              .command = ($node + (.command | ltrimstr("node")))
+            else
+              .
+            end
+          )
+        ' ${src}/hooks.json > "$out/hooks.json"
+      fi
+    '';
+
+  agyFastPlugin = wrapNodePlugin "agy-fast" inputs.agy-fast;
+  agyMemoryPlugin = wrapNodePlugin "agy-memory" inputs.agy-memory;
+
+  # Wrap `keenable-select` to shorten its MCP server key (`keenable-select` -> `select`),
+  # keeping the full tool prefix (`mcp_keenable-select_select_`, 27 chars) within
+  # Antigravity's strict 64-char tool-name budget while preserving OAuth and headers.
+  keenableSelectPlugin =
+    pkgs.runCommandLocal "antigravity-plugin-keenable-select" {
+      nativeBuildInputs = [pkgs.jq];
+    } ''
+      mkdir -p "$out"
+      for entry in ${inputs.keenable-select}/* ${inputs.keenable-select}/.[!.]* ${inputs.keenable-select}/..?*; do
+        [ -e "$entry" ] || continue
+        base="$(basename "$entry")"
+        if [ "$base" = "mcp_config.json" ]; then
+          continue
+        fi
+        ln -s "$entry" "$out/$base"
+      done
+
+      jq '
+        if (.mcpServers | has("keenable-select")) then
+          .mcpServers = ((.mcpServers | del(.["keenable-select"])) + { select: .mcpServers["keenable-select"] })
+        else
+          .
+        end
+      ' ${inputs.keenable-select}/mcp_config.json > "$out/mcp_config.json"
+    '';
+
+  rtkLogo = pkgs.writeText "rtk-logo.svg" ''
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+      <rect x="12" y="12" width="104" height="104" rx="24" fill="#0F766E"/>
+      <path d="M36 46 L58 64 L36 82" fill="none" stroke="#F8FAFC" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="66" y1="82" x2="92" y2="82" stroke="#5EEAD4" stroke-width="10" stroke-linecap="round"/>
+    </svg>
+  '';
+
+  pdfvisionLogo = pkgs.writeText "pdfvision-logo.svg" ''
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+      <rect x="12" y="12" width="104" height="104" rx="24" fill="#B91C1C"/>
+      <path d="M40 30 H72 L88 46 V98 H40 Z" fill="none" stroke="#F8FAFC" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M72 30 V46 H88" fill="none" stroke="#F8FAFC" stroke-width="7" stroke-linejoin="round"/>
+      <circle cx="62" cy="70" r="11" fill="none" stroke="#FDE68A" stroke-width="7"/>
+      <line x1="70" y1="78" x2="80" y2="88" stroke="#FDE68A" stroke-width="7" stroke-linecap="round"/>
+    </svg>
+  '';
+
+  leanCtxLogo = pkgs.writeText "lean-ctx-logo.svg" ''
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+      <rect x="12" y="12" width="104" height="104" rx="24" fill="#4338CA"/>
+      <line x1="42" y1="44" x2="86" y2="44" stroke="#C7D2FE" stroke-width="6"/>
+      <line x1="42" y1="44" x2="64" y2="86" stroke="#C7D2FE" stroke-width="6"/>
+      <line x1="86" y1="44" x2="64" y2="86" stroke="#C7D2FE" stroke-width="6"/>
+      <circle cx="42" cy="44" r="10" fill="#F8FAFC"/>
+      <circle cx="86" cy="44" r="10" fill="#F8FAFC"/>
+      <circle cx="64" cy="86" r="11" fill="#38BDF8"/>
+    </svg>
+  '';
+
+  herdrLogo = pkgs.writeText "herdr-logo.svg" ''
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+      <rect x="12" y="12" width="104" height="104" rx="24" fill="#1E293B"/>
+      <rect x="28" y="32" width="24" height="64" rx="6" fill="#38BDF8"/>
+      <rect x="60" y="32" width="40" height="28" rx="6" fill="#F8FAFC"/>
+      <rect x="60" y="68" width="40" height="28" rx="6" fill="#A78BFA"/>
+    </svg>
+  '';
+
+  # Pin `bash` and `python3` in Herdr's upstream Antigravity session-reporting hook script
+  # and mark it executable so the plugin works regardless of runtime `PATH`.
+  herdrHookScript = pkgs.runCommandLocal "herdr-agent-state.sh" {} ''
+    install -m755 ${herdr}/share/herdr/integrations/antigravity_cli/herdr-agent-state.sh "$out"
+    substituteInPlace "$out" \
+      --replace-fail '#!/bin/sh' '#!${pkgs.bash}/bin/bash' \
+      --replace-fail 'command -v python3' 'command -v ${pkgs.python3}/bin/python3' \
+      --replace-fail "python3 -c '" "${pkgs.python3}/bin/python3 -c '"
+  '';
+
+  # Native Herdr Antigravity plugin: PreInvocation session-restore hook + bundled Herdr SKILL.md.
+  herdrPlugin = pkgs.linkFarm "antigravity-plugin-herdr" [
+    {
+      name = "plugin.json";
+      path = mkJsonFile "herdr-plugin.json" {
+        name = "herdr";
+        version = herdr.version or "0.0.0";
+        description = "Herdr session-restore hook (agy --conversation) and agent pane-control skill";
+        logo = "assets/logo.svg";
+      };
+    }
+    {
+      name = "assets/logo.svg";
+      path = herdrLogo;
+    }
+    {
+      name = "hooks/herdr-agent-state.sh";
+      path = herdrHookScript;
+    }
+    {
+      name = "hooks.json";
+      path = mkJsonFile "herdr-hooks.json" {
+        herdr = {
+          PreInvocation = [
+            {
+              type = "command";
+              command = "./hooks/herdr-agent-state.sh session";
+              timeout = 10;
+            }
+          ];
+        };
+      };
+    }
+    {
+      name = "skills/herdr/SKILL.md";
+      path = "${herdr}/share/skills/herdr/herdr/SKILL.md";
+    }
+  ];
+
   # Native RTK Antigravity plugin: PreToolUse command rewriter + awareness rule.
   rtkPlugin = pkgs.linkFarm "antigravity-plugin-rtk" [
     {
@@ -38,7 +198,12 @@
         name = "rtk";
         version = rtk.version or "1.0.0";
         description = "Antigravity plugin for transparent command rewriting and token optimization using rtk";
+        logo = "assets/logo.svg";
       };
+    }
+    {
+      name = "assets/logo.svg";
+      path = rtkLogo;
     }
     {
       name = "hooks.json";
@@ -74,7 +239,12 @@
         name = "pdfvision";
         version = pdfvision.version or "0.0.0";
         description = "PDF text, layout, search, and page image extraction MCP server for AI agents";
+        logo = "assets/logo.svg";
       };
+    }
+    {
+      name = "assets/logo.svg";
+      path = pdfvisionLogo;
     }
     {
       name = "mcp_config.json";
@@ -104,7 +274,12 @@
         name = "lean-ctx";
         version = leanCtx.version or "0.0.0";
         description = "Scoped symbol search, callgraph, and ranked code-bundle MCP server";
+        logo = "assets/logo.svg";
       };
+    }
+    {
+      name = "assets/logo.svg";
+      path = leanCtxLogo;
     }
     {
       name = "mcp_config.json";
@@ -204,16 +379,19 @@
 
   toolPluginFiles =
     lib.optionalAttrs pcfg.agyFast {
-      "${pluginsDir}/agy-fast".source = inputs.agy-fast;
+      "${pluginsDir}/agy-fast".source = agyFastPlugin;
     }
     // lib.optionalAttrs pcfg.agyMemory {
-      "${pluginsDir}/agy-memory".source = inputs.agy-memory;
+      "${pluginsDir}/agy-memory".source = agyMemoryPlugin;
+    }
+    // lib.optionalAttrs pcfg.herdr {
+      "${pluginsDir}/herdr".source = herdrPlugin;
     }
     // lib.optionalAttrs pcfg.keenable {
       "${pluginsDir}/keenable".source = inputs.keenable;
     }
     // lib.optionalAttrs pcfg.keenableSelect {
-      "${pluginsDir}/keenable-select".source = inputs.keenable-select;
+      "${pluginsDir}/keenable-select".source = keenableSelectPlugin;
     }
     // lib.optionalAttrs pcfg.leanCtx {
       "${pluginsDir}/lean-ctx".source = leanCtxPlugin;

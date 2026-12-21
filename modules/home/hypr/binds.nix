@@ -114,6 +114,10 @@
         action = exec "${terminal} -e nvim";
       }
       {
+        key = "H";
+        action = exec "${terminal} -e herdr";
+      }
+      {
         key = "catchall";
         action = inline "hl.dsp.submap(\"reset\")";
       }

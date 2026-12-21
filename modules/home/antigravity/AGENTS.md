@@ -15,7 +15,7 @@ Always prefer **Keenable** and **Keenable SELECT** MCP tools over generic built-
 - **Keenable (`keenable_keenable`)** — default for web search and documentation search:
   - Use `search_web_pages` with descriptive natural-language queries (use `site`, `published_after`, and `max_results` to narrow scope).
   - Use `fetch_page_content` to read authoritative primary sources (official docs, changelogs, RFCs, GitHub issues/releases) before relying on them. Pass `prompt` for targeted extraction from long pages and `max_age_hours: 0` when freshness matters.
-- **Keenable SELECT (`keenable-select_keenable-select`)** — use for multi-page structured research:
+- **Keenable SELECT (`keenable-select_select`)** — use for multi-page structured research:
   - Use `select` when the answer is a table, list, comparison, count, or structured fields spread across many pages (e.g., comparing versions, pricing, compatibility matrices, or release dates across tools/packages).
   - Reuse returned result set IDs in follow-up queries instead of re-searching the web.
 - **Sourcing**: Prefer primary/official documentation, cross-check consequential claims, and include source URLs.

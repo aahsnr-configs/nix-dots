@@ -1,4 +1,5 @@
-# Pure evaluation suite for Antigravity and llm-agents Home Manager modules.
+# Pure evaluation suite for Antigravity (Hy4ri/antigravity-flake + core plugins + mutable CLI/MCP settings)
+# and llm-agents Home Manager modules.
 # Imported both by `checks.x86_64-linux.eval-agent-home` (pure) and
 # `tests/agent-home-modules.nix` (backward-compatible standalone CLI entrypoint).
 {flake}: let
@@ -36,10 +37,7 @@
     ../../../modules/home/llm-agents
   ];
 
-  defaultEval = evalHm [];
-  defaultCfg = defaultEval.config;
-
-  # Standalone evaluation without `modules/home/llm-agents` proves self-contained plugin deps.
+  defaultCfg = (evalHm []).config;
   standaloneCfg = (evalHmBase [../../../modules/home/antigravity] []).config;
 
   disabledCfg =
@@ -53,17 +51,10 @@
     (evalHmBase [../../../modules/home/antigravity] [
       {
         nixDots.antigravity = {
-          app.enable = false;
+          desktop.enable = false;
           cli.enable = false;
           plugins.enable = false;
         };
-      }
-    ]).config;
-
-  ideEnabledCfg =
-    (evalHm [
-      {
-        nixDots.antigravity.ide.enable = true;
       }
     ]).config;
 
@@ -115,11 +106,38 @@
       }
     ]).config;
 
-  sandboxedAppCfg =
-    (evalHmBase [
-      ../../../modules/home/nixpak
-      ../../../modules/home/antigravity
-    ] []).config;
+  consensusEnabledCfg =
+    (evalHmBase [../../../modules/home/antigravity] [
+      {
+        nixDots.antigravity.mcp.consensus.enable = true;
+      }
+    ]).config;
+
+  herdrDefaultCfg = (evalHmBase [../../../modules/home/herdr] []).config;
+
+  herdrDisabledCfg =
+    (evalHmBase [../../../modules/home/herdr] [
+      {
+        nixDots.herdr.enable = false;
+      }
+    ]).config;
+
+  herdrNoIntegrationsCfg =
+    (evalHmBase [../../../modules/home/herdr] [
+      {
+        nixDots.herdr = {
+          directChords.enable = false;
+          shellAliases.enable = false;
+          integrations = {
+            opencode.enable = false;
+            kilo.enable = false;
+          };
+        };
+      }
+    ]).config;
+
+  herdrCfgData = herdrDefaultCfg.xdg.configFile."herdr/config.toml".source.passthru.data;
+  herdrNoDirectCfgData = herdrNoIntegrationsCfg.xdg.configFile."herdr/config.toml".source.passthru.data;
 
   pluginsSrc = builtins.readFile ../../../modules/home/antigravity/plugins.nix;
   rtkCfgData = defaultCfg.xdg.configFile."rtk/config.toml".source.passthru.data;
@@ -128,9 +146,6 @@
 
   pkgNames = cfg: map (p: p.pname or p.name) cfg.home.packages;
   hasPkg = cfg: name: builtins.elem name (pkgNames cfg);
-  desktopAppPkg = builtins.head (
-    builtins.filter (p: (p.pname or "") == "google-antigravity2") defaultCfg.home.packages
-  );
   pluginFileNames = cfg:
     builtins.filter (n: lib.hasPrefix ".gemini/config/plugins/" n) (builtins.attrNames cfg.home.file);
   failedAssertions = cfg:
@@ -141,12 +156,12 @@ in
   assert failedAssertions standaloneCfg == [];
   assert failedAssertions disabledCfg == [];
   assert failedAssertions minimalDisabledCfg == [];
-  assert failedAssertions ideEnabledCfg == [];
-  assert failedAssertions sandboxedAppCfg == [];
+  assert failedAssertions herdrDefaultCfg == [];
+  assert failedAssertions herdrDisabledCfg == [];
+  assert failedAssertions herdrNoIntegrationsCfg == [];
   # Top-level disable leaves zero Antigravity packages, env vars, plugins, or activations.
-  assert !(hasPkg disabledCfg "google-antigravity2");
-  assert !(hasPkg disabledCfg "google-antigravity-cli");
-  assert !(hasPkg disabledCfg "google-antigravity-ide");
+  assert !(hasPkg disabledCfg "antigravity");
+  assert !(hasPkg disabledCfg "antigravity-cli");
   assert !(hasPkg disabledCfg "libsecret");
   assert !(hasPkg disabledCfg "nodejs");
   assert !(hasPkg disabledCfg "rtk");
@@ -157,32 +172,22 @@ in
   assert !disabledCfg.programs.antigravity-cli.enable;
   assert pluginFileNames disabledCfg == [];
   assert !(disabledCfg.home.activation ? antigravityCleanPluginBackups);
-  # Default packages: App + CLI + lean-ctx + nodejs + libsecret + llm-agents (IDE off by default).
-  assert hasPkg defaultCfg "google-antigravity2";
-  assert hasPkg defaultCfg "google-antigravity-cli";
-  assert !(hasPkg defaultCfg "google-antigravity-ide");
+  # Default packages from Hy4ri/antigravity-flake + core plugin runtime deps + llm-agents.
+  assert hasPkg defaultCfg "antigravity";
+  assert hasPkg defaultCfg "antigravity-cli";
   assert hasPkg defaultCfg "lean-ctx";
   assert hasPkg defaultCfg "libsecret";
   assert hasPkg defaultCfg "nodejs";
   assert hasPkg defaultCfg "rtk";
   assert hasPkg defaultCfg "pdfvision";
   assert hasPkg defaultCfg "gemini-cli";
-  # Desktop App uses native (`useFHS = false`) build with idempotent `antigravity-app` binary fix.
-  assert !(lib.hasInfix "-fhs" desktopAppPkg.name);
-  assert lib.hasInfix "antigravity-app" (desktopAppPkg.postInstall or "");
-  assert lib.hasInfix "grep -Fq" (desktopAppPkg.postInstall or "");
-  # Standalone module includes `rtk` and `pdfvision` directly without relying on `llm-agents`.
+  # Standalone module includes `rtk`, `pdfvision`, and `lean-ctx` directly without `llm-agents`.
   assert hasPkg standaloneCfg "rtk";
   assert hasPkg standaloneCfg "pdfvision";
   assert hasPkg standaloneCfg "lean-ctx";
   # Node.js is omitted when no Node-based plugin (`agyFast`, `agyMemory`) is enabled.
   assert !(hasPkg noNodePluginsCfg "nodejs");
   assert hasPkg noNodePluginsCfg "rtk";
-  # When `modules/home/nixpak` is active, `app.browserPkg` defaults to NixPak-sandboxed Brave.
-  assert sandboxedAppCfg.nixDots.antigravity.app.browserPkg == sandboxedAppCfg.nixDots.sandbox.packages.brave;
-  assert sandboxedAppCfg.nixDots.antigravity.app.browserPkg != pkgs.brave;
-  # IDE opt-in adds `google-antigravity-ide`.
-  assert hasPkg ideEnabledCfg "google-antigravity-ide";
   # NixOS-safe environment guards exported to BOTH shells and systemd user GUI sessions.
   assert defaultCfg.home.sessionVariables.AGY_CLI_DISABLE_AUTO_UPDATE == "true";
   assert defaultCfg.home.sessionVariables.AGY_CLI_AUTO_COMPACT_OVERRIDE == "500K";
@@ -196,7 +201,7 @@ in
   assert defaultCfg.systemd.user.sessionVariables.AGY_FAST_SPILL == "1";
   assert defaultCfg.systemd.user.sessionVariables.RTK_TELEMETRY_DISABLED == "1";
   assert defaultCfg.systemd.user.sessionVariables.LEAN_CTX_NO_UPDATE_CHECK == "1";
-  # Disabling app/cli/plugins suppresses corresponding packages and env vars.
+  # Disabling desktop/cli/plugins suppresses corresponding packages and env vars.
   assert !(hasPkg minimalDisabledCfg "libsecret");
   assert !(minimalDisabledCfg.home.sessionVariables ? AGY_CLI_DISABLE_AUTO_UPDATE);
   assert !(minimalDisabledCfg.home.sessionVariables ? AGY_CLI_AUTO_COMPACT_OVERRIDE);
@@ -204,7 +209,8 @@ in
   assert !(minimalDisabledCfg.home.sessionVariables ? AGY_FAST_SPILL);
   assert !(minimalDisabledCfg.home.sessionVariables ? RTK_TELEMETRY_DISABLED);
   assert !(minimalDisabledCfg.home.sessionVariables ? LEAN_CTX_NO_UPDATE_CHECK);
-  # Built-in Home Manager programs.antigravity-cli wiring & defaults (always mutable for NixOS `agy-wrapper.sh`).
+  # Native HM programs.antigravity-cli with mutableSettings = true (for Hy4ri sandbox helper,
+  # runtime trustedWorkspaces/permissions, and interactive UI/`agy mcp` changes).
   assert defaultCfg.programs.antigravity-cli.enable;
   assert defaultCfg.programs.antigravity-cli.mutableSettings;
   assert defaultCfg.programs.antigravity-cli.settings.colorScheme == "tokyo night";
@@ -212,38 +218,88 @@ in
   assert defaultCfg.programs.antigravity-cli.settings.enableTerminalSandbox == true;
   assert defaultCfg.programs.antigravity-cli.settings.toolPermission == "proceed-in-sandbox";
   assert defaultCfg.programs.antigravity-cli.settings.allowNonWorkspaceAccess == false;
-  assert !(defaultCfg.programs.antigravity-cli.settings ? voice);
-  assert !(defaultCfg.programs.antigravity-cli.settings ? modelProvider);
-  # Shared MCP servers (`consensus`) + global rules (`~/.gemini/AGENTS.md`).
-  assert defaultCfg.programs.antigravity-cli.mcpServers.consensus.serverUrl == "https://mcp.consensus.app/mcp";
+  assert defaultCfg.programs.antigravity-cli.mcpServers == {};
+  assert lib.hasSuffix "/bin/consensus-mcp" consensusEnabledCfg.programs.antigravity-cli.mcpServers.consensus.command;
+  assert !(consensusEnabledCfg.programs.antigravity-cli.mcpServers.consensus ? serverUrl);
   assert defaultCfg.home.file ? ".gemini/AGENTS.md";
-  # OpenCode global AGENTS.md stays free of Antigravity-only tool/MCP references.
-  assert !(lib.hasInfix "keenable_keenable" opencodeAgentsMd);
-  assert !(lib.hasInfix "lean-ctx_lean-ctx" opencodeAgentsMd);
-  assert !(lib.hasInfix "agy-fast" opencodeAgentsMd);
-  assert !(lib.hasInfix "AGY_CLI_AUTO_COMPACT_OVERRIDE" opencodeAgentsMd);
-  # Native HM mutable activation for settings.json/mcp_config.json + plugin backup cleanup only (no config.json fight).
+  # Mutable activation owns settings.json and mcp_config.json; config.json remains unmanaged.
   assert defaultCfg.home.activation ? antigravitySettings;
   assert defaultCfg.home.activation ? antigravityCleanPluginBackups;
-  assert !(defaultCfg.home.activation ? antigravitySharedConfig);
   assert !(defaultCfg.home.file ? ".gemini/antigravity-cli/settings.json");
-  assert !(defaultCfg.home.file ? ".gemini/config/config.json");
   assert !(defaultCfg.home.file ? ".gemini/config/mcp_config.json");
-  # Default 7 atomic Antigravity plugins.
+  assert !(defaultCfg.home.file ? ".gemini/config/config.json");
+  # Default 8 immutable core plugins (parent dir stays writable for additional Marketplace plugins).
   assert pluginFileNames defaultCfg
   == [
     ".gemini/config/plugins/agy-fast"
     ".gemini/config/plugins/agy-memory"
+    ".gemini/config/plugins/herdr"
     ".gemini/config/plugins/keenable"
     ".gemini/config/plugins/keenable-select"
     ".gemini/config/plugins/lean-ctx"
     ".gemini/config/plugins/pdfvision"
     ".gemini/config/plugins/rtk"
   ];
-  # Antigravity `mcp_config.json` uses `enabledTools` (never deprecated `excludeTools`).
+  # Plugin invariants: enabledTools, Nix-pinned nodejs, shortened keenable-select server key, herdr plugin, SVG logos.
   assert !(lib.hasInfix "excludeTools" pluginsSrc);
   assert lib.hasInfix "enabledTools" pluginsSrc;
   assert lib.hasInfix "LEAN_CTX_NO_UPDATE_CHECK" pluginsSrc;
+  assert defaultCfg.home.file.".gemini/config/plugins/agy-fast".source.name == "antigravity-plugin-agy-fast";
+  assert defaultCfg.home.file.".gemini/config/plugins/agy-memory".source.name == "antigravity-plugin-agy-memory";
+  assert defaultCfg.home.file.".gemini/config/plugins/herdr".source.name == "antigravity-plugin-herdr";
+  assert defaultCfg.home.file.".gemini/config/plugins/keenable-select".source.name == "antigravity-plugin-keenable-select";
+  assert lib.hasInfix "assets/logo.svg" pluginsSrc;
+  # Herdr Home Manager module: package, TOML defaults, OpenCode v1/v2 + Kilo integrations, and clean disable.
+  assert hasPkg herdrDefaultCfg "herdr";
+  assert !(hasPkg herdrDisabledCfg "herdr");
+  assert !(herdrDisabledCfg.xdg.configFile ? "herdr/config.toml");
+  assert !(herdrDisabledCfg.xdg.configFile ? "opencode/plugins/herdr-agent-state.js");
+  assert !(herdrDisabledCfg.xdg.configFile ? "opencode/herdr-tui-session.js");
+  assert !(herdrDisabledCfg.xdg.configFile ? "opencode/herdr-opencode/tui.js");
+  assert !(herdrDisabledCfg.xdg.configFile ? "kilo/plugin/herdr-agent-state.js");
+  assert !(herdrDisabledCfg.home.activation ? herdrOpencodeCliJson);
+  assert herdrDefaultCfg.xdg.configFile ? "opencode/plugins/herdr-agent-state.js";
+  assert herdrDefaultCfg.xdg.configFile ? "opencode/herdr-tui-session.js";
+  assert herdrDefaultCfg.xdg.configFile ? "opencode/herdr-opencode/tui.js";
+  assert herdrDefaultCfg.xdg.configFile ? "kilo/plugin/herdr-agent-state.js";
+  assert herdrDefaultCfg.home.activation ? herdrOpencodeCliJson;
+  assert herdrDefaultCfg.programs.zsh.shellAliases.hd == "herdr";
+  assert !(herdrNoIntegrationsCfg.xdg.configFile ? "opencode/plugins/herdr-agent-state.js");
+  assert !(herdrNoIntegrationsCfg.xdg.configFile ? "opencode/herdr-tui-session.js");
+  assert !(herdrNoIntegrationsCfg.xdg.configFile ? "opencode/herdr-opencode/tui.js");
+  assert !(herdrNoIntegrationsCfg.xdg.configFile ? "kilo/plugin/herdr-agent-state.js");
+  assert !(herdrNoIntegrationsCfg.home.activation ? herdrOpencodeCliJson);
+  assert !(herdrNoIntegrationsCfg.programs.zsh.shellAliases ? hd);
+  assert herdrCfgData.onboarding == false;
+  assert herdrCfgData.update.version_check == false;
+  assert herdrCfgData.update.manifest_check == false;
+  assert herdrCfgData.server.headless_cols == 160;
+  assert herdrCfgData.server.headless_rows == 50;
+  assert herdrCfgData.worktrees.directory == "~/Git/.worktrees";
+  assert herdrCfgData.keys.prefix == "ctrl+b";
+  assert herdrCfgData.keys.focus_agent == "ctrl+alt+1..9";
+  assert herdrCfgData.keys.switch_workspace == "prefix+shift+1..9";
+  assert herdrCfgData.keys.last_pane == "prefix+backtick";
+  assert herdrCfgData.keys.open_worktree == "prefix+alt+o";
+  assert herdrCfgData.keys.remove_worktree == "prefix+alt+x";
+  assert herdrCfgData.keys.clear_pane == "prefix+ctrl+k";
+  assert builtins.length herdrCfgData.keys.command == 5;
+  assert builtins.all (c: (c.description or "") != "") herdrCfgData.keys.command;
+  assert !(herdrNoDirectCfgData.keys ? focus_agent);
+  assert !(herdrNoDirectCfgData.keys ? focus_pane_left);
+  assert !(herdrNoDirectCfgData.keys ? zoom);
+  assert herdrCfgData.ui.agent_panel_sort == "priority";
+  assert herdrCfgData.ui.status_indicators == "symbols";
+  assert herdrCfgData.ui.pane_scrollbars == false;
+  assert herdrCfgData.ui.prompt_new_tab_name == false;
+  assert herdrCfgData.ui.window_title == "{workspace} · {tab} ({hostname})";
+  assert builtins.length herdrCfgData.ui.tab_bar_right == 2;
+  assert builtins.length herdrCfgData.ui.sidebar.agents.rows == 3;
+  assert builtins.length herdrCfgData.ui.sidebar.spaces.rows == 2;
+  assert herdrCfgData.ui.toast.delivery == "system";
+  assert herdrCfgData.ui.sound.enabled == false;
+  assert herdrCfgData.session.resume_agents_on_restore == true;
+  assert herdrCfgData.advanced.scrollback_limit_bytes == 25000000;
   # RTK post-rewrite permission warning (`rtk#4916`) across both `cli.permissions` and `cli.settings.permissions`.
   assert lib.any (lib.hasInfix "command(rtk git reset --hard*)") rtkWarnMissingCfg.warnings;
   assert !(lib.any (lib.hasInfix "rtk#4916") rtkWarnMatchedCfg.warnings);
@@ -261,4 +317,9 @@ in
   assert leanCtxCfgData.setup.manage_hooks == false;
   assert leanCtxCfgData.setup.auto_inject_rules == false;
   assert leanCtxCfgData.telemetry.enabled == false;
-  assert leanCtxCfgData.telemetry.preference == "explicitly_disabled"; true
+  assert leanCtxCfgData.telemetry.preference == "explicitly_disabled";
+  # OpenCode global AGENTS.md stays free of Antigravity-only tool/MCP references.
+  assert !(lib.hasInfix "keenable_keenable" opencodeAgentsMd);
+  assert !(lib.hasInfix "lean-ctx_lean-ctx" opencodeAgentsMd);
+  assert !(lib.hasInfix "agy-fast" opencodeAgentsMd);
+  assert !(lib.hasInfix "AGY_CLI_AUTO_COMPACT_OVERRIDE" opencodeAgentsMd); true

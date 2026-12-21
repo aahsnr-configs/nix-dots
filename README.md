@@ -21,7 +21,7 @@ My NixOS and Home Manager flake for two `x86_64-linux` machines (`aevora` and `z
 - [`flake.nix`](flake.nix) / [`flake.lock`](flake.lock): inputs, caches, hosts, checks, dev shell, helper apps
 - [`hosts/`](hosts/): per-machine configs, Disko specs, hardware configs, and `preservation` lists
 - [`modules/system/`](modules/system/): shared NixOS modules (kernel, storage, networking, security, gaming, `agenix`, greeter)
-- [`modules/home/`](modules/home/): Home Manager modules (`hypr`, `noctalia`, `emacs`, `nvim`, `vscode`, `texlive`, `antigravity`, `opencode`, `skills`, `nixpak`, `bwrap`, `git`, `scripts`)
+- [`modules/home/`](modules/home/): Home Manager modules (`hypr`, `noctalia`, `emacs`, `nvim`, `vscode`, `texlive`, `antigravity`, `herdr`, `opencode`, `skills`, `nixpak`, `bwrap`, `git`, `scripts`)
 - [`pkgs/`](pkgs/) & [`overlays/`](overlays/): pinned overrides (`brave`, `brave-origin`, `vscode`) and update script
 - [`nix/`](nix/) & [`tests/`](tests/): host builder (`nix/lib/mkHost.nix`), checks (`nix/checks/`), cache audit (`nix/cache/`), eval tests
 - [`secrets.nix`](secrets.nix): `agenix` recipient keys

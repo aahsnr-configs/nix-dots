@@ -1,57 +1,67 @@
 # Google Antigravity Home Manager module (Desktop App + CLI + MCP + rules + plugins).
 # Plain-English summary:
-# - Installs `google-antigravity` (`useFHS = false`, patched for the 2.42.0 `antigravity-app`
-#   binary rename) and configures Home Manager's native `programs.antigravity-cli` with
-#   `mutableSettings = true` (required on NixOS so `agy`'s launcher can add `/nix/store`
-#   terminal-sandbox rules to `~/.gemini/antigravity-cli/settings.json`).
-# - Deploys 7 atomic plugins in `./plugins.nix`, shared `consensus` MCP, and `~/.gemini/AGENTS.md`.
+# - Installs `antigravity` (`antigravity-app` Desktop Hub) and `antigravity-cli` (`agy`) from
+#   `Hy4ri/antigravity-flake` (both include `antigravity-nix-sandbox-setup` for NixOS sandbox paths).
+# - Uses Home Manager's native `programs.antigravity-cli` with `mutableSettings = true` so
+#   `~/.gemini/antigravity-cli/settings.json` and `~/.gemini/config/mcp_config.json` receive
+#   declarative Nix baselines while preserving runtime changes (`trustedWorkspaces`, `agy mcp`
+#   add/disable, permission grants, and `Hy4ri`'s automatic NixOS sandbox path updates).
+# - Deploys 8 immutable core plugins in `./plugins.nix` as individual symlinks (keeping
+#   `~/.gemini/config/plugins/` writable for additional Marketplace plugins)
+#   and immutable `~/.gemini/AGENTS.md`.
+# - Leaves `~/.gemini/config/config.json` and `mcp_oauth_tokens.json` unmanaged so Antigravity
+#   owns Desktop App UI state and OAuth 2.0 token refresh natively.
 {
   config,
   inputs,
   lib,
-  options,
+  osConfig ? null,
   pkgs,
   ...
 }: let
   cfg = config.nixDots.antigravity;
   system = pkgs.stdenv.hostPlatform.system;
-  antigravityPkgs = inputs.antigravity-nix.packages.${system};
+  antigravityPkgs = inputs.antigravity-flake.packages.${system};
   jsonFormat = pkgs.formats.json {};
 
-  sandboxActive =
-    (options ? nixDots)
-    && (options.nixDots ? sandbox)
-    && config.nixDots.sandbox.enable;
+  consensusSecretEnabled =
+    (osConfig != null)
+    && (osConfig.nixDots.secrets.enable or false)
+    && (osConfig.nixDots.secrets.consensusApiKey.enable or false);
 
-  # Native `autoPatchelfHook` build (`useFHS = false`) avoids nested `bwrap` around NixPak Brave
-  # and `PR_SET_NO_NEW_PRIVS` blocking `sudo` in the integrated terminal.
-  # Self-healing workaround for upstream `jacopone/antigravity-nix` hardcoding `antigravity`
-  # after Google renamed the 2.42.0 binary to `antigravity-app`.
-  appPackage =
-    (antigravityPkgs.google-antigravity.override {
-      useFHS = false;
-      inherit (cfg.app) browserPkg;
-      useUserProfile = false;
-    }).overrideAttrs (old: {
-      postInstall =
-        (old.postInstall or "")
-        + ''
-          if [ ! -e "$out/lib/google-antigravity2/antigravity" ] \
-            && [ -x "$out/lib/google-antigravity2/antigravity-app" ] \
-            && ! grep -Fq "$out/lib/google-antigravity2/antigravity-app" "$out/bin/antigravity"; then
-            substituteInPlace "$out/bin/antigravity" \
-              --replace-fail \
-                "$out/lib/google-antigravity2/antigravity" \
-                "$out/lib/google-antigravity2/antigravity-app"
-          fi
-        '';
-    });
+  consensusSecretPath =
+    if (osConfig != null) && (osConfig.age.secrets ? consensus-api-key)
+    then osConfig.age.secrets.consensus-api-key.path
+    else "/run/agenix/consensus-api-key";
 
-  idePackage = antigravityPkgs.google-antigravity-ide.override {
-    useFHS = false;
-    inherit (cfg.app) browserPkg;
-    useUserProfile = false;
+  # Stdio-to-StreamableHTTP bridge for Consensus MCP backed by an agenix API key.
+  # Bypasses Consensus's broken RFC 9728 OAuth PRM (`resource` omits `/mcp`) and
+  # passes the key via `API_ACCESS_TOKEN` env var (never in `/nix/store`, `mcp_config.json`, or argv).
+  consensusMcp = pkgs.writeShellApplication {
+    name = "consensus-mcp";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.mcp-proxy
+    ];
+    text = ''
+      key_file=${lib.escapeShellArg cfg.mcp.consensus.keyFile}
+      if [ ! -r "$key_file" ]; then
+        echo "consensus-mcp: API key not readable at $key_file (create a key at https://consensus.app/api-mcp/, encrypt secrets/consensus-api-key.age, and enable nixDots.secrets.consensusApiKey)" >&2
+        exit 1
+      fi
+      API_ACCESS_TOKEN="$(tr -d '\r\n' < "$key_file")"
+      export API_ACCESS_TOKEN
+      exec mcp-proxy --transport streamablehttp "https://mcp.consensus.app/mcp"
+    '';
   };
+
+  effectiveMcpServers =
+    lib.optionalAttrs cfg.mcp.consensus.enable {
+      consensus = {
+        command = "${consensusMcp}/bin/consensus-mcp";
+      };
+    }
+    // cfg.mcp.servers;
 
   defaultCliSettings = {
     colorScheme = "tokyo night";
@@ -62,7 +72,7 @@
     notifications = true;
   };
 
-  enableHmModule = cfg.cli.enable || cfg.rules.enable || (cfg.mcp.servers != {});
+  enableHmModule = cfg.cli.enable || cfg.rules.enable || (effectiveMcpServers != {});
 
   commonSessionVars =
     lib.optionalAttrs cfg.cli.enable {
@@ -94,40 +104,17 @@ in {
       description = "Enable Google Antigravity Desktop App, CLI, plugins, rules, and MCP servers.";
     };
 
-    app = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Install Google Antigravity 2.0 Desktop App (`google-antigravity`).";
-      };
-
-      browserPkg = lib.mkOption {
-        type = lib.types.package;
-        default =
-          if sandboxActive
-          then config.nixDots.sandbox.packages.brave
-          else pkgs.brave;
-        defaultText = lib.literalExpression "config.nixDots.sandbox.packages.brave or pkgs.brave";
-        description = ''
-          Browser package wired into `antigravity-nix`. Uses NixPak-sandboxed Brave when
-          `nixDots.sandbox.enable = true`; falls back to `pkgs.brave` in standalone evals.
-        '';
-      };
-    };
-
-    ide = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Install the separate legacy Google Antigravity IDE (`google-antigravity-ide`).";
-      };
+    desktop.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Install Google Antigravity Desktop Hub (`antigravity-app`) from Hy4ri/antigravity-flake.";
     };
 
     cli = {
       enable = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Install and configure Google Antigravity CLI (`agy`).";
+        description = "Install and configure Google Antigravity CLI (`agy`) from Hy4ri/antigravity-flake.";
       };
 
       autoCompactOverride = lib.mkOption {
@@ -139,7 +126,7 @@ in {
       settings = lib.mkOption {
         inherit (jsonFormat) type;
         default = {};
-        description = "Extra settings merged into `~/.gemini/antigravity-cli/settings.json`.";
+        description = "Extra settings merged into mutable `~/.gemini/antigravity-cli/settings.json`.";
       };
 
       permissions = lib.mkOption {
@@ -148,7 +135,7 @@ in {
             allow = lib.mkOption {
               type = lib.types.nullOr (lib.types.listOf lib.types.str);
               default = null;
-              description = "Permissions allowed without prompting (null preserves runtime grants).";
+              description = "Permissions allowed without prompting (null preserves runtime grants and sandbox rules).";
             };
             deny = lib.mkOption {
               type = lib.types.nullOr (lib.types.listOf lib.types.str);
@@ -175,7 +162,7 @@ in {
       enable = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Declaratively deploy global `~/.gemini/AGENTS.md` instructions.";
+        description = "Declaratively deploy immutable global `~/.gemini/AGENTS.md` instructions.";
       };
 
       agentsMd = lib.mkOption {
@@ -186,14 +173,32 @@ in {
     };
 
     mcp = {
+      consensus = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = consensusSecretEnabled;
+          defaultText = lib.literalExpression "(osConfig.nixDots.secrets.enable or false) && (osConfig.nixDots.secrets.consensusApiKey.enable or false)";
+          description = ''
+            Enable the Consensus MCP stdio proxy (`pkgs.mcp-proxy` reading an agenix API key
+            via `API_ACCESS_TOKEN`). Auto-enables when `nixDots.secrets.consensusApiKey.enable = true`.
+          '';
+        };
+
+        keyFile = lib.mkOption {
+          type = lib.types.str;
+          default = consensusSecretPath;
+          defaultText = lib.literalExpression "osConfig.age.secrets.consensus-api-key.path or \"/run/agenix/consensus-api-key\"";
+          description = "Path to the single-line Consensus API key file read at runtime by `consensus-mcp`.";
+        };
+      };
+
       servers = lib.mkOption {
         inherit (jsonFormat) type;
-        default = {
-          consensus = {
-            serverUrl = "https://mcp.consensus.app/mcp";
-          };
-        };
-        description = "Shared MCP servers written to `~/.gemini/config/mcp_config.json` (used by CLI + App).";
+        default = {};
+        description = ''
+          Extra standalone MCP servers merged into mutable `~/.gemini/config/mcp_config.json`
+          (shared by Desktop App + CLI).
+        '';
       };
     };
 
@@ -201,7 +206,7 @@ in {
       enable = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Declaratively manage atomic Antigravity plugins under `~/.gemini/config/plugins/`.";
+        description = "Declaratively deploy immutable core plugins under `~/.gemini/config/plugins/`.";
       };
 
       cleanHmBackups = lib.mkOption {
@@ -222,6 +227,12 @@ in {
         description = "Enable the `agy-memory` project blackboard and session archive plugin.";
       };
 
+      herdr = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable the `herdr` PreInvocation session-restore hook and control skill plugin.";
+      };
+
       keenable = lib.mkOption {
         type = lib.types.bool;
         default = true;
@@ -237,7 +248,7 @@ in {
       leanCtx = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Enable the `lean-ctx` token-compression MCP server and plugin rules.";
+        description = "Enable the `lean-ctx` scoped symbol/callgraph MCP server and plugin rules.";
       };
 
       pdfvision = lib.mkOption {
@@ -263,12 +274,12 @@ in {
       enable = enableHmModule;
       package =
         if cfg.cli.enable
-        then antigravityPkgs.google-antigravity-cli
+        then antigravityPkgs.antigravity-cli
         else null;
       mutableSettings = true;
       settings = lib.mkIf cfg.cli.enable (lib.recursiveUpdate defaultCliSettings cfg.cli.settings);
       permissions = lib.mkIf (cfg.cli.enable && cfg.cli.permissions != null) cfg.cli.permissions;
-      mcpServers = lib.mkIf (cfg.mcp.servers != {}) cfg.mcp.servers;
+      mcpServers = lib.mkIf (effectiveMcpServers != {}) effectiveMcpServers;
       context = lib.mkIf cfg.rules.enable {
         AGENTS = cfg.rules.agentsMd;
       };
@@ -276,9 +287,8 @@ in {
 
     home = {
       packages =
-        lib.optional (cfg.app.enable || cfg.cli.enable || cfg.ide.enable) pkgs.libsecret
-        ++ lib.optional cfg.app.enable appPackage
-        ++ lib.optional cfg.ide.enable idePackage
+        lib.optional (cfg.desktop.enable || cfg.cli.enable) pkgs.libsecret
+        ++ lib.optional cfg.desktop.enable antigravityPkgs.antigravity
         ++ lib.optional (cfg.plugins.enable && (cfg.plugins.agyFast || cfg.plugins.agyMemory)) pkgs.nodejs;
       sessionVariables = commonSessionVars;
     };

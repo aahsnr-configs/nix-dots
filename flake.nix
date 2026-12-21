@@ -23,12 +23,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    antigravity-nix = {
-      url = "github:jacopone/antigravity-nix";
+    antigravity-flake = {
+      url = "github:Hy4ri/antigravity-flake";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Do not override nixpkgs on determinate to preserve FlakeHub Cache hits.
     determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
 
     disko = {
@@ -56,14 +55,8 @@
       flake = false;
     };
 
-    emacs-overlay = {
-      url = "github:nix-community/emacs-overlay";
-      # Keep emacs-overlay's own locked nixpkgs so emacs-overlay.packages.*
-      # (emacs-igc-pgtk) hits https://nix-community.cachix.org without local
-      # C/native-comp rebuilds.
-    };
+    emacs-overlay.url = "github:nix-community/emacs-overlay";
 
-    # Upstream GitHub pins for the 9 Emacs packages absent from our pinned MELPA / GNU ELPA / NonGNU ELPA sets.
     emacs-denote-merge = {
       url = "github:protesilaos/denote-merge";
       flake = false;
@@ -101,10 +94,7 @@
       flake = false;
     };
 
-    # Keep Hyprland's own locked nixpkgs so hyprland/aquamarine/portal hit https://hyprland.cachix.org.
-    hyprland = {
-      url = "github:hyprwm/Hyprland";
-    };
+    hyprland.url = "github:hyprwm/Hyprland";
 
     hy3 = {
       url = "github:outfoxxed/hy3";
@@ -124,12 +114,8 @@
 
     llm-agents-nix.url = "github:numtide/llm-agents.nix";
 
-    # Track official /cachix branches without nixpkgs.follows so builds hit https://noctalia.cachix.org.
-    luciole = {
-      url = "github:noctalia-dev/luciole/cachix";
-    };
+    luciole.url = "github:noctalia-dev/luciole/cachix";
 
-    # Do not override nixpkgs on nix-cachyos-kernel so patches and binary cache match upstream.
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
     noctalia = {
