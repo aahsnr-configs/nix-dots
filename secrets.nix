@@ -32,5 +32,6 @@ in {
   "secrets/antigravity-oauth-token.age".publicKeys = allSystems;
   "secrets/antigravity-adc.age".publicKeys = allSystems;
   "secrets/antigravity-plugin-secrets.age".publicKeys = allSystems;
+  "secrets/consensus-api-key.age".publicKeys = allSystems;
   "secrets/pia-credentials.age".publicKeys = allSystems;
 }

@@ -70,6 +70,8 @@ in {
 
     antigravityPluginSecrets.enable = lib.mkEnableOption "decrypt secrets/antigravity-plugin-secrets.age to ~/.config/antigravity/plugin-secrets.json";
 
+    consensusApiKey.enable = lib.mkEnableOption "decrypt secrets/consensus-api-key.age to /run/agenix/consensus-api-key for the Consensus MCP stdio proxy";
+
     piaCredentials.enable = lib.mkEnableOption "decrypt secrets/pia-credentials.age (PIA_USER= / PIA_PASS= lines) to /run/agenix/pia-credentials for the PIA VPN refresh service";
   };
 
@@ -221,6 +223,15 @@ in {
 
       age.secrets.antigravity-plugin-secrets = {
         file = ../../../secrets/antigravity-plugin-secrets.age;
+        owner = "ahsan";
+        group = "users";
+        mode = "0400";
+      };
+    })
+
+    (lib.mkIf (cfg.enable && cfg.consensusApiKey.enable) {
+      age.secrets.consensus-api-key = {
+        file = ../../../secrets/consensus-api-key.age;
         owner = "ahsan";
         group = "users";
         mode = "0400";

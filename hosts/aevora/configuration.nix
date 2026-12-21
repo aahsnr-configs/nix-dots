@@ -42,5 +42,6 @@
     enable = true;
     nixAccessTokens.enable = true;
     piaCredentials.enable = true;
+    consensusApiKey.enable = true;
   };
 }

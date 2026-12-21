@@ -28,6 +28,7 @@
     "antigravity-oauth-token"
     "antigravity-adc"
     "antigravity-plugin-secrets"
+    "consensus-api-key"
     "pia-credentials"
   ];
   mkPhase2Agenix = {
@@ -49,6 +50,7 @@
               antigravityOauth.enable = true;
               antigravityAdc.enable = true;
               antigravityPluginSecrets.enable = true;
+              consensusApiKey.enable = true;
               piaCredentials.enable = true;
             };
             age.secrets = builtins.listToAttrs (map (name: {

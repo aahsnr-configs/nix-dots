@@ -72,6 +72,7 @@ readonly -a ACCOUNTS=(
 # Optional agenix secrets: "nixOption|secretName|description"
 readonly -a OPTIONAL_SECRETS=(
     "geminiApiKey|gemini-api-key|Gemini API key (single line, no 'export' prefix)"
+    "consensusApiKey|consensus-api-key|Consensus MCP API key (from https://consensus.app/api-mcp/)"
     "nixAccessTokens|nix-access-tokens|GitHub PAT for Nix (stored as 'access-tokens = github.com=<PAT>')"
     "atuinKey|atuin-key|Atuin sync encryption key (~/.local/share/atuin/key)"
     "piaCredentials|pia-credentials|PIA VPN credentials (PIA_USER=... and PIA_PASS=...)"
@@ -823,6 +824,16 @@ encrypt_optional_secrets() {
             [[ -n "$api_key" ]] || die "Empty Gemini API key."
             printf '%s\n' "$api_key" >"$tmp_secret"
             unset api_key
+            encrypt_file_to_age "$tmp_secret" "$dest_age"
+            ;;
+        consensus-api-key)
+            local consensus_key
+            printf 'Paste Consensus API key (input hidden): '
+            IFS= read -rs consensus_key
+            printf '\n'
+            [[ -n "$consensus_key" ]] || die "Empty Consensus API key."
+            printf '%s\n' "$consensus_key" >"$tmp_secret"
+            unset consensus_key
             encrypt_file_to_age "$tmp_secret" "$dest_age"
             ;;
         nix-access-tokens)
