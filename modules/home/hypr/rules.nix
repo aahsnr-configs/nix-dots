@@ -2,7 +2,8 @@
 # Plain-English summary:
 # - Rules are evaluated top-to-bottom (later matching rules override earlier ones), so
 #   general rules like `center-floating` and `noctalia_floating` go BEFORE specific overrides.
-{...}: let
+{lib, ...}: let
+  inherit (import ./vars.nix {inherit lib;}) inline;
   floatingRules = [
     # Default-center native Wayland floating windows first; specific popups below can override position.
     {
@@ -94,6 +95,16 @@
       no_anim = true;
     }
     {
+      name = "brave_google_signin_popup";
+      match = {
+        initial_class = "^(brave-browser)$";
+        initial_title = "^(Untitled - Brave|Sign in - Google Accounts - Brave)$";
+      };
+      float = true;
+      center = true;
+      size = "550 720";
+    }
+    {
       name = "luciole_chooser";
       match.class = "^(dev\\.noctalia\\.luciole-chooser)$";
       float = true;
@@ -177,6 +188,52 @@
 in {
   wayland.windowManager.hyprland.settings = {
     window_rule = floatingRules;
+
+    # Brave OAuth popups spawn with initialTitle "Untitled - Brave" and start
+    # floating immediately via `brave_google_signin_popup` above (no tiled flash).
+    # If a regular Brave window ever briefly starts as "Untitled - Brave", wait
+    # for its first resolved title and unfloat it unless it is a Google Sign-in.
+    brave_signin_float._var = inline ''
+      (function()
+        local function is_transient_title(t)
+          return t == ""
+            or t == "Untitled - Brave"
+            or t == "about:blank"
+            or t == "about:blank - Brave"
+            or t:match("^https?://") ~= nil
+            or t:find("accounts.google.com", 1, true) ~= nil
+        end
+
+        hl.on("window.open", function(w)
+          if w == nil or w.address == nil then return end
+          if w.class ~= "brave-browser" then return end
+          if w.initial_title ~= "Untitled - Brave" then return end
+
+          local target = w.address
+          local title_sub, close_sub
+          local function cleanup()
+            if title_sub ~= nil then title_sub:remove(); title_sub = nil end
+            if close_sub ~= nil then close_sub:remove(); close_sub = nil end
+          end
+
+          title_sub = hl.on("window.title", function(tw)
+            if tw == nil or tw.address ~= target then return end
+            local title = tw.title or ""
+            if is_transient_title(title) then return end
+            cleanup()
+            if not title:match("^Sign in %- Google Accounts") then
+              hl.dispatch(hl.dsp.window.float({ action = "unset", window = tw }))
+            end
+          end)
+
+          close_sub = hl.on("window.close", function(cw)
+            if cw ~= nil and cw.address == target then
+              cleanup()
+            end
+          end)
+        end)
+      end)()
+    '';
 
     layer_rule = [
       {
