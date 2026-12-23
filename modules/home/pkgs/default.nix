@@ -18,5 +18,6 @@
     hicolor-icon-theme
     papirus-icon-theme
     tasks
+    (pkgs.callPackage ./zotero.nix {})
   ];
 }
