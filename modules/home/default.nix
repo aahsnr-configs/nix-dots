@@ -70,6 +70,7 @@
     ./pixi
     ./pkgs
     #./polkit # Noctalia shell provides the Polkit authentication agent
+    ./pymol
     ./python
     ./rclone
     ./ripgrep
