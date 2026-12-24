@@ -106,13 +106,6 @@
       }
     ]).config;
 
-  consensusEnabledCfg =
-    (evalHmBase [../../../modules/home/antigravity] [
-      {
-        nixDots.antigravity.mcp.consensus.enable = true;
-      }
-    ]).config;
-
   herdrDefaultCfg = (evalHmBase [../../../modules/home/herdr] []).config;
 
   herdrDisabledCfg =
@@ -219,8 +212,7 @@ in
   assert defaultCfg.programs.antigravity-cli.settings.toolPermission == "proceed-in-sandbox";
   assert defaultCfg.programs.antigravity-cli.settings.allowNonWorkspaceAccess == false;
   assert defaultCfg.programs.antigravity-cli.mcpServers == {};
-  assert lib.hasSuffix "/bin/consensus-mcp" consensusEnabledCfg.programs.antigravity-cli.mcpServers.consensus.command;
-  assert !(consensusEnabledCfg.programs.antigravity-cli.mcpServers.consensus ? serverUrl);
+  assert !(defaultCfg.programs.antigravity-cli.mcpServers ? consensus);
   assert defaultCfg.home.file ? ".gemini/AGENTS.md";
   # Mutable activation owns settings.json and mcp_config.json; config.json remains unmanaged.
   assert defaultCfg.home.activation ? antigravitySettings;

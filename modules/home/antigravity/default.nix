@@ -15,7 +15,6 @@
   config,
   inputs,
   lib,
-  osConfig ? null,
   pkgs,
   ...
 }: let
@@ -23,45 +22,6 @@
   system = pkgs.stdenv.hostPlatform.system;
   antigravityPkgs = inputs.antigravity-flake.packages.${system};
   jsonFormat = pkgs.formats.json {};
-
-  consensusSecretEnabled =
-    (osConfig != null)
-    && (osConfig.nixDots.secrets.enable or false)
-    && (osConfig.nixDots.secrets.consensusApiKey.enable or false);
-
-  consensusSecretPath =
-    if (osConfig != null) && (osConfig.age.secrets ? consensus-api-key)
-    then osConfig.age.secrets.consensus-api-key.path
-    else "/run/agenix/consensus-api-key";
-
-  # Stdio-to-StreamableHTTP bridge for Consensus MCP backed by an agenix API key.
-  # Bypasses Consensus's broken RFC 9728 OAuth PRM (`resource` omits `/mcp`) and
-  # passes the key via `API_ACCESS_TOKEN` env var (never in `/nix/store`, `mcp_config.json`, or argv).
-  consensusMcp = pkgs.writeShellApplication {
-    name = "consensus-mcp";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.mcp-proxy
-    ];
-    text = ''
-      key_file=${lib.escapeShellArg cfg.mcp.consensus.keyFile}
-      if [ ! -r "$key_file" ]; then
-        echo "consensus-mcp: API key not readable at $key_file (create a key at https://consensus.app/api-mcp/, encrypt secrets/consensus-api-key.age, and enable nixDots.secrets.consensusApiKey)" >&2
-        exit 1
-      fi
-      API_ACCESS_TOKEN="$(tr -d '\r\n' < "$key_file")"
-      export API_ACCESS_TOKEN
-      exec mcp-proxy --transport streamablehttp "https://mcp.consensus.app/mcp"
-    '';
-  };
-
-  effectiveMcpServers =
-    lib.optionalAttrs cfg.mcp.consensus.enable {
-      consensus = {
-        command = "${consensusMcp}/bin/consensus-mcp";
-      };
-    }
-    // cfg.mcp.servers;
 
   defaultCliSettings = {
     colorScheme = "tokyo night";
@@ -72,7 +32,7 @@
     notifications = true;
   };
 
-  enableHmModule = cfg.cli.enable || cfg.rules.enable || (effectiveMcpServers != {});
+  enableHmModule = cfg.cli.enable || cfg.rules.enable || (cfg.mcp.servers != {});
 
   commonSessionVars =
     lib.optionalAttrs cfg.cli.enable {
@@ -173,25 +133,6 @@ in {
     };
 
     mcp = {
-      consensus = {
-        enable = lib.mkOption {
-          type = lib.types.bool;
-          default = consensusSecretEnabled;
-          defaultText = lib.literalExpression "(osConfig.nixDots.secrets.enable or false) && (osConfig.nixDots.secrets.consensusApiKey.enable or false)";
-          description = ''
-            Enable the Consensus MCP stdio proxy (`pkgs.mcp-proxy` reading an agenix API key
-            via `API_ACCESS_TOKEN`). Auto-enables when `nixDots.secrets.consensusApiKey.enable = true`.
-          '';
-        };
-
-        keyFile = lib.mkOption {
-          type = lib.types.str;
-          default = consensusSecretPath;
-          defaultText = lib.literalExpression "osConfig.age.secrets.consensus-api-key.path or \"/run/agenix/consensus-api-key\"";
-          description = "Path to the single-line Consensus API key file read at runtime by `consensus-mcp`.";
-        };
-      };
-
       servers = lib.mkOption {
         inherit (jsonFormat) type;
         default = {};
@@ -279,7 +220,7 @@ in {
       mutableSettings = true;
       settings = lib.mkIf cfg.cli.enable (lib.recursiveUpdate defaultCliSettings cfg.cli.settings);
       permissions = lib.mkIf (cfg.cli.enable && cfg.cli.permissions != null) cfg.cli.permissions;
-      mcpServers = lib.mkIf (effectiveMcpServers != {}) effectiveMcpServers;
+      mcpServers = lib.mkIf (cfg.mcp.servers != {}) cfg.mcp.servers;
       context = lib.mkIf cfg.rules.enable {
         AGENTS = cfg.rules.agentsMd;
       };
