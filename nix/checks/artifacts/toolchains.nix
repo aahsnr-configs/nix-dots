@@ -407,9 +407,11 @@ in {
     } ''
             set -euo pipefail
             alejandra --check "${self}"
-            deadnix --fail --no-lambda-arg --no-underscore "${self}"
+            # `secrets.nix` intentionally retains the Phase-1 `zephyrus` placeholder key until bootstrapped.
+            deadnix --fail --no-lambda-arg --no-underscore --exclude "${self}/secrets.nix" "${self}"
             cat > "$TMPDIR/statix.toml" <<'EOF'
-      disabled = ["empty_pattern"]
+      # `repeated_keys` disabled because `post-install-setup` manages a standalone `nixDots.secrets = { ... };` block in `hosts/*/configuration.nix`.
+      disabled = ["empty_pattern", "repeated_keys"]
       EOF
             statix check -c "$TMPDIR/statix.toml" -i '*hardware-configuration.nix' "${self}"
             echo "NIX_LINT_OK" > "$out"

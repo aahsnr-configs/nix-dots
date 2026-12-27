@@ -6,7 +6,10 @@
 #   nix eval --impure --file tests/apparmor-profiles.nix evalChecks
 #   nix build --no-link --impure --file tests/apparmor-profiles.nix fastParserCheck
 #   nix build --no-link --impure --file tests/apparmor-profiles.nix parserCheck
-{flake ? builtins.getFlake (toString ../.), ...}: let
+{
+  flake ? builtins.getFlake (toString ../.),
+  ...
+}: let
   inherit (flake.inputs) nixpkgs;
   homeManager = flake.inputs.home-manager;
   inherit (nixpkgs) lib;

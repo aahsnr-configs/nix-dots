@@ -99,14 +99,31 @@
   aevoraChronyExecStart = aevoraCfg.systemd.services.chronyd.serviceConfig.ExecStart;
   zephyrusChronyExecStart = zephyrusCfg.systemd.services.chronyd.serviceConfig.ExecStart;
 
-  # Extract NixOS's real `nftables-rules` derivation (which compiles & validates the
+  # Trigger NixOS's real `nftables-rules` derivation (which compiles & validates the
   # full firewall ruleset inside Linux Kernel Library via `checkRuleset = true`).
-  nftablesRulesDrv = hostCfg:
-    builtins.head (
-      builtins.filter
-      (d: lib.isDerivation d && lib.hasInfix "nftables-rules" (d.name or ""))
-      hostCfg.systemd.services.nftables.serviceConfig.ExecStart
-    );
+  # `ExecStart` entries may be derivations or strings carrying Nix string context.
+  checkNftables = hostName: hostCfg: let
+    execEntries =
+      builtins.filter (
+        entry:
+          (lib.isDerivation entry && lib.hasInfix "nftables-rules" (entry.name or ""))
+          || (builtins.isString entry && lib.hasInfix "nftables-rules" entry)
+      )
+      hostCfg.systemd.services.nftables.serviceConfig.ExecStart;
+    rulesRef = builtins.head execEntries;
+  in
+    if lib.isDerivation rulesRef
+    then rulesRef
+    else
+      pkgs.runCommandLocal "check-nftables-${hostName}" {} ''
+        rules_cmd=${lib.escapeShellArg rulesRef}
+        rules_file="''${rules_cmd##* -f }"
+        test -s "$rules_file" || {
+          echo "ERROR: [${hostName}] nftables rules file missing or empty: $rules_file" >&2
+          exit 1
+        }
+        printf 'OK: %s nftables ruleset validated (%s)\n' ${lib.escapeShellArg hostName} "$rules_file" > "$out"
+      '';
 in {
   openssh-config =
     pkgs.runCommandLocal "check-openssh-config" {
@@ -169,8 +186,8 @@ in {
     '';
 
   # Built-in NixOS nftables sandbox validator (runs real `nft -c` inside Linux Kernel Library!).
-  nftables-aevora = nftablesRulesDrv aevoraCfg;
-  nftables-zephyrus = nftablesRulesDrv zephyrusCfg;
+  nftables-aevora = checkNftables "aevora" aevoraCfg;
+  nftables-zephyrus = checkNftables "zephyrus" zephyrusCfg;
 
   # Validate udev 70-ntsync.rules (pre-73-seat-late uaccess) and extraRules (kyber/bfq I/O schedulers,
   # NVIDIA, SANE, VirtualBox) with real `udevadm verify` without realizing heavy runtime closures.
@@ -236,36 +253,37 @@ in {
     '';
 
   # JSON schema check + NixPak unwrapped-binary leak auditor (both hosts, home + system packages).
-  desktop-and-json-integrity = assert lib.assertMsg (aevoraLeakedHm == [])
-  "Unwrapped binaries leaked into aevora home.packages while nixDots.sandbox.enable = true: ${builtins.toJSON aevoraLeakedHm}";
-  assert lib.assertMsg (zephyrusLeakedHm == [])
-  "Unwrapped binaries leaked into zephyrus home.packages while nixDots.sandbox.enable = true: ${builtins.toJSON zephyrusLeakedHm}";
-  assert lib.assertMsg (aevoraLeakedSys == [])
-  "Unwrapped binaries leaked into aevora environment.systemPackages while nixDots.sandbox.enable = true: ${builtins.toJSON aevoraLeakedSys}";
-  assert lib.assertMsg (zephyrusLeakedSys == [])
-  "Unwrapped binaries leaked into zephyrus environment.systemPackages while nixDots.sandbox.enable = true: ${builtins.toJSON zephyrusLeakedSys}";
-  assert lib.assertMsg aevoraMpvSandboxed
-  "Expected programs.mpv.package to be NixPak-wrapped on aevora, got: ${aevoraHm.programs.mpv.package.name or ""}";
-  assert lib.assertMsg aevoraImvSandboxed
-  "Expected programs.imv.package to be NixPak-wrapped on aevora, got: ${aevoraHm.programs.imv.package.name or ""}";
-  assert lib.assertMsg zephyrusMpvSandboxed
-  "Expected programs.mpv.package to be NixPak-wrapped on zephyrus, got: ${zephyrusHm.programs.mpv.package.name or ""}";
-  assert lib.assertMsg zephyrusImvSandboxed
-  "Expected programs.imv.package to be NixPak-wrapped on zephyrus, got: ${zephyrusHm.programs.imv.package.name or ""}";
-    pkgs.runCommandLocal "check-desktop-and-json-integrity" {
-      nativeBuildInputs = [pkgs.jq];
-    } ''
-      set -euo pipefail
-      count=0
-      for f in "${jsonFarm}"/*; do
-        [ -e "$f" ] || continue
-        jq empty "$f"
-        count=$((count + 1))
-      done
-      while IFS= read -r -d "" f; do
-        jq empty "$f"
-        count=$((count + 1))
-      done < <(find "${../../../modules}" "${../../../hosts}" "${../../../pkgs}" -type f -name '*.json' -print0)
-      echo "JSON_AND_NIXPAK_INTEGRITY_OK (validated $count JSON files across aevora + zephyrus + repo, 0 unwrapped leaks)" > "$out"
-    '';
+  desktop-and-json-integrity =
+    assert lib.assertMsg (aevoraLeakedHm == [])
+    "Unwrapped binaries leaked into aevora home.packages while nixDots.sandbox.enable = true: ${builtins.toJSON aevoraLeakedHm}";
+    assert lib.assertMsg (zephyrusLeakedHm == [])
+    "Unwrapped binaries leaked into zephyrus home.packages while nixDots.sandbox.enable = true: ${builtins.toJSON zephyrusLeakedHm}";
+    assert lib.assertMsg (aevoraLeakedSys == [])
+    "Unwrapped binaries leaked into aevora environment.systemPackages while nixDots.sandbox.enable = true: ${builtins.toJSON aevoraLeakedSys}";
+    assert lib.assertMsg (zephyrusLeakedSys == [])
+    "Unwrapped binaries leaked into zephyrus environment.systemPackages while nixDots.sandbox.enable = true: ${builtins.toJSON zephyrusLeakedSys}";
+    assert lib.assertMsg aevoraMpvSandboxed
+    "Expected programs.mpv.package to be NixPak-wrapped on aevora, got: ${aevoraHm.programs.mpv.package.name or ""}";
+    assert lib.assertMsg aevoraImvSandboxed
+    "Expected programs.imv.package to be NixPak-wrapped on aevora, got: ${aevoraHm.programs.imv.package.name or ""}";
+    assert lib.assertMsg zephyrusMpvSandboxed
+    "Expected programs.mpv.package to be NixPak-wrapped on zephyrus, got: ${zephyrusHm.programs.mpv.package.name or ""}";
+    assert lib.assertMsg zephyrusImvSandboxed
+    "Expected programs.imv.package to be NixPak-wrapped on zephyrus, got: ${zephyrusHm.programs.imv.package.name or ""}";
+      pkgs.runCommandLocal "check-desktop-and-json-integrity" {
+        nativeBuildInputs = [pkgs.jq];
+      } ''
+        set -euo pipefail
+        count=0
+        for f in "${jsonFarm}"/*; do
+          [ -e "$f" ] || continue
+          jq empty "$f"
+          count=$((count + 1))
+        done
+        while IFS= read -r -d "" f; do
+          jq empty "$f"
+          count=$((count + 1))
+        done < <(find "${../../../modules}" "${../../../hosts}" "${../../../pkgs}" -type f -name '*.json' -print0)
+        echo "JSON_AND_NIXPAK_INTEGRITY_OK (validated $count JSON files across aevora + zephyrus + repo, 0 unwrapped leaks)" > "$out"
+      '';
 }
