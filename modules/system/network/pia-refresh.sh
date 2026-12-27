@@ -294,7 +294,10 @@ dns-priority=-50
 
 [ipv6]
 # PIA has no IPv6: a dummy ULA makes ::/0 route into the tunnel so IPv6 is blackholed, not leaked.
+# Use stable-privacy link-local addressing so NetworkManager does not fail every 10s trying
+# EUI-64 MAC derivation on a MAC-less L3 WireGuard device (linklocal6: failed to get interface identifier).
 method=manual
+addr-gen-mode=stable-privacy
 address1=fd00:7069:61::2/128"
   log "rendered ${id} via ${cn} (${ip})"
 }
