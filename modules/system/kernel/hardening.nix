@@ -78,8 +78,7 @@ in {
 
       # Disable Magic SysRq keys by default.
       # Note: kernel.ftrace_enabled is intentionally NOT set to 0 because Linux 7.3+
-      # (CachyOS kernel) returns -EOPNOTSUPP (breaking systemd-sysctl.service) and
-      # sched_ext schedulers like scx_lavd rely on BPF fentry/fexit trampolines.
+      # (CachyOS kernel) returns -EOPNOTSUPP (breaking systemd-sysctl.service).
       "kernel.sysrq" = mkDefault 0;
 
       # Reinforce AppArmor path-based MAC against symlink/hardlink/FIFO aliasing tricks.

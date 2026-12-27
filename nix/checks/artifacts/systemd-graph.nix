@@ -34,7 +34,6 @@
     "sshd.service"
     "chronyd.service"
     "beesd@root.service"
-    "scx_loader.service"
     "lactd.service"
     "openrgb.service"
     "input-remapper.service"
@@ -49,7 +48,6 @@
     "sshd.service"
     "chronyd.service"
     "beesd@root.service"
-    "scx_loader.service"
     "input-remapper.service"
   ];
 
@@ -78,7 +76,7 @@ in
           echo "ERROR: $host/$unit missing [Unit]/[Service] header" >&2
           exit 1
         }
-        # NixOS override units (e.g. ratbagd, scx_loader) inherit ExecStart from upstream package units;
+        # NixOS override units (e.g. ratbagd) inherit ExecStart from upstream package units;
         # inject a placeholder ExecStart so systemd-analyze can score the rendered hardening directives.
         work_unit="$TMPDIR/units/$host-$unit"
         cp "$f" "$work_unit"

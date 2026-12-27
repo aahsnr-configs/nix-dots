@@ -63,7 +63,6 @@
   # Keep LACT disabled so `lactd` does not hold the RTX 3050 Ti awake in D0 (LACT#828).
   nixDots.gaming = {
     enable = true;
-    scx.enable = true;
     lact.enable = false;
     inputRemapper.enable = true;
     peripherals.openRgb = false;

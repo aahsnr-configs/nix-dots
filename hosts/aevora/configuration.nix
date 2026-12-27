@@ -32,7 +32,6 @@
   # Bazzite-inspired desktop gaming stack (`aevora` desktop enables LACT + OpenRGB).
   nixDots.gaming = {
     enable = true;
-    scx.enable = true;
     lact.enable = true;
     inputRemapper.enable = true;
     peripherals.openRgb = true;

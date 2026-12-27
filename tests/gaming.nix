@@ -1,10 +1,13 @@
 # Focused local test suite for nix-dots Bazzite-inspired gaming stack.
 # Verifies default-off behavior, aevora gaming profile, controller/ntsync/I/O rules,
-# scx-loader compatibility with security hardening, and zero unintended firewall openings.
+# BORE/security-hardening compatibility, and zero unintended firewall openings.
 #
 # Usage:
 #   nix eval --impure --file tests/gaming.nix evalChecks
-{flake ? builtins.getFlake (toString ../.), ...}: let
+{
+  flake ? builtins.getFlake (toString ../.),
+  ...
+}: let
   inherit (flake.inputs) nixpkgs;
   inherit (nixpkgs) lib;
   system = "x86_64-linux";
@@ -62,7 +65,6 @@
     {
       nixDots.gaming = {
         enable = true;
-        scx.enable = true;
         lact.enable = true;
         inputRemapper.enable = true;
         peripherals.openRgb = true;
@@ -77,7 +79,6 @@
     {
       nixDots.gaming = {
         enable = true;
-        scx.enable = true;
         lact.enable = false;
         inputRemapper.enable = true;
         peripherals.openRgb = false;
@@ -118,13 +119,13 @@
     assert !(lib.hasInfix ''KERNEL=="ntsync"'' cfg.services.udev.extraRules);
     assert lib.hasInfix ''ATTR{queue/scheduler}="kyber"'' cfg.services.udev.extraRules;
     assert lib.hasInfix ''ATTR{queue/scheduler}="bfq"'' cfg.services.udev.extraRules;
-    assert cfg.hardware.xone.enable == true;
+    # assert cfg.hardware.xone.enable == true;
+    assert cfg.hardware.xone.enable == false;
     assert cfg.hardware.xpadneo.enable == true;
     assert hasElem "gamemode" cfg.users.users.ahsan.extraGroups;
     assert !(hasElem "input" cfg.users.users.ahsan.extraGroups);
-    # 5. Selected opt-in services active and compatible with security hardening.
-    assert cfg.services.scx-loader.enable == true;
-    assert cfg.services.scx-loader.config.default_sched == "scx_lavd";
+    # 5. Selected opt-in services active and compatible with security hardening (scx removed; kernel BORE active).
+    assert cfg.services.scx-loader.enable == false;
     assert cfg.services.lact.enable == true;
     assert cfg.services.input-remapper.enable == true;
     assert cfg.services.hardware.openrgb.enable == true;
@@ -140,7 +141,7 @@
     # 7. Laptop (zephyrus-like) gaming profile disables desktop-only LACT/OpenRGB cleanly.
     assert failedAssertionsOf zephyrusLikeEval == [];
     assert zephyrusCfg.programs.steam.enable == true;
-    assert zephyrusCfg.services.scx-loader.enable == true;
+    assert zephyrusCfg.services.scx-loader.enable == false;
     assert zephyrusCfg.services.input-remapper.enable == true;
     assert zephyrusCfg.services.lact.enable == false;
     assert zephyrusCfg.services.hardware.openrgb.enable == false;

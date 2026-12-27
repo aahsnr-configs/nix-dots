@@ -31,7 +31,6 @@
     "supergfxd"
     "input-remapper"
     "lactd"
-    "scx_loader"
     "private"
     "dhcpcd"
     "fprint"
@@ -65,17 +64,19 @@
   auditHost = hostName: cfg: let
     persist = cfg.preservation.preserveAt."/persist";
 
-    preservedDirs = map (d:
-      if builtins.isString d
-      then d
-      else d.directory)
-    persist.directories;
+    preservedDirs =
+      map (d:
+        if builtins.isString d
+        then d
+        else d.directory)
+      persist.directories;
 
-    preservedFiles = map (f:
-      if builtins.isString f
-      then f
-      else f.file)
-    persist.files;
+    preservedFiles =
+      map (f:
+        if builtins.isString f
+        then f
+        else f.file)
+      persist.files;
 
     etcPaths = map (n: "/etc/${n}") (builtins.attrNames cfg.environment.etc);
 

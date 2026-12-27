@@ -5,10 +5,7 @@
 #   stay OFF unless explicitly opted in.
 # - ntsync uses 0660 + uaccess (never world-readable/writable); ahsan is NOT added to `input`.
 # - gamescope capSysNice stays false (avoids NixOS Wayland nested-Steam setcap break);
-#   gamemode + rtkit handle scheduling priority.
-# - services.scx-loader runs as root with CAP_BPF, working cleanly with
-#   kernel.unprivileged_bpf_disabled = 2, net.core.bpf_jit_harden = 1 (unprivileged-only),
-#   auditd's auid>=1000 BPF filter, and AppArmor abi/5.0 D-Bus mediation.
+#   gamemode + rtkit + kernel BORE/EEVDF handle scheduling priority natively.
 {
   config,
   lib,
@@ -36,21 +33,6 @@ in {
       dedicatedServer = lib.mkEnableOption "open nftables firewall ports for Steam dedicated servers";
     };
 
-    scx = {
-      enable = lib.mkEnableOption "sched_ext userspace scheduler via services.scx-loader";
-
-      scheduler = lib.mkOption {
-        type = lib.types.nullOr (lib.types.enum [
-          "scx_lavd"
-          "scx_bpfland"
-          "scx_rusty"
-          "scx_cosmos"
-        ]);
-        default = "scx_lavd";
-        description = "Default sched_ext scheduler started by scx_loader (null keeps kernel BORE until started via scxctl).";
-      };
-    };
-
     lact.enable = lib.mkEnableOption "LACT GPU monitoring, fan curve, and power/OC daemon";
 
     inputRemapper.enable = lib.mkEnableOption "Input Remapper service for controller/mouse/keyboard remapping";
@@ -58,11 +40,12 @@ in {
     sunshine.enable = lib.mkEnableOption "Sunshine game streaming server (opens firewall ports)";
 
     controllers = {
-      xone = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Enable xone driver for Xbox One / Series USB and wireless dongle controllers.";
-      };
+      # Disabled for now (out-of-tree USB/wireless Xbox dongle driver; breaks on new kernels until nixpkgs updates).
+      # xone = lib.mkOption {
+      #   type = lib.types.bool;
+      #   default = true;
+      #   description = "Enable xone driver for Xbox One / Series USB and wireless dongle controllers.";
+      # };
 
       xpadneo = lib.mkOption {
         type = lib.types.bool;
@@ -152,7 +135,7 @@ in {
 
     # Controller drivers & optional peripheral hardware modules.
     hardware = {
-      xone.enable = cfg.controllers.xone;
+      # xone.enable = cfg.controllers.xone;
       xpadneo.enable = cfg.controllers.xpadneo;
       opentabletdriver.enable = cfg.peripherals.openTabletDriver;
       openrazer.enable = cfg.peripherals.openRazer;
@@ -161,13 +144,6 @@ in {
 
     # System daemons (all explicitly gated behind nixDots.gaming.* options).
     services = {
-      scx-loader = lib.mkIf cfg.scx.enable {
-        enable = true;
-        config = lib.optionalAttrs (cfg.scx.scheduler != null) {
-          default_sched = cfg.scx.scheduler;
-        };
-      };
-
       lact.enable = cfg.lact.enable;
       input-remapper.enable = cfg.inputRemapper.enable;
 
