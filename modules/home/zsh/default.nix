@@ -33,7 +33,8 @@
       "AUTO_PUSHD"
       "PUSHD_IGNORE_DUPS"
       "PUSHD_SILENT"
-      "EXTENDED_GLOB"
+      # Keep EXTENDED_GLOB off so `#` in Nix flake refs (e.g. `nix-dots#aevora`, `.#foo`)
+      # and `^` in Git refs (`HEAD^`) are not treated as glob operators.
       "NOMATCH"
       "NOTIFY"
       "PROMPT_SUBST"

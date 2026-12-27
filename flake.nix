@@ -55,6 +55,11 @@
       flake = false;
     };
 
+    superpowers = {
+      url = "github:obra/superpowers";
+      flake = false;
+    };
+
     emacs-overlay.url = "github:nix-community/emacs-overlay";
 
     emacs-denote-merge = {

@@ -162,9 +162,17 @@ gh-upload-ssh-keys --account personal --account work  # specific accounts only
 
 ## Rebuilds & checks
 
+Rebuild from any directory (defaults to the current hostname via `/etc/nixos/flake.nix` or the `nix-dots` flake registry):
+
 ```bash
-cd ~/Git/configs/nix-dots
-nixos-rebuild switch --sudo --flake .#aevora   # or .#zephyrus
+sudo nixos-rebuild switch                        # current host via /etc/nixos/flake.nix
+sudo nixos-rebuild switch --flake nix-dots       # current host via flake registry
+sudo nixos-rebuild switch --flake nix-dots#aevora # or nix-dots#zephyrus
+```
+
+Checks and maintenance apps (from `~/Git/configs/nix-dots`, or replace `.` with `nix-dots`):
+
+```bash
 nix flake check --no-build --no-write-lock-file
 nix build --no-link --no-write-lock-file .#checks.x86_64-linux.shell-scripts
 nix run .#closure-audit -- --host zephyrus

@@ -179,6 +179,28 @@
     cacheServerVariantClean = failedOf cacheServerCfg == [];
     cacheServerEnablesHarmonia = cacheServerCfg.services.harmonia.cache.enable == true;
     cacheServerAddsBuilderUser = builtins.elem "nix-builder" cacheServerCfg.nix.settings.trusted-users;
+    nixDotsRegistryWired =
+      aevora.nix.registry.nix-dots.to
+      == {
+        type = "git";
+        url = "file:///home/ahsan/nix-dots";
+      }
+      && zephyrus.nix.registry.nix-dots.to
+      == {
+        type = "git";
+        url = "file:///home/ahsan/nix-dots";
+      };
+    etcNixosFlakeLinked =
+      builtins.elem "L+ /etc/nixos/flake.nix - - - - /home/ahsan/nix-dots/flake.nix" aevora.systemd.tmpfiles.rules
+      && builtins.elem "L+ /etc/nixos/flake.nix - - - - /home/ahsan/nix-dots/flake.nix" zephyrus.systemd.tmpfiles.rules;
+    gitSafeDirectoryConfigured =
+      aevora.programs.git.enable
+      && zephyrus.programs.git.enable
+      && lib.hasInfix "/home/ahsan/Git/configs/nix-dots" aevora.environment.etc.gitconfig.text
+      && lib.hasInfix "/home/ahsan/nix-dots" zephyrus.environment.etc.gitconfig.text;
+    zshExtendedGlobDisabled =
+      !(builtins.elem "EXTENDED_GLOB" aevoraHm.programs.zsh.setOptions)
+      && !(builtins.elem "EXTENDED_GLOB" zephyrusHm.programs.zsh.setOptions);
     usbValidTargetClean = failedOf usbValidCfg == [];
     usbValidDisablesEfiVars = usbValidCfg.boot.loader.efi.canTouchEfiVariables == false;
     usbInvalidTargetRejected = failedOf usbInvalidCfg != [];

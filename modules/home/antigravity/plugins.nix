@@ -7,7 +7,7 @@
 #   `keenable-select`'s MCP server key (`keenable-select` -> `select`), bundles `herdr`'s
 #   `PreInvocation` session-restore hook + `SKILL.md`, scopes `lean-ctx` strictly to MCP-only
 #   (`enabledTools`), isolates `rtk` as the sole `run_command` `PreToolUse` hook, and ships
-#   SVG logos so all 8 plugins pass `agy plugin validate --strict`.
+#   SVG logos so all 9 plugins pass `agy plugin validate --strict`.
 # - Cleans stale `*.hm-bak` entries inside `~/.gemini/config/plugins/` after link generation so
 #   Home Manager's `backupFileExtension = "hm-bak"` never causes Antigravity to load duplicates.
 {
@@ -75,6 +75,32 @@
 
   agyFastPlugin = wrapNodePlugin "agy-fast" inputs.agy-fast;
   agyMemoryPlugin = wrapNodePlugin "agy-memory" inputs.agy-memory;
+
+  # Package `obra/superpowers` with only its Antigravity-native manifest, logo, skills,
+  # and metadata (omitting repo-root `AGENTS.md`, `GEMINI.md`, and Claude `hooks/`) so
+  # `agy plugin validate --strict` passes with zero warnings.
+  superpowersPlugin = pkgs.linkFarm "antigravity-plugin-superpowers" [
+    {
+      name = ".antigravity-plugin/plugin.json";
+      path = "${inputs.superpowers}/.antigravity-plugin/plugin.json";
+    }
+    {
+      name = "assets/antigravity-logo.png";
+      path = "${inputs.superpowers}/assets/antigravity-logo.png";
+    }
+    {
+      name = "skills";
+      path = "${inputs.superpowers}/skills";
+    }
+    {
+      name = "package.json";
+      path = "${inputs.superpowers}/package.json";
+    }
+    {
+      name = "LICENSE";
+      path = "${inputs.superpowers}/LICENSE";
+    }
+  ];
 
   # Wrap `keenable-select` to shorten its MCP server key (`keenable-select` -> `select`),
   # keeping the full tool prefix (`mcp_keenable-select_select_`, 27 chars) within
@@ -401,6 +427,9 @@
     }
     // lib.optionalAttrs pcfg.rtk {
       "${pluginsDir}/rtk".source = rtkPlugin;
+    }
+    // lib.optionalAttrs pcfg.superpowers {
+      "${pluginsDir}/superpowers".source = superpowersPlugin;
     };
 in {
   config = lib.mkIf (cfg.enable && pcfg.enable) {

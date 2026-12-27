@@ -6,7 +6,7 @@
 #   `~/.gemini/antigravity-cli/settings.json` and `~/.gemini/config/mcp_config.json` receive
 #   declarative Nix baselines while preserving runtime changes (`trustedWorkspaces`, `agy mcp`
 #   add/disable, permission grants, and `Hy4ri`'s automatic NixOS sandbox path updates).
-# - Deploys 8 immutable core plugins in `./plugins.nix` as individual symlinks (keeping
+# - Deploys 9 immutable core plugins in `./plugins.nix` as individual symlinks (keeping
 #   `~/.gemini/config/plugins/` writable for additional Marketplace plugins)
 #   and immutable `~/.gemini/AGENTS.md`.
 # - Leaves `~/.gemini/config/config.json` and `mcp_oauth_tokens.json` unmanaged so Antigravity
@@ -202,6 +202,12 @@ in {
         type = lib.types.bool;
         default = true;
         description = "Enable the `rtk` PreToolUse command-rewriting hook plugin.";
+      };
+
+      superpowers = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable the `superpowers` agentic software development skills plugin (`obra/superpowers`).";
       };
     };
   };

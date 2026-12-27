@@ -5,7 +5,6 @@
 # - Uses trusted public binary caches so most software downloads pre-built instead of compiling.
 # - Runs a nightly `nixos-rebuild boot` check (at 04:00) without rebooting you automatically.
 {
-  pkgs,
   lib,
   inputs,
   self,
@@ -15,10 +14,27 @@
     ./cache-server.nix
   ];
 
-  environment = {
-    systemPackages = [pkgs.git];
-    defaultPackages = [];
+  environment.defaultPackages = [];
+
+  # Enable git system-wide and trust the local nix-dots checkout so `sudo nixos-rebuild`
+  # (running as root) never hits Git's `dubious ownership` check on `ahsan`'s repo.
+  programs.git = {
+    enable = true;
+    config.safe.directory = [
+      "/home/ahsan/Git/configs/nix-dots"
+      "/home/ahsan/Git/configs/nix-dots/.git"
+      "/home/ahsan/nix-dots"
+      "/home/ahsan/nix-dots/.git"
+    ];
   };
+
+  # Link /etc/nixos/flake.nix to the local nix-dots checkout so `nixos-rebuild switch`
+  # (or `sudo nixos-rebuild switch`) works from any directory on any host without `--flake`.
+  # Points via `~/nix-dots`, which exists both on fresh installs and after `post-install-setup`.
+  systemd.tmpfiles.rules = [
+    "d /etc/nixos 0755 root root -"
+    "L+ /etc/nixos/flake.nix - - - - /home/ahsan/nix-dots/flake.nix"
+  ];
 
   nix = {
     gc = {
@@ -31,8 +47,16 @@
     daemonCPUSchedPolicy = "idle";
     daemonIOSchedClass = "idle";
 
-    # pin the registry to avoid downloading and evaling a new nixpkgs version every time
-    registry = lib.mapAttrs (_: v: {flake = v;}) (lib.filterAttrs (_: v: v ? outputs) inputs);
+    # Pin flake inputs in the system registry and register `nix-dots` -> local checkout so
+    # `sudo nixos-rebuild switch --flake nix-dots` (or `nix-dots#<host>`) works from anywhere.
+    registry =
+      lib.mapAttrs (_: v: {flake = v;}) (lib.filterAttrs (_: v: v ? outputs) inputs)
+      // {
+        nix-dots.to = {
+          type = "git";
+          url = "file:///home/ahsan/nix-dots";
+        };
+      };
 
     # Free up to 5GiB whenever there is less than 1GiB left.
     extraOptions = ''
