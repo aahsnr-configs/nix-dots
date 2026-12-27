@@ -25,7 +25,7 @@
     file
     killall
     mu
-    nodejs_24
+    nodejs
     openssl
     passt
     piper

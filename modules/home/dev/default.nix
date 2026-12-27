@@ -7,7 +7,7 @@
     nil
     nixfmt
     nixpkgs-fmt
-    nodejs_24
+    nodejs
     lua5_1
     luarocks
     statix
