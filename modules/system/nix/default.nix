@@ -28,8 +28,9 @@
     ];
   };
 
-  # Link /etc/nixos/flake.nix to the local nix-dots checkout so `nixos-rebuild switch`
-  # (or `sudo nixos-rebuild switch`) works from any directory on any host without `--flake`.
+  # Link /etc/nixos/flake.nix to the local nix-dots checkout so `nixos-rebuild switch --sudo`
+  # works from any directory on any host without `--flake` (keeping eval/fetch/build on
+  # `nix-daemon` at idle CPU/IO priority and elevating via sudo only for activation).
   # Points via `~/nix-dots`, which exists both on fresh installs and after `post-install-setup`.
   systemd.tmpfiles.rules = [
     "d /etc/nixos 0755 root root -"
@@ -47,8 +48,13 @@
     daemonCPUSchedPolicy = "idle";
     daemonIOSchedClass = "idle";
 
-    # Pin flake inputs in the system registry and register `nix-dots` -> local checkout so
-    # `sudo nixos-rebuild switch --flake nix-dots` (or `nix-dots#<host>`) works from anywhere.
+    # Pin flake inputs in the system registry and register `nix-dots` -> local checkout.
+    # Note: Nix treats indirect registry refs (`flake:nix-dots`) as non-writable for `flake.lock`
+    # (`topRef.input.getSourcePath()` is empty), so `--flake nix-dots#<host>` requires
+    # `--no-write-lock-file` whenever `flake.lock` is missing or modified. Prefer
+    # `nixos-rebuild switch --sudo` (via `/etc/nixos/flake.nix`) or
+    # `nixos-rebuild switch --sudo --flake ~/nix-dots#<host>` so builds run via `nix-daemon`
+    # at idle CPU/IO priority and `flake.lock` can be created/updated from any directory.
     registry =
       lib.mapAttrs (_: v: {flake = v;}) (lib.filterAttrs (_: v: v ? outputs) inputs)
       // {
@@ -163,6 +169,7 @@
       fixedRandomDelay = true;
       persistent = true;
       flags = [
+        "--no-write-lock-file"
         "--print-build-logs"
       ];
     };
