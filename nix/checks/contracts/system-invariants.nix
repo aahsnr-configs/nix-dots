@@ -35,14 +35,23 @@
     zephyrusHmAssertionsClean = failedOf zephyrusHm == [];
     aevoraNoAaAssertionsClean = failedOf aevoraNoAa == [];
     zephyrusNoAaAssertionsClean = failedOf zephyrusNoAa == [];
-    aevoraGamingEnabled = aevora.nixDots.gaming.enable == true;
+    aevoraGamingEnabled =
+      aevora.nixDots.gaming.enable
+      == true
+      && aevora.services.scx-loader.enable == false;
     zephyrusGamingEnabled =
       zephyrus.nixDots.gaming.enable
       == true
-      && zephyrus.nixDots.gaming.scx.enable == true
+      && zephyrus.services.scx-loader.enable == false
       && zephyrus.nixDots.gaming.inputRemapper.enable == true
       && zephyrus.nixDots.gaming.lact.enable == false
       && zephyrus.nixDots.gaming.peripherals.openRgb == false;
+    btrfsWritebackBounded =
+      aevora.boot.kernel.sysctl."vm.dirty_background_bytes"
+      == 67108864
+      && aevora.boot.kernel.sysctl."vm.dirty_bytes" == 268435456
+      && zephyrus.boot.kernel.sysctl."vm.dirty_background_bytes" == 67108864
+      && zephyrus.boot.kernel.sysctl."vm.dirty_bytes" == 268435456;
     zephyrusBootLimitParity = zephyrus.boot.loader.systemd-boot.configurationLimit == 30;
     zephyrusBeesdAcOnly = zephyrus.systemd.services."beesd@root".unitConfig.ConditionACPower == true;
     aevoraBootMaskStrict = hasStrictBootMask aevora.fileSystems."/boot".options;

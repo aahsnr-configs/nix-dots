@@ -34,6 +34,13 @@ in {
   # Btrfs bees handles block-level deduplication across /nix on Disko Btrfs hosts.
   nix.settings.auto-optimise-store = false;
 
+  # Cap dirty writeback bursts on shared Btrfs/LUKS2 pools (kernel defaults of 10%/20% =
+  # 3.2–6.4 GiB on 32 GiB RAM cause multi-second writeback stalls during bulk /nix/store unpacks).
+  boot.kernel.sysctl = {
+    "vm.dirty_background_bytes" = 67108864; # 64 MiB
+    "vm.dirty_bytes" = 268435456; # 256 MiB
+  };
+
   services = {
     # Periodic NVMe TRIM alongside Btrfs discard=async and LUKS allowDiscards.
     fstrim.enable = true;
