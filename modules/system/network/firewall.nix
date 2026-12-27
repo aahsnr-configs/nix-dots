@@ -1,7 +1,7 @@
 # Hardened, usable nftables firewall policy for nix-dots.
 # Plain-English summary:
 # - Default-drop inbound & forwarding (`filterForward = true`), stealth drop (`rejectPackets = false`),
-#   loose reverse-path filtering (WireGuard/ProtonVPN compatible), and zero conntrack helper auto-loading.
+#   loose reverse-path filtering (WireGuard/VPN compatible), and zero conntrack helper auto-loading.
 # - Replaces NixOS's global unthrottled SSH rule with CIDR-scoped, kernel-native per-IP rate limiting
 #   (closes global IPv6 exposure while preserving home LAN, Tailscale, and VirtualBox/QEMU VM access).
 # - Logs refused incoming TCP SYN attempts at a bounded rate (prevents journald log floods).
@@ -109,8 +109,6 @@ in {
           "podman*"
           "wgpia*"
           "tun*"
-          "proton*"
-          "pvpn*"
         ];
         description = "Input interfaces whose guests, containers, or commercial VPN peers can never reach host SSH or LAN-scoped services (their RFC1918/CGNAT addresses would otherwise match allowedCidrsV4). Tailscale (`tailscale*`) remains allowed.";
       };
@@ -124,8 +122,6 @@ in {
         default = [
           "lo"
           "virbr0"
-          "proton*"
-          "pvpn*"
           "wg*"
           "tun*"
           "tailscale*"

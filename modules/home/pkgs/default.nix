@@ -13,7 +13,6 @@
     qt6Packages.qt6ct
     trash-cli
     bottom
-    proton-vpn
     adwaita-icon-theme
     hicolor-icon-theme
     papirus-icon-theme

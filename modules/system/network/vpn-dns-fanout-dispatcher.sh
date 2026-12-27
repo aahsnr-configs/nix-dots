@@ -28,7 +28,7 @@ flock -x 9
 
 is_vpn_iface() {
   case "$1" in
-    wgpia* | tun* | proton* | pvpn*) return 0 ;;
+    wgpia* | tun*) return 0 ;;
     *) return 1 ;;
   esac
 }

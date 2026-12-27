@@ -195,7 +195,7 @@ in {
 
       tunnelInterfaces = lib.mkOption {
         type = lib.types.listOf lib.types.str;
-        default = ["wg*" "tun*" "proton*" "pvpn*"];
+        default = ["wg*" "tun*"];
         description = "Output interfaces treated as VPN tunnels by the killswitch.";
       };
 

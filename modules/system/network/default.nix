@@ -62,10 +62,10 @@ in {
           "connection.llmnr" = 0;
         };
 
-        # Exempt encrypted VPN tunnels (e.g., ProtonVPN 10.2.0.1:53 over WireGuard/tun)
+        # Exempt encrypted VPN tunnels (e.g., PIA DNS over WireGuard/tun)
         # from per-link DoT so strict global `DNSOverTLS = "true"` does not break VPN DNS.
         "connection-vpn-dot" = {
-          "match-device" = "type:wireguard;type:tun;interface-name:proton*;interface-name:pvpn*";
+          "match-device" = "type:wireguard;type:tun";
           "connection.dns-over-tls" = 0;
         };
       };

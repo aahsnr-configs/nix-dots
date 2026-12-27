@@ -36,7 +36,6 @@ in {
             "tun0"
             "virbr0"
             "podman0"
-            "proton0"
           ];
           allow-point-to-point = false;
         };

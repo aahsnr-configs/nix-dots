@@ -6,7 +6,7 @@
   inherit (lib) mkDefault mkForce mkOverride;
 
   blacklistedModules = [
-    # Obscure / unused network protocols (ProtonVPN/PIA use WireGuard/OpenVPN, not kernel ESP/RXRPC)
+    # Obscure / unused network protocols (PIA uses WireGuard/OpenVPN, not kernel ESP/RXRPC)
     "ax25"
     "netrom"
     "rose"
