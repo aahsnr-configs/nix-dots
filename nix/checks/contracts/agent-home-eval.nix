@@ -220,7 +220,7 @@ in
   assert !(defaultCfg.home.file ? ".gemini/antigravity-cli/settings.json");
   assert !(defaultCfg.home.file ? ".gemini/config/mcp_config.json");
   assert !(defaultCfg.home.file ? ".gemini/config/config.json");
-  # Default 9 immutable core plugins (parent dir stays writable for additional Marketplace plugins).
+  # Default 8 immutable core plugins (parent dir stays writable for additional Marketplace plugins).
   assert pluginFileNames defaultCfg
   == [
     ".gemini/config/plugins/agy-fast"
@@ -231,9 +231,9 @@ in
     ".gemini/config/plugins/lean-ctx"
     ".gemini/config/plugins/pdfvision"
     ".gemini/config/plugins/rtk"
-    ".gemini/config/plugins/superpowers"
   ];
-  # Plugin invariants: enabledTools, Nix-pinned nodejs, shortened keenable-select server key, herdr + superpowers plugins, SVG logos.
+  assert !(defaultCfg.home.file ? ".gemini/config/plugins/superpowers");
+  # Plugin invariants: enabledTools, Nix-pinned nodejs, shortened keenable-select server key, herdr plugin, SVG logos.
   assert !(lib.hasInfix "excludeTools" pluginsSrc);
   assert lib.hasInfix "enabledTools" pluginsSrc;
   assert lib.hasInfix "LEAN_CTX_NO_UPDATE_CHECK" pluginsSrc;
@@ -241,7 +241,6 @@ in
   assert defaultCfg.home.file.".gemini/config/plugins/agy-memory".source.name == "antigravity-plugin-agy-memory";
   assert defaultCfg.home.file.".gemini/config/plugins/herdr".source.name == "antigravity-plugin-herdr";
   assert defaultCfg.home.file.".gemini/config/plugins/keenable-select".source.name == "antigravity-plugin-keenable-select";
-  assert defaultCfg.home.file.".gemini/config/plugins/superpowers".source.name == "antigravity-plugin-superpowers";
   assert lib.hasInfix "assets/logo.svg" pluginsSrc;
   # Herdr Home Manager module: package, TOML defaults, OpenCode v1/v2 + Kilo integrations, and clean disable.
   assert hasPkg herdrDefaultCfg "herdr";
