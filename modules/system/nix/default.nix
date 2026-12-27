@@ -12,6 +12,7 @@
 }: {
   imports = [
     ./cache-server.nix
+    ./weekly-update.nix
   ];
 
   environment.defaultPackages = [];

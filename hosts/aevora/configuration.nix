@@ -42,4 +42,6 @@
     nixAccessTokens.enable = true;
     piaCredentials.enable = true;
   };
+
+  nixDots.weeklyUpdate.enable = true;
 }

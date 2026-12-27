@@ -82,6 +82,7 @@
             boot.initrd.availableKernelModules = ["xhci_pci" "usb_storage" "uas"];
             boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
             system.autoUpgrade.enable = lib.mkForce false;
+            nixDots.weeklyUpdate.enable = lib.mkForce false;
           })
         ];
     };

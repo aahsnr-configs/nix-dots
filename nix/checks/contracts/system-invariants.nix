@@ -81,6 +81,18 @@
     zephyrusUsesPpdNotTuned = zephyrus.services.tuned.enable == false && zephyrus.services.power-profiles-daemon.enable == true;
     zephyrusGreetdKeyringEnabled = zephyrus.security.pam.services.greetd.enableGnomeKeyring == true;
     zephyrusAutoUpgradeAcOnly = zephyrus.systemd.services.nixos-upgrade.unitConfig.ConditionACPower == true;
+    aevoraWeeklyUpdateWired =
+      aevora.nixDots.weeklyUpdate.enable
+      == true
+      && aevora.system.autoUpgrade.enable == false
+      && aevora.systemd.timers.nixos-weekly-update.timerConfig.OnCalendar == "Tue *-*-* 13:00:00 Asia/Dhaka"
+      && aevora.systemd.timers.nixos-weekly-update.timerConfig.Persistent == true
+      && aevora.nixDots.weeklyUpdate.missedPolicy == "run"
+      && aevora.systemd.services.nixos-weekly-update.serviceConfig.CPUSchedulingPolicy == "idle"
+      && aevora.systemd.services.nixos-weekly-update.serviceConfig.IOSchedulingClass == "idle"
+      && (aevora.systemd.user.services ? nixos-weekly-update-notify)
+      && (aevora.systemd.user.paths ? nixos-weekly-update-notify)
+      && zephyrus.nixDots.weeklyUpdate.enable == false;
     zephyrusSessionEnvPinsAmdIgpu =
       (zephyrus.environment.sessionVariables.AQ_DRM_DEVICES or "")
       == "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu";
