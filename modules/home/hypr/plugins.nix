@@ -71,11 +71,23 @@
             -e 's|g_pSeatManager->|Seat::mgr()->|g' \
             -e 's|Seat::mgr()->m_state\.|Seat::mgr()->state().|g' \
             -e 's|g_pPluginSystem->|Plugins::system()->|g' \
+            -e 's|g_pHyprRenderer->damageWindow(|Monitor::Damage::window(|g' \
+            -e 's|g_pHyprRenderer->damageMonitor(|Monitor::Damage::monitor(|g' \
+            -e 's|g_pHyprRenderer->damageBox(|Monitor::Damage::box(|g' \
+            -e 's|g_pHyprRenderer->damageRegion(|Monitor::Damage::region(|g' \
+            -e 's|g_pHyprRenderer->damageSurface(|Monitor::Damage::surface(|g' \
+            -e 's|Render::renderer()->damageWindow(|Monitor::Damage::window(|g' \
             -e 's|g_pHyprRenderer->|Render::renderer()->|g' \
             -e 's|Render::GL::g_pHyprOpenGL->|Render::GL::gl()->|g' \
             -e 's|using Render::GL::g_pHyprOpenGL;||g' \
             -e 's|g_pHyprOpenGL->|Render::GL::gl()->|g' \
             "$f"
+        done
+        for f in src/*.cpp; do
+          [ -f "$f" ] || continue
+          if grep -q 'Monitor::Damage::' "$f" && ! grep -q 'output/Damage.hpp' "$f"; then
+            sed -i '1i #include <hyprland/src/output/Damage.hpp>' "$f"
+          fi
         done
         if [ -f src/Hy3Node.cpp ] && ! grep -q 'input/InputManager.hpp' src/Hy3Node.cpp; then
           sed -i '1i #include <hyprland/src/input/InputManager.hpp>' src/Hy3Node.cpp
