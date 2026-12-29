@@ -1,61 +1,17 @@
 #include "LeftscrollLayout.hpp"
+#include "CommonArgs.hpp"
+#include "LayoutCommon.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace __attribute__((visibility("hidden"))) Papyrus {
 
     namespace {
-        std::string trimLs(const std::string& s) {
-            const auto first = s.find_first_not_of(" \t\r\n");
-            if (first == std::string::npos)
-                return {};
-            const auto last = s.find_last_not_of(" \t\r\n");
-            return s.substr(first, last - first + 1);
-        }
-
-        std::pair<std::string, std::string> splitLsCmd(const std::string_view& sv) {
-            const std::string s   = trimLs(std::string(sv));
-            const auto        sep = s.find_first_of(" \t");
-            if (sep == std::string::npos)
-                return {s, ""};
-            return {s.substr(0, sep), trimLs(s.substr(sep + 1))};
-        }
-
-        std::string normalizeLsDir(const std::string& raw) {
-            const std::string d = trimLs(raw);
-            if (d == "l" || d == "left")
-                return "l";
-            if (d == "r" || d == "right")
-                return "r";
-            if (d == "u" || d == "up")
-                return "u";
-            if (d == "d" || d == "down")
-                return "d";
-            return d;
-        }
-
-        std::vector<double> parseLsPresetList(const std::string& csv, const std::vector<double>& fallback) {
-            std::vector<double> out;
-            std::stringstream   ss(csv);
-            std::string         tok;
-            while (std::getline(ss, tok, ',')) {
-                tok = trimLs(tok);
-                if (tok.empty())
-                    continue;
-                try {
-                    size_t       pos = 0;
-                    const double v   = std::stod(tok, &pos);
-                    if (pos == tok.size() && std::isfinite(v) && v >= 0.05 && v <= 1.0)
-                        out.push_back(v);
-                } catch (...) {}
-            }
-            return out.empty() ? fallback : out;
-        }
-
         Leftscroll::SModelConfig loadLeftscrollModelConfig() {
             Leftscroll::SModelConfig out;
             const auto&              c = g_state.cfg;
@@ -68,7 +24,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (c.leftscrollWidthStep)
                 out.widthStep = static_cast<double>(c.leftscrollWidthStep->value());
             if (c.leftscrollWidths)
-                out.widthPresets = parseLsPresetList(c.leftscrollWidths->value(), out.widthPresets);
+                out.widthPresets = parsePresetList(c.leftscrollWidths->value(), out.widthPresets);
             if (c.leftscrollWrapFocus)
                 out.wrapFocus = c.leftscrollWrapFocus->value();
             if (c.leftscrollFallbackGaps)
@@ -83,52 +39,31 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
     CLeftscrollAlgorithm::~CLeftscrollAlgorithm() {
         g_state.liveLeftscrollAlgos.erase(this);
-        if (m_registeredWs != nullptr) {
-            auto it = g_state.leftscrollAlgos.find(m_registeredWs);
-            if (it != g_state.leftscrollAlgos.end() && it->second == this)
-                g_state.leftscrollAlgos.erase(it);
-        }
+        LayoutCommon::unregisterAlgo(this, m_registeredWs, g_state.leftscrollAlgos);
     }
 
     PHLWORKSPACE CLeftscrollAlgorithm::ownerWorkspace() const {
-        const auto parent = m_parent.lock();
-        const auto space  = parent ? parent->space() : nullptr;
-        return space ? space->workspace() : nullptr;
+        return LayoutCommon::ownerWorkspace(m_parent);
     }
 
     void CLeftscrollAlgorithm::ensureRegistered() {
-        const auto               ws  = ownerWorkspace();
-        Workspace::CHLWorkspace* ptr = wsPtr(ws);
-        if (!ptr || ptr == m_registeredWs)
-            return;
-        if (m_registeredWs != nullptr) {
-            auto it = g_state.leftscrollAlgos.find(m_registeredWs);
-            if (it != g_state.leftscrollAlgos.end() && it->second == this)
-                g_state.leftscrollAlgos.erase(it);
-        }
-        m_registeredWs               = ptr;
-        g_state.leftscrollAlgos[ptr] = this;
-        m_model.cfg                  = loadLeftscrollModelConfig();
+        const auto ws = ownerWorkspace();
+        if (LayoutCommon::ensureRegistered(this, ws, m_registeredWs, g_state.leftscrollAlgos, g_state.algos))
+            m_model.cfg = loadLeftscrollModelConfig();
+    }
+
+    void CLeftscrollAlgorithm::clearRegisteredWs(const PHLWORKSPACEREF& wsRef) {
+        if (hasWeakRef(m_registeredWs) && m_registeredWs == wsRef)
+            m_registeredWs.reset();
     }
 
     Leftscroll::SRect CLeftscrollAlgorithm::workAreaRect() const {
-        const auto parent = m_parent.lock();
-        const auto space  = parent ? parent->space() : nullptr;
-        if (!space)
-            return {0.0, 0.0, 1920.0, 1080.0};
-        const CBox& box = space->workArea();
-        return {box.x, box.y, box.width, box.height};
+        const SRect r = LayoutCommon::workAreaRect(m_parent);
+        return {r.x, r.y, r.w, r.h};
     }
 
     Config::CCssGapData CLeftscrollAlgorithm::currentGapsData() const {
-        if (const auto ws = ownerWorkspace()) {
-            if (const auto rule = Config::workspaceRuleMgr()->getWorkspaceRuleFor(ws); rule && rule->m_gapsIn.has_value())
-                return *rule->m_gapsIn;
-        }
-        static auto PGAPSINDATA = CConfigValue<Config::IComplexConfigValue>("general:gaps_in");
-        if (auto* const ptr = sc<Config::CCssGapData*>(PGAPSINDATA.ptr()))
-            return *ptr;
-        return Config::CCssGapData(static_cast<int64_t>(std::llround(m_model.cfg.fallbackGaps)));
+        return LayoutCommon::currentGapsData(ownerWorkspace(), m_model.cfg.fallbackGaps);
     }
 
     double CLeftscrollAlgorithm::currentGaps() const {
@@ -137,28 +72,11 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     uint64_t CLeftscrollAlgorithm::targetId(const SP<Layout::ITarget>& t) const {
-        if (!t)
-            return 0;
-        const auto w = t->window();
-        return w ? w->metadata().stableID() : 0;
+        return LayoutCommon::targetId(t);
     }
 
     void CLeftscrollAlgorithm::focusWindowById(uint64_t sid, bool warp) {
-        PHLWINDOW targetW = nullptr;
-        if (auto it = m_targets.find(sid); it != m_targets.end()) {
-            if (auto t = it->second.lock())
-                targetW = t->window();
-        }
-        if (!targetW)
-            targetW = findWindowByStableId(sid);
-        if (!targetW)
-            return;
-
-        if (targetW->isHidden())
-            targetW->setHidden(false);
-        Desktop::focusState()->fullWindowFocus(targetW, Desktop::FOCUS_REASON_KEYBIND);
-        if (warp)
-            warpCursorToWindow(targetW, true);
+        LayoutCommon::focusWindowById(m_targets, sid, warp);
     }
 
     void CLeftscrollAlgorithm::refreshConfig() {
@@ -166,10 +84,15 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         recalculate();
     }
 
+    void CLeftscrollAlgorithm::syncFromSpace() {
+        ensureRegistered();
+        syncTargetsFromSpace();
+    }
+
     void CLeftscrollAlgorithm::panBy(double dx) {
         ensureRegistered();
         m_model.panCamera(dx, workAreaRect().w);
-        recalculate();
+        applyPlacements(false);
     }
 
     void CLeftscrollAlgorithm::finishPanSnap() {
@@ -199,15 +122,14 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             m_targets[sid] = t;
         }
 
-        std::vector<uint64_t> toRemove;
-        for (const auto& [sid, _] : m_targets) {
-            if (!liveSet.contains(sid))
-                toRemove.push_back(sid);
+        for (auto it = m_targets.begin(); it != m_targets.end();) {
+            if (!liveSet.contains(it->first))
+                it = m_targets.erase(it);
+            else
+                ++it;
         }
-        for (uint64_t sid : toRemove)
-            m_targets.erase(sid);
 
-        m_model.reconcileTargets(liveIds);
+        m_model.reconcileTargets(liveIds, liveSet);
     }
 
     void CLeftscrollAlgorithm::newTarget(SP<Layout::ITarget> target) {
@@ -223,12 +145,14 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
     void CLeftscrollAlgorithm::movedTarget(SP<Layout::ITarget> target, std::optional<Vector2D> focalPoint) {
         ensureRegistered();
+        if (!target)
+            return;
         const uint64_t sid = targetId(target);
         if (sid == 0)
             return;
 
-        if (auto w = target->window(); w && w->isHidden())
-            w->setHidden(false);
+        if (auto w = target->window())
+            setWindowManagedHidden(w, false);
 
         m_targets[sid] = target;
         if (focalPoint.has_value())
@@ -241,8 +165,16 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     void CLeftscrollAlgorithm::removeTarget(SP<Layout::ITarget> target) {
         ensureRegistered();
         const uint64_t sid = targetId(target);
-        if (sid == 0)
+        if (sid == 0) {
+            const auto purged = LayoutCommon::purgeTargetAndExpired(m_targets, target);
+            for (uint64_t deadSid : purged) {
+                g_state.managedHiddenWindows.erase(deadSid);
+                m_model.removeWindow(deadSid);
+            }
+            if (!purged.empty())
+                recalculate();
             return;
+        }
 
         m_lastRemovedTarget     = target;
         m_lastRemovedNeighborId = m_model.getNextCandidate(sid);
@@ -251,27 +183,24 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         recalculate();
     }
 
-    void CLeftscrollAlgorithm::resizeTarget(const Vector2D& delta, SP<Layout::ITarget> target, Layout::eRectCorner /*corner*/) {
+    void CLeftscrollAlgorithm::resizeTarget(const Vector2D& delta, SP<Layout::ITarget> target, Layout::eRectCorner corner) {
         ensureRegistered();
         const uint64_t sid = targetId(target);
         if (sid == 0)
             return;
-        if (m_model.resizeTargetByPixels(sid, delta.x, workAreaRect().w))
+        const double signedDx = Layout::edgeLeft(corner) ? -delta.x : delta.x;
+        if (m_model.resizeTargetByPixels(sid, signedDx, workAreaRect().w))
             recalculate();
     }
 
-    void CLeftscrollAlgorithm::recalculate(Layout::eRecalculateReason /*reason*/) {
+    void CLeftscrollAlgorithm::applyPlacements(bool syncTargets) {
         ensureRegistered();
-        syncTargetsFromSpace();
+        if (syncTargets)
+            syncTargetsFromSpace();
 
         const auto ws = ownerWorkspace();
-        if (ws) {
-            if (const auto fsWin = Fullscreen::controller()->getFullscreenWindow(ws, true); fsWin && !Fullscreen::controller()->layoutManagedFS(fsWin)) {
-                if (fsWin->isHidden())
-                    fsWin->setHidden(false);
-                return;
-            }
-        }
+        if (LayoutCommon::hasCoveringFullscreen(ws))
+            return;
 
         const bool                holdCamera = isWorkspaceCameraHeld(ws) || (g_state.pan.active && g_state.pan.ws.lock() == ws);
         const Config::CCssGapData gapsIn     = currentGapsData();
@@ -284,11 +213,15 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (auto t = it->second.lock()) {
                 if (t->floating())
                     continue;
-                if (auto w = t->window(); w && Fullscreen::controller()->isFullscreen(w)) {
-                    if (w->isHidden())
-                        w->setHidden(false);
+                auto w = t->window();
+                if (w && Fullscreen::controller()->isFullscreen(w)) {
+                    setWindowManagedHidden(w, false);
                     continue;
                 }
+
+                // All tiled windows in leftscroll are visible: clear any leftover hidden state (e.g. after switching from papyrus tabs).
+                if (w && (w->isHidden() || g_state.managedHiddenWindows.contains(sid)))
+                    setWindowManagedHidden(w, false);
 
                 Layout::STargetBox tbox;
                 tbox.logicalBox = CBox{p.rect.x, p.rect.y, p.rect.w, p.rect.h};
@@ -299,6 +232,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 t->setPositionGlobal(tbox);
             }
         }
+    }
+
+    void CLeftscrollAlgorithm::recalculate([[maybe_unused]] Layout::eRecalculateReason reason) {
+        applyPlacements(true);
     }
 
     SP<Layout::ITarget> CLeftscrollAlgorithm::getNextCandidate(SP<Layout::ITarget> old) {
@@ -332,7 +269,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             recalculate();
     }
 
-    void CLeftscrollAlgorithm::moveTargetInDirection(SP<Layout::ITarget> t, Math::eDirection dir, bool /*silent*/) {
+    void CLeftscrollAlgorithm::moveTargetInDirection(SP<Layout::ITarget> t, Math::eDirection dir, [[maybe_unused]] bool silent) {
         ensureRegistered();
         const uint64_t sid = targetId(t);
         if (sid != 0)
@@ -366,15 +303,17 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         if (sid == 0)
             return;
 
-        const auto res = m_model.focusWindow(sid);
+        if (w->isHidden())
+            setWindowManagedHidden(w, false);
+
+        const auto res = m_model.focusWindow(sid, !g_state.suppressFocusRingPush);
         if (!res.found)
             return;
 
-        if (res.colChanged) {
-            const auto ws = ownerWorkspace();
-            if (ws && ws->visible())
-                recalculate();
-        }
+        // Always refit camera on focus even when `!res.colChanged` (e.g. returning from floating or after pan).
+        const auto ws = ownerWorkspace();
+        if (ws && ws->visible())
+            recalculate();
     }
 
     Config::ErrorResult CLeftscrollAlgorithm::layoutMsg(const std::string_view& sv) {
@@ -390,17 +329,30 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 m_model.focusWindow(sid);
         }
 
-        const auto [cmd, rest] = splitLsCmd(sv);
+        const auto [cmd, rest] = splitCmd(sv);
+        const Leftscroll::SRect area = workAreaRect();
+
         if (cmd.empty() || cmd == "sync") {
-            recalculate();
+            applyPlacements(false);
             return {};
         }
 
-        if (activeFloat && (cmd == "movecol" || cmd == "movewin" || cmd == "resize" || cmd == "consume" || cmd == "expel" || cmd == "consume_or_expel"))
+        if (activeFloat &&
+            (cmd == "move" || cmd == "movecol" || cmd == "movewin" || cmd == "resize" || cmd == "colresize" || cmd == "resize_dir" || cmd == "cycle_size" ||
+             cmd == "set_size" || cmd == "toggle_size" || cmd == "consume" || cmd == "admit" || cmd == "expel" || cmd == "consume_or_expel")) {
             return {};
+        }
 
         if (cmd == "focus") {
-            const std::string       dir = normalizeLsDir(rest);
+            const auto toks = splitTokensCsv(rest);
+            if (toks.empty())
+                return Config::configError("leftscroll: focus expects l, r, u, d, first, or last");
+            const std::string dir = normalizeDir(toks[0]);
+            bool              warp = false;
+            for (size_t i = 1; i < toks.size(); ++i) {
+                if (toks[i] == "warp")
+                    warp = true;
+            }
             std::optional<uint64_t> targetSid;
             if (dir == "l")
                 targetSid = m_model.focusCol(-1);
@@ -410,74 +362,314 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 targetSid = m_model.focusInCol(-1);
             else if (dir == "d")
                 targetSid = m_model.focusInCol(1);
+            else if (dir == "first" || dir == "beg" || dir == "beginning")
+                targetSid = m_model.focusFirst();
+            else if (dir == "last" || dir == "end")
+                targetSid = m_model.focusLast();
             else
-                return Config::configError("leftscroll: focus expects l, r, u, or d");
+                return Config::configError("leftscroll: focus expects l, r, u, d, first, or last");
 
+            // Position windows first so compositor focus and optional cursor warp land on the updated geometry.
+            applyPlacements(false);
             if (targetSid)
-                focusWindowById(*targetSid);
-            recalculate();
+                focusWindowById(*targetSid, warp);
+            damageActiveMonitor();
             return {};
         }
 
-        if (cmd == "movecol") {
-            const std::string dir = normalizeLsDir(rest);
+        if (cmd == "move") {
+            const auto toks = splitTokensCsv(rest);
+            if (toks.empty())
+                return Config::configError("leftscroll: move expects l, r, u, d, beg, or end");
+            const std::string dir = normalizeDir(toks[0]);
             if (dir == "l")
                 m_model.moveCol(-1);
             else if (dir == "r")
                 m_model.moveCol(1);
+            else if (dir == "u")
+                m_model.moveWinInCol(-1);
+            else if (dir == "d")
+                m_model.moveWinInCol(1);
+            else if (dir == "beg" || dir == "beginning" || dir == "first")
+                m_model.moveColEdge(false);
+            else if (dir == "end" || dir == "last")
+                m_model.moveColEdge(true);
             else
-                return Config::configError("leftscroll: movecol expects l or r");
-            recalculate();
+                return Config::configError("leftscroll: move expects l, r, u, d, beg, or end");
+            applyPlacements(false);
+            damageActiveMonitor();
+            return {};
+        }
+
+        if (cmd == "movecol") {
+            const std::string dir = normalizeDir(rest);
+            if (dir == "l")
+                m_model.moveCol(-1);
+            else if (dir == "r")
+                m_model.moveCol(1);
+            else if (dir == "beg" || dir == "beginning" || dir == "first")
+                m_model.moveColEdge(false);
+            else if (dir == "end" || dir == "last")
+                m_model.moveColEdge(true);
+            else
+                return Config::configError("leftscroll: movecol expects l, r, beg, or end");
+            applyPlacements(false);
             return {};
         }
 
         if (cmd == "movewin") {
-            const std::string dir = normalizeLsDir(rest);
+            const std::string dir = normalizeDir(rest);
             if (dir == "u")
                 m_model.moveWinInCol(-1);
             else if (dir == "d")
                 m_model.moveWinInCol(1);
             else
                 return Config::configError("leftscroll: movewin expects u or d");
-            recalculate();
+            applyPlacements(false);
             return {};
         }
 
-        if (cmd == "resize") {
+        if (cmd == "resize" || cmd == "colresize") {
             const auto [ok, err] = m_model.resizeFocused(rest);
             if (!ok)
                 return Config::configError(err);
-            recalculate();
+            applyPlacements(false);
             return {};
         }
 
-        if (cmd == "consume") {
+        if (cmd == "resize_dir") {
+            const auto [dirRaw, stepStr] = splitCmd(rest);
+            const std::string dir        = normalizeDir(dirRaw);
+            double            step       = std::isfinite(m_model.cfg.widthStep) ? m_model.cfg.widthStep : 0.05;
+            if (!stepStr.empty()) {
+                const auto parsed = parseStrictDouble(stepStr);
+                if (!parsed)
+                    return Config::configError("leftscroll: resize_dir got non-numeric step '" + stepStr + "'");
+                step = *parsed;
+            }
+            if (dir == "l") {
+                if (!m_model.columns.empty()) {
+                    const size_t ci = std::min(m_model.focusedCol, m_model.columns.size() - 1);
+                    m_model.setSize(m_model.columns[ci].width - step);
+                }
+            } else if (dir == "r") {
+                if (!m_model.columns.empty()) {
+                    const size_t ci = std::min(m_model.focusedCol, m_model.columns.size() - 1);
+                    m_model.setSize(m_model.columns[ci].width + step);
+                }
+            } else if (dir == "u" || dir == "d") {
+                // Uniform vertical stack in leftscroll: accept silently for bind parity.
+                return {};
+            } else {
+                return Config::configError("leftscroll: resize_dir expects l, r, u, or d");
+            }
+            applyPlacements(false);
+            return {};
+        }
+
+        if (cmd == "cycle_size") {
+            const auto [tok1, tok2] = splitCmd(rest);
+            bool forward            = true;
+            if (tok1 == "v" || tok1 == "vertical")
+                return {};
+            const std::string& dirTok = (tok1 == "h" || tok1 == "horizontal") ? tok2 : tok1;
+            if (dirTok == "prev" || dirTok == "-conf")
+                forward = false;
+            m_model.cycleSize(forward);
+            applyPlacements(false);
+            return {};
+        }
+
+        if (cmd == "set_size") {
+            const auto [tok1, tok2] = splitCmd(rest);
+            if (tok1 == "v" || tok1 == "vertical")
+                return {};
+            const std::string& valStr = (tok1 == "h" || tok1 == "horizontal") ? tok2 : tok1;
+            const auto         parsed = parseStrictDouble(valStr);
+            if (!parsed)
+                return Config::configError("leftscroll: set_size expects [h] <fraction>");
+            m_model.setSize(*parsed);
+            applyPlacements(false);
+            return {};
+        }
+
+        if (cmd == "toggle_size") {
+            const auto            toks  = splitTokensCsv(rest);
+            const std::string     scope = toks.empty() ? "this" : toks[0];
+            std::optional<double> wOpt;
+            if (toks.size() >= 2) {
+                wOpt = parseStrictDouble(toks[1]);
+                if (!wOpt)
+                    return Config::configError("leftscroll: toggle_size requires finite dimensions");
+            }
+            if (toks.size() >= 3 && !parseStrictDouble(toks[2]).has_value())
+                return Config::configError("leftscroll: toggle_size requires finite dimensions");
+            m_model.toggleSize(scope, wOpt);
+            applyPlacements(false);
+            return {};
+        }
+
+        if (cmd == "fit" || cmd == "fit_size") {
+            std::string body = rest;
+            if (cmd == "fit_size") {
+                const auto [axis, afterAxis] = splitCmd(rest);
+                if (axis == "v" || axis == "vertical")
+                    return {};
+                body = (axis == "h" || axis == "horizontal") ? afterAxis : rest;
+            }
+            const auto [sub, modeStr] = splitCmd(body);
+            const bool equal          = (modeStr == "equal");
+            if (!m_model.fit(sub, equal, area.w, currentGaps()))
+                return Config::configError("leftscroll: fit expects active, visible, all, toend, tobeg, expand, or restore");
+            applyPlacements(false);
+            return {};
+        }
+
+        if (cmd == "align") {
+            m_model.align(rest.empty() ? "cycle" : rest, area.w);
+            applyPlacements(false);
+            return {};
+        }
+
+        if (cmd == "center") {
+            m_model.centerCamera(area.w);
+            applyPlacements(false);
+            return {};
+        }
+
+        if (cmd == "inhibit_scroll") {
+            const bool locked = m_model.setInhibitScroll(rest);
+            notifyUser(locked ? "Papyrus leftscroll: camera locked" : "Papyrus leftscroll: camera unlocked");
+            applyPlacements(false);
+            return {};
+        }
+
+        if (cmd == "consume" || cmd == "admit") {
             m_model.consume();
-            recalculate();
+            applyPlacements(false);
             return {};
         }
 
         if (cmd == "expel") {
             const auto prevFocus = m_model.focusedWindowId();
-            if (m_model.expel()) {
+            const bool expelled  = m_model.expel();
+            applyPlacements(false);
+            if (expelled) {
                 const auto nextFocus = m_model.focusedWindowId();
                 if (nextFocus && nextFocus != prevFocus)
                     focusWindowById(*nextFocus);
             }
-            recalculate();
             return {};
         }
 
         if (cmd == "consume_or_expel") {
             m_model.consumeOrExpel();
-            recalculate();
+            applyPlacements(false);
             return {};
         }
 
-        if (cmd == "center") {
-            const Leftscroll::SRect area = workAreaRect();
-            m_model.centerCamera(area.w);
-            recalculate();
+        if (cmd == "space") {
+            const auto [op, slot] = splitCmd(rest);
+            cmdSpace(op, slot, nullptr, this);
+            return {};
+        }
+
+        if (cmd == "focus_ring") {
+            cmdFocusRing(rest.empty() ? "prev" : rest, nullptr, this);
+            return {};
+        }
+
+        if (cmd == "overview" || cmd == "scale_workspace") {
+            const auto [op, valStr] = splitCmd(rest);
+            if (cmd == "overview" || op == "overview") {
+                cmdOverview((cmd == "overview" && !op.empty()) ? op : "toggle");
+            } else {
+                float v = 0.0f;
+                if (!valStr.empty()) {
+                    const auto parsed = parseStrictFloat(valStr);
+                    if (!parsed)
+                        return Config::configError("leftscroll: scale_workspace requires a finite number");
+                    v = *parsed;
+                }
+                cmdScaleWorkspace(op.empty() ? "reset" : op, v);
+            }
+            return {};
+        }
+
+        if (cmd == "scale_workspaces") {
+            cmdOverviewWorkspaces(rest.empty() ? "toggle" : rest);
+            return {};
+        }
+
+        if (cmd == "scale_content") {
+            const auto [op, valStr] = splitCmd(rest);
+            float v                 = 0.0f;
+            if (!valStr.empty()) {
+                const auto parsed = parseStrictFloat(valStr);
+                if (!parsed)
+                    return Config::configError("leftscroll: scale_content requires a finite number");
+                v = *parsed;
+            }
+            cmdScaleContent(op.empty() ? "reset" : op, v);
+            return {};
+        }
+
+        if (cmd == "jump") {
+            cmdJump(rest.empty() ? "windows" : rest);
+            return {};
+        }
+
+        if (cmd == "trail") {
+            cmdTrail(rest);
+            return {};
+        }
+
+        if (cmd == "trailmark") {
+            cmdTrailmark(rest);
+            return {};
+        }
+
+        if (cmd == "selection") {
+            cmdSelection(rest);
+            return {};
+        }
+
+        if (cmd == "killactive") {
+            cmdKillActive();
+            return {};
+        }
+
+        if (cmd == "togglefocuslayer") {
+            cmdToggleFocusLayer(rest != "nowarp");
+            return {};
+        }
+
+        if (cmd == "warpcursor") {
+            cmdWarpCursor();
+            return {};
+        }
+
+        if (cmd == "movetoworkspace") {
+            const auto toks = splitTokensCsv(rest);
+            if (!toks.empty()) {
+                bool                follow = false;
+                std::optional<bool> warp;
+                for (size_t i = 1; i < toks.size(); ++i) {
+                    if (toks[i] == "follow")
+                        follow = true;
+                    else if (toks[i] == "warp")
+                        warp = true;
+                    else if (toks[i] == "nowarp")
+                        warp = false;
+                }
+                cmdMoveToWorkspace(toks[0], follow, warp);
+            }
+            return {};
+        }
+
+        if (cmd == "debugnodes") {
+            notifyUser("Papyrus leftscroll state logged");
+            (void)cmdDebugNodes(nullptr);
             return {};
         }
 
@@ -485,9 +677,17 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     std::string CLeftscrollAlgorithm::debugStateJson() const {
+        const char* alignStr = "auto";
+        switch (m_model.alignX) {
+            case Leftscroll::eAlign::Beginning: alignStr = "beginning"; break;
+            case Leftscroll::eAlign::Center: alignStr = "center"; break;
+            case Leftscroll::eAlign::End: alignStr = "end"; break;
+            case Leftscroll::eAlign::Auto: break;
+        }
         std::ostringstream oss;
         oss << "{\"focusedCol\":" << m_model.focusedCol << ",\"offset\":" << m_model.offset << ",\"defaultWidth\":" << m_model.cfg.defaultWidth
-            << ",\"wrapFocus\":" << (m_model.cfg.wrapFocus ? "true" : "false") << ",\"columns\":[";
+            << ",\"wrapFocus\":" << (m_model.cfg.wrapFocus ? "true" : "false") << ",\"alignX\":\"" << alignStr
+            << "\",\"inhibitScroll\":" << (m_model.inhibitScroll ? "true" : "false") << ",\"columns\":[";
         for (size_t ci = 0; ci < m_model.columns.size(); ++ci) {
             if (ci > 0)
                 oss << ",";

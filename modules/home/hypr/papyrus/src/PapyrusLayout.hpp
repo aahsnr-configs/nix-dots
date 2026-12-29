@@ -2,8 +2,10 @@
 
 #include "State.hpp"
 
+#include <deque>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace __attribute__((visibility("hidden"))) Papyrus {
@@ -43,8 +45,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         }
 
         void         ensureRegistered();
+        void         clearRegisteredWs(const PHLWORKSPACEREF& wsRef);
         PHLWORKSPACE ownerWorkspace() const;
         void         refreshConfig();
+        void         syncFromSpace();
         void         onWindowFocused(const PHLWINDOW& w, Desktop::eFocusReason reason = Desktop::FOCUS_REASON_UNKNOWN);
         void         panBy(double dx, double dy);
         void         finishPanSnap();
@@ -54,18 +58,24 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         void         killSubtreeByWindowId(uint64_t sid);
 
       private:
+        struct SNoFocusRestore {
+            uint64_t     newWindowId = 0;
+            PHLWINDOWREF prevWindow;
+        };
+
         CPapyrusModel                                     m_model;
         std::unordered_map<uint64_t, WP<Layout::ITarget>> m_targets;
-        Workspace::CHLWorkspace*                          m_registeredWs = nullptr;
+        PHLWORKSPACEREF                                   m_registeredWs;
         WP<Layout::ITarget>                               m_lastRemovedTarget;
         std::optional<uint64_t>                           m_lastRemovedNeighborId;
-        std::optional<uint64_t>                           m_suppressAutoFocusId;
-        std::optional<uint64_t>                           m_prevFocusedBeforeNoFocus;
+        std::deque<SNoFocusRestore>                       m_noFocusQueue;
+        std::unordered_set<uint64_t>                      m_noFocusIds;
 
         Config::CCssGapData currentGapsData() const;
         double              currentGaps() const;
         uint64_t            targetId(const SP<Layout::ITarget>& t) const;
         void                syncTargetsFromSpace();
+        void                applyPlacements(bool syncTargets, bool buildTabBars);
     };
 
     // Distinct concrete subclass so HyprlandAPI::addTiledAlgo registers a unique std::type_info for `papyrus-tree`.

@@ -29,23 +29,29 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return std::string("leftscroll");
         }
 
+        Leftscroll::CLeftscrollModel& model() {
+            return m_model;
+        }
         const Leftscroll::CLeftscrollModel& model() const {
             return m_model;
         }
 
         void              ensureRegistered();
+        void              clearRegisteredWs(const PHLWORKSPACEREF& wsRef);
         PHLWORKSPACE      ownerWorkspace() const;
         void              refreshConfig();
+        void              syncFromSpace();
         void              onWindowFocused(const PHLWINDOW& w);
         void              panBy(double dx);
         void              finishPanSnap();
         Leftscroll::SRect workAreaRect() const;
+        void              focusWindowById(uint64_t sid, bool warp = false);
         std::string       debugStateJson() const;
 
       private:
         Leftscroll::CLeftscrollModel                      m_model;
         std::unordered_map<uint64_t, WP<Layout::ITarget>> m_targets;
-        Workspace::CHLWorkspace*                          m_registeredWs = nullptr;
+        PHLWORKSPACEREF                                   m_registeredWs;
         WP<Layout::ITarget>                               m_lastRemovedTarget;
         std::optional<uint64_t>                           m_lastRemovedNeighborId;
 
@@ -53,7 +59,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         double              currentGaps() const;
         uint64_t            targetId(const SP<Layout::ITarget>& t) const;
         void                syncTargetsFromSpace();
-        void                focusWindowById(uint64_t sid, bool warp = false);
+        void                applyPlacements(bool syncTargets);
     };
 
 } // namespace Papyrus

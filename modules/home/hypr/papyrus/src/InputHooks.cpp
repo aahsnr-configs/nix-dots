@@ -1,6 +1,10 @@
 #include "PapyrusLayout.hpp"
 #include "LeftscrollLayout.hpp"
 
+#include <hyprland/src/keybinds/Manager.hpp>
+#include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
+#include <hyprland/src/protocols/core/DataDevice.hpp>
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -13,9 +17,19 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         constexpr uint32_t kBtnLeft       = 272; // BTN_LEFT
         constexpr uint32_t kBtnRight      = 273; // BTN_RIGHT
         constexpr uint32_t kBtnMiddle     = 274; // BTN_MIDDLE
+        constexpr uint32_t kEvdevKeyEsc   = 1;   // KEY_ESC
         constexpr int64_t  kDoubleClickMs = 320;
         constexpr size_t   kLayerTop      = 2;
         constexpr size_t   kLayerOverlay  = 3;
+
+        struct SWheelEmulationState {
+            bool     lastSign = false;
+            bool     lastAxis = false;
+            uint32_t lastTime = 0;
+            int32_t  accum    = 0;
+        };
+
+        SWheelEmulationState g_wheelState;
 
         PHLMONITOR monitorAtPoint(const Vector2D& pos) {
             for (const auto& m : State::monitorState()->monitors()) {
@@ -28,9 +42,42 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return Desktop::focusState()->monitor();
         }
 
+        PHLMONITOR findMonitorById(MONITORID id) {
+            if (id == MONITOR_INVALID)
+                return nullptr;
+            for (const auto& m : State::monitorState()->monitors()) {
+                if (m && m->m_id == id)
+                    return m;
+            }
+            return nullptr;
+        }
+
+        bool isDndActive() {
+            return PROTO::data && PROTO::data->dndActive();
+        }
+
+        bool hasNativePointerGrabOrBlock() {
+            if (isDndActive())
+                return true;
+            if (Input::mgr()->isConstrained())
+                return true;
+            if (Input::mgr()->getClickMode() != CLICKMODE_DEFAULT)
+                return true;
+            if (Seat::mgr()->m_seatGrab != nullptr)
+                return true;
+            if (Layout::mgr()->dragController()->target() != nullptr)
+                return true;
+            return false;
+        }
+
         bool hitsTopOrOverlayLayer(const PHLMONITOR& mon, const Vector2D& globalPos) {
             if (!mon)
                 return false;
+            if (Input::mgr()->m_relay.popupFromCoords(globalPos) != nullptr)
+                return true;
+            if (Desktop::viewState()->hitTest().layerPopupSurfaceAt(globalPos, mon, nullptr, nullptr) != nullptr)
+                return true;
+
             const std::array<size_t, 2> layers = {kLayerOverlay, kLayerTop};
             for (size_t idx : layers) {
                 Vector2D local;
@@ -42,50 +89,109 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return false;
         }
 
-        bool hitsFloatingWindow(const PHLWORKSPACE& ws, const PHLMONITOR& mon, const Vector2D& worldGlobalPos) {
+        bool canFocusWindowFFM(const PHLWINDOW& w) {
+            if (!w || !w->mapped() || w->isHidden())
+                return false;
+            if (w->shouldntFocus() || !w->acceptsInput())
+                return false;
+            if (w->m_ruleApplicator && w->m_ruleApplicator->noFocus().valueOrDefault())
+                return false;
+            return true;
+        }
+
+        void clearStaleAppCursor() {
+            if (Seat::mgr()->state().pointerFocus.lock())
+                Seat::mgr()->setPointerFocus(nullptr, Vector2D{0.0, 0.0});
+            if (Pointer::Cursor::overrideController())
+                Pointer::Cursor::overrideController()->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
+            Input::mgr()->resetEmptyFocusCursor();
+        }
+
+        bool hitsFloatingWindow(const PHLWORKSPACE& ws, const PHLMONITOR& mon, const Vector2D& worldGlobalPos, bool includePinned = true) {
             if (!ws)
                 return false;
+            const bool isSpecial = (ws->type() == Workspace::eWorkspaceType::SPECIAL);
             for (const auto& w : Desktop::windowState()->windows()) {
                 if (!w || !w->mapped() || w->isHidden() || !w->isFloating())
                     continue;
-                if (w->presentation().onSpecialWorkspace())
-                    continue;
-                const bool pinnedOnMon = (w->m_state & Desktop::View::WINDOW_STATE_PINNED) && mon && (w->m_monitor.lock() == mon);
-                if (!pinnedOnMon && w->presentation().workspace() != ws)
-                    continue;
+                const bool isPinned    = sc<bool>(w->m_state & Desktop::View::WINDOW_STATE_PINNED);
+                const bool pinnedOnMon = includePinned && !isSpecial && isPinned && mon && (w->m_monitor.lock() == mon);
+                if (!pinnedOnMon) {
+                    if (w->presentation().onSpecialWorkspace() != isSpecial)
+                        continue;
+                    if (w->presentation().workspace() != ws)
+                        continue;
+                }
                 const CBox b{w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)};
-                if (b.containsPoint(worldGlobalPos))
+                if (b.containsPoint(worldGlobalPos) || w->hasPopupAt(worldGlobalPos))
                     return true;
             }
             return false;
         }
 
-        PHLWINDOW hitTestWorkspaceWindow(const PHLWORKSPACE& ws, const Vector2D& worldGlobalPos) {
+        PHLWINDOW hitTestWorkspaceWindow(const PHLWORKSPACE& ws, const PHLMONITOR& mon, const Vector2D& worldGlobalPos, bool includePinned = true) {
             if (!ws)
                 return nullptr;
 
-            const auto& allWins = Desktop::windowState()->windows();
-            const auto  activeW = Desktop::focusState()->window();
+            const auto& allWins   = Desktop::windowState()->windows();
+            const auto  activeW   = Desktop::focusState()->window();
+            const auto  fsWin     = Fullscreen::controller()->getPresentedFullscreenWindow(ws);
+            const bool  isSpecial = (ws->type() == Workspace::eWorkspaceType::SPECIAL);
 
-            auto contains = [&](const PHLWINDOW& w) {
-                if (!w || !w->mapped() || w->isHidden())
-                    return false;
-                if (w->presentation().onSpecialWorkspace() || w->presentation().workspace() != ws)
-                    return false;
+            auto matchesGeometry = [&](const PHLWINDOW& w) -> bool {
                 const CBox b{w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)};
-                return b.containsPoint(worldGlobalPos);
+                return b.containsPoint(worldGlobalPos) || w->hasPopupAt(worldGlobalPos);
             };
 
-            for (auto it = allWins.rbegin(); it != allWins.rend(); ++it) {
-                if ((*it)->isFloating() && contains(*it))
-                    return *it;
+            auto visibleInWorkspace = [&](const PHLWINDOW& w) -> bool {
+                if (!w || !w->mapped() || w->isHidden())
+                    return false;
+                const bool isPinned = sc<bool>(w->m_state & Desktop::View::WINDOW_STATE_PINNED);
+                if (isPinned) {
+                    if (!includePinned || isSpecial || !mon || w->m_monitor.lock() != mon)
+                        return false;
+                    return !fsWin || w->presentation().shouldRenderOverFullscreen();
+                }
+                if (w->presentation().onSpecialWorkspace() != isSpecial)
+                    return false;
+                if (w->presentation().workspace() != ws)
+                    return false;
+                if (fsWin && w != fsWin && !(w->isFloating() && w->presentation().shouldRenderOverFullscreen()))
+                    return false;
+                return true;
+            };
+
+            // 1. Pinned windows sit above floating windows.
+            if (includePinned && !isSpecial) {
+                for (auto it = allWins.rbegin(); it != allWins.rend(); ++it) {
+                    const auto& w = *it;
+                    if (w && (w->m_state & Desktop::View::WINDOW_STATE_PINNED) && visibleInWorkspace(w) && matchesGeometry(w))
+                        return w;
+                }
             }
-            if (activeW && !activeW->isFloating() && contains(activeW))
+
+            // 2. Floating windows (respecting fullscreen occlusion).
+            for (auto it = allWins.rbegin(); it != allWins.rend(); ++it) {
+                const auto& w = *it;
+                if (w && w->isFloating() && !(w->m_state & Desktop::View::WINDOW_STATE_PINNED) && visibleInWorkspace(w) && matchesGeometry(w))
+                    return w;
+            }
+
+            // 3. Presented fullscreen window (occludes all tiled windows behind it).
+            if (fsWin) {
+                if (visibleInWorkspace(fsWin) && matchesGeometry(fsWin))
+                    return fsWin;
+                return nullptr;
+            }
+
+            // 4. Focused tiled window first, then remaining tiled windows in reverse z-order.
+            if (activeW && !activeW->isFloating() && visibleInWorkspace(activeW) && matchesGeometry(activeW))
                 return activeW;
 
             for (auto it = allWins.rbegin(); it != allWins.rend(); ++it) {
-                if (!(*it)->isFloating() && contains(*it))
-                    return *it;
+                const auto& w = *it;
+                if (w && !w->isFloating() && visibleInWorkspace(w) && matchesGeometry(w))
+                    return w;
             }
             return nullptr;
         }
@@ -98,25 +204,76 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return sc<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
         }
 
+        // Compute effective per-axis content scale aligned with hkSendWindowSize's clamp and actual reportedSize().
+        Vector2D effectiveContentScale(const PHLWINDOW& w) {
+            if (!w)
+                return {1.0, 1.0};
+            const float cs = getContentScale(w);
+            if (std::abs(cs - 1.0f) <= 0.001f)
+                return {1.0, 1.0};
+
+            const Vector2D curSize = w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+            const Vector2D repSize = w->backend().reportedSize();
+            if (curSize.x > 1.0 && curSize.y > 1.0 && repSize.x > 1.0 && repSize.y > 1.0) {
+                const Vector2D ratio = {curSize.x / repSize.x, curSize.y / repSize.y};
+                if (std::isfinite(ratio.x) && std::isfinite(ratio.y) && ratio.x > 0.05 && ratio.y > 0.05)
+                    return ratio;
+            }
+            if (curSize.x > 1.0 && curSize.y > 1.0) {
+                const Vector2D expectedClient = computeScaledClientSize(curSize, cs);
+                return {curSize.x / expectedClient.x, curSize.y / expectedClient.y};
+            }
+            return {sc<double>(cs), sc<double>(cs)};
+        }
+
+        Vector2D mapScreenToWorldForWindow(const PHLWINDOW& w, const Vector2D& screenPos) {
+            if (!w)
+                return screenPos;
+            const auto ws  = w->m_workspace ? w->m_workspace : w->presentation().workspace();
+            const auto mon = w->m_monitor.lock() ? w->m_monitor.lock() : (ws ? ws->m_monitor.lock() : nullptr);
+            if (ws && mon && ws->type() != Workspace::eWorkspaceType::SPECIAL) {
+                if (auto it = g_state.workspaces.find(wsKey(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
+                    const Vector2D localMon = screenPos - mon->m_position;
+                    return mon->m_position + (localMon - it->second.curTranslate) / sc<double>(it->second.curScale);
+                }
+            }
+            return screenPos;
+        }
+
+        Vector2D computeMainSurfaceLocal(const PHLWINDOW& w, const Vector2D& worldGlobalPos) {
+            const Vector2D effScale = effectiveContentScale(w);
+            const Vector2D winPos   = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+            Vector2D       local    = {
+                (worldGlobalPos.x - winPos.x) / effScale.x,
+                (worldGlobalPos.y - winPos.y) / effScale.y,
+            };
+            // Account for Wayland CSD xdg_surface.set_window_geometry offset.
+            if (!w->backend().isX11())
+                local = local + w->backend().geometry().box.pos();
+            else
+                local = w->backend().surfaceLocalToBuffer(local);
+            return local;
+        }
+
         void deliverSurfaceMotion(const PHLWINDOW& w, const Vector2D& worldGlobalPos, uint32_t timeMs) {
             if (!w)
                 return;
-            const float            cs     = getContentScale(w);
-            const Vector2D         winPos = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-            SP<CWLSurfaceResource> surf   = nullptr;
+            const Vector2D         effScale = effectiveContentScale(w);
+            const Vector2D         winPos   = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+            SP<CWLSurfaceResource> surf     = nullptr;
             Vector2D               local;
 
             if (!w->backend().isX11()) {
-                const Vector2D queryPos = (std::abs(cs - 1.0f) <= 0.001f) ? worldGlobalPos : (winPos + (worldGlobalPos - winPos) / sc<double>(cs));
+                const bool     isScaled = (std::abs(effScale.x - 1.0) > 0.001 || std::abs(effScale.y - 1.0) > 0.001);
+                const Vector2D queryPos = isScaled ? Vector2D{winPos.x + (worldGlobalPos.x - winPos.x) / effScale.x, winPos.y + (worldGlobalPos.y - winPos.y) / effScale.y}
+                                                   : worldGlobalPos;
                 surf                    = Desktop::viewState()->hitTest().windowSurfaceAt(queryPos, w, local);
             }
             if (!surf) {
                 surf = w->resource();
                 if (!surf)
                     return;
-                local = (worldGlobalPos - winPos) / sc<double>(cs);
-                if (w->backend().isX11())
-                    local = w->backend().surfaceLocalToBuffer(local);
+                local = computeMainSurfaceLocal(w, worldGlobalPos);
             }
 
             Seat::mgr()->setPointerFocus(surf, local);
@@ -124,24 +281,58 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             Seat::mgr()->sendPointerFrame();
         }
 
-        void deliverPointerAxis(const Input::SPointerAxisEvent& e) {
+        void deliverPointerAxis(const Input::SPointerAxisEvent& e, const PHLWINDOW& targetWin) {
             static auto PSCROLLFACTOR         = CConfigValue<Config::FLOAT>("input:scroll_factor");
             static auto PTOUCHPADSCROLLFACTOR = CConfigValue<Config::FLOAT>("input:touchpad:scroll_factor");
+            static auto PEMULATEDISCRETE      = CConfigValue<Config::INTEGER>("input:emulate_discrete_scroll");
 
-            const bool  isTouchpad = (e.source == WL_POINTER_AXIS_SOURCE_FINGER);
-            const float factor     = isTouchpad ? (PTOUCHPADSCROLLFACTOR.good() ? *PTOUCHPADSCROLLFACTOR : 1.0f)
-                                                : (PSCROLLFACTOR.good() ? *PSCROLLFACTOR : 1.0f);
+            const bool isTouchpad = (e.source == WL_POINTER_AXIS_SOURCE_FINGER);
+            float      factor     = isTouchpad ? (PTOUCHPADSCROLLFACTOR.good() ? *PTOUCHPADSCROLLFACTOR : 1.0f)
+                                               : (PSCROLLFACTOR.good() ? *PSCROLLFACTOR : 1.0f);
+
+            if (const auto mouse = Seat::mgr()->m_mouse.lock(); mouse && mouse->m_scrollFactor.has_value())
+                factor = *mouse->m_scrollFactor;
+
+            if (targetWin) {
+                if (isTouchpad && targetWin->isScrollTouchpadOverridden())
+                    factor = targetWin->getScrollTouchpad();
+                else if (!isTouchpad && targetWin->isScrollMouseOverridden())
+                    factor = targetWin->getScrollMouse();
+            }
 
             const double  delta    = e.delta * sc<double>(factor);
             const int32_t value120 = sc<int32_t>(std::round(sc<double>(factor) * sc<double>(e.deltaDiscrete)));
             int32_t       discrete = 0;
-            if (value120 != 0)
-                discrete = sc<int32_t>(std::copysign(std::max(1.0, std::round(std::abs(sc<double>(value120)) / 120.0)), sc<double>(value120)));
+
+            if (e.source == WL_POINTER_AXIS_SOURCE_WHEEL && value120 != 0) {
+                const int64_t emulate  = PEMULATEDISCRETE.good() ? *PEMULATEDISCRETE : 1;
+                const bool    curSign  = (value120 < 0);
+                const bool    curAxis  = (e.axis != WL_POINTER_AXIS_VERTICAL_SCROLL);
+                const bool    timedOut = (e.timeMs < g_wheelState.lastTime) || ((e.timeMs - g_wheelState.lastTime) > 1000u);
+
+                if (curSign != g_wheelState.lastSign || curAxis != g_wheelState.lastAxis || timedOut)
+                    g_wheelState.accum = 0;
+
+                g_wheelState.lastSign = curSign;
+                g_wheelState.lastAxis = curAxis;
+                g_wheelState.lastTime = e.timeMs;
+
+                if (emulate <= 0) {
+                    discrete = value120 / 120;
+                } else {
+                    g_wheelState.accum += value120;
+                    discrete = g_wheelState.accum / 120;
+                    g_wheelState.accum %= 120;
+                }
+            } else if (value120 != 0) {
+                discrete = value120 / 120;
+            }
 
             auto relDir = e.relativeDirection;
-            if (factor < 0.0f)
+            if (factor < 0.0f) {
                 relDir = (relDir == WL_POINTER_AXIS_RELATIVE_DIRECTION_IDENTICAL) ? WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED
                                                                                   : WL_POINTER_AXIS_RELATIVE_DIRECTION_IDENTICAL;
+            }
 
             Seat::mgr()->sendPointerAxis(e.timeMs, e.axis, delta, discrete, value120, e.source, relDir);
             Seat::mgr()->sendPointerFrame();
@@ -152,18 +343,120 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CURSOR_MOVE);
         }
 
+        void finishActivePan() {
+            const auto panWs = g_state.pan.ws.lock();
+            if (auto* algo = findAlgoForWorkspace(panWs))
+                algo->finishPanSnap();
+            else if (auto* ls = findLeftscrollForWorkspace(panWs))
+                ls->finishPanSnap();
+            resetPanState();
+        }
+
+        // Lazy standalone US XKB fallback for physical-key ASCII labels on non-Latin single layouts.
+        xkb_keysym_t lookupUsPhysicalKeysym(uint32_t keycode) {
+            if (!g_state.usXkbState) {
+                if (!g_state.usXkbContext)
+                    g_state.usXkbContext = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+                if (g_state.usXkbContext && !g_state.usXkbKeymap) {
+                    xkb_rule_names rules{};
+                    rules.layout        = "us";
+                    g_state.usXkbKeymap = xkb_keymap_new_from_names(g_state.usXkbContext, &rules, XKB_KEYMAP_COMPILE_NO_FLAGS);
+                }
+                if (g_state.usXkbKeymap)
+                    g_state.usXkbState = xkb_state_new(g_state.usXkbKeymap);
+            }
+            if (!g_state.usXkbState)
+                return XKB_KEY_NoSymbol;
+            return xkb_state_key_get_one_sym(g_state.usXkbState, keycode + 8);
+        }
+
+        SP<IKeyboard> resolveAnyActiveKeyboard() {
+            if (auto kb = Seat::mgr()->m_keyboard.lock())
+                return kb;
+            for (const auto& kb : Input::mgr()->m_keyboards) {
+                if (kb && (kb->m_xkbSymState || kb->m_xkbState))
+                    return kb;
+            }
+            return nullptr;
+        }
+
+        xkb_keysym_t resolveKeysymForKeycode(uint32_t keycode, bool withAsciiFallback) {
+            xkb_keysym_t sym = XKB_KEY_NoSymbol;
+            const auto   kb  = resolveAnyActiveKeyboard();
+            if (kb) {
+                if (xkb_state* xkbSt = kb->m_xkbSymState ? kb->m_xkbSymState : kb->m_xkbState)
+                    sym = xkb_state_key_get_one_sym(xkbSt, keycode + 8);
+            }
+            if (sym == XKB_KEY_NoSymbol && keycode == kEvdevKeyEsc)
+                return XKB_KEY_Escape;
+
+            if (!withAsciiFallback)
+                return sym;
+
+            auto isAsciiOrCtrl = [](xkb_keysym_t s) {
+                return s == XKB_KEY_Escape || s == XKB_KEY_BackSpace || (s >= XKB_KEY_a && s <= XKB_KEY_z) || (s >= XKB_KEY_A && s <= XKB_KEY_Z);
+            };
+            if (isAsciiOrCtrl(sym))
+                return sym;
+
+            if (kb && kb->m_xkbStaticState) {
+                const xkb_keysym_t staticSym = xkb_state_key_get_one_sym(kb->m_xkbStaticState, keycode + 8);
+                if (isAsciiOrCtrl(staticSym))
+                    return staticSym;
+            }
+
+            const xkb_keysym_t usSym = lookupUsPhysicalKeysym(keycode);
+            if (isAsciiOrCtrl(usSym))
+                return usSym;
+            return sym;
+        }
+
+        bool isModifierKeysym(xkb_keysym_t sym) {
+            switch (sym) {
+                case XKB_KEY_Shift_L:
+                case XKB_KEY_Shift_R:
+                case XKB_KEY_Control_L:
+                case XKB_KEY_Control_R:
+                case XKB_KEY_Alt_L:
+                case XKB_KEY_Alt_R:
+                case XKB_KEY_Super_L:
+                case XKB_KEY_Super_R:
+                case XKB_KEY_Meta_L:
+                case XKB_KEY_Meta_R:
+                case XKB_KEY_Hyper_L:
+                case XKB_KEY_Hyper_R:
+                case XKB_KEY_Caps_Lock:
+                case XKB_KEY_Num_Lock:
+                case XKB_KEY_Scroll_Lock:
+                case XKB_KEY_ISO_Level3_Shift:
+                case XKB_KEY_ISO_Level5_Shift:
+                case XKB_KEY_Mode_switch:
+                case XKB_KEY_ISO_Next_Group:
+                case XKB_KEY_ISO_Prev_Group: return true;
+                default: return false;
+            }
+        }
+
+        bool isXf86OrVtKeysym(xkb_keysym_t sym) {
+            if (sym >= XKB_KEY_XF86Switch_VT_1 && sym <= XKB_KEY_XF86Switch_VT_12)
+                return true;
+            return sym >= 0x1008FF00u && sym <= 0x1008FFFFu;
+        }
+
         void onMouseMoveEvent(Vector2D mousePos, Event::SCallbackInfo& info) {
             if (SessionLock::mgr()->isSessionLocked()) {
-                resetPanState();
+                releaseAllForwardedButtons();
+                if (g_state.pan.active)
+                    finishActivePan();
                 return;
             }
 
             // Super + Middle Mouse Drag: smooth 2D canvas panning (1:1 dawsers/scroll).
             if (g_state.pan.active) {
-                const auto panWs = g_state.pan.ws.lock();
+                const auto panWs  = g_state.pan.ws.lock();
                 const auto curMon = monitorAtPoint(mousePos);
-                if (!panWs || !curMon || curMon->m_activeWorkspace != panWs || curMon->m_activeSpecialWorkspace) {
-                    resetPanState();
+                if (!panWs || !curMon || curMon->m_id != g_state.pan.monitorId || curMon->m_activeWorkspace != panWs || curMon->m_activeSpecialWorkspace) {
+                    finishActivePan();
                     return;
                 }
                 const Vector2D delta = mousePos - g_state.pan.lastPos;
@@ -177,9 +470,46 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return;
             }
 
-            // Never interfere with Hyprland's active interactive drag/resize controller.
-            if (Layout::mgr()->dragController()->target())
+            // Bail out cleanly to Hyprland during DnD, pointer constraints, kill mode, seat grabs, or active drag/resize.
+            if (hasNativePointerGrabOrBlock())
                 return;
+
+            // Keep pointer focus locked to the forwarded button owner while dragging inside scaled/overviewed windows.
+            if (!g_state.forwardedButtonOwners.empty()) {
+                const auto& owner = g_state.forwardedButtonOwners.begin()->second;
+                auto        w     = owner.window.lock();
+                auto        surf  = owner.surface.lock();
+                if (w && w->mapped()) {
+                    const Vector2D worldPos = mapScreenToWorldForWindow(w, mousePos);
+                    if (surf && surf != w->resource()) {
+                        Vector2D local;
+                        if (!w->backend().isX11()) {
+                            const Vector2D effScale = effectiveContentScale(w);
+                            const Vector2D winPos   = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+                            const Vector2D queryPos = {winPos.x + (worldPos.x - winPos.x) / effScale.x, winPos.y + (worldPos.y - winPos.y) / effScale.y};
+                            local                   = Desktop::viewState()->hitTest().surfaceLocalAt(queryPos, w, surf);
+                        } else {
+                            local = computeMainSurfaceLocal(w, worldPos);
+                        }
+                        if (Seat::mgr()->state().pointerFocus.lock() != surf)
+                            Seat::mgr()->setPointerFocus(surf, local);
+                        Seat::mgr()->sendPointerMotion(steadyNowMs(), local);
+                        Seat::mgr()->sendPointerFrame();
+                    } else {
+                        const auto targetSurf = surf ? surf : w->resource();
+                        if (targetSurf) {
+                            const Vector2D local = computeMainSurfaceLocal(w, worldPos);
+                            if (Seat::mgr()->state().pointerFocus.lock() != targetSurf)
+                                Seat::mgr()->setPointerFocus(targetSurf, local);
+                            Seat::mgr()->sendPointerMotion(steadyNowMs(), local);
+                            Seat::mgr()->sendPointerFrame();
+                        }
+                    }
+                    scheduleCursorFrame(monitorAtPoint(mousePos));
+                    info.cancelled = true;
+                    return;
+                }
+            }
 
             const auto mon = monitorAtPoint(mousePos);
             if (!mon || hitsTopOrOverlayLayer(mon, mousePos))
@@ -187,6 +517,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
             // Multi-workspace overview grid hover.
             if (g_state.grid.active && g_state.grid.monitorId == mon->m_id) {
+                if (Desktop::focusState()->monitor() != mon)
+                    Desktop::focusState()->rawMonitorFocus(mon);
+                clearStaleAppCursor();
+
                 const Vector2D localPos = mousePos - mon->m_position;
                 int            newHover = -1;
                 for (size_t i = 0; i < g_state.grid.tiles.size(); ++i) {
@@ -197,6 +531,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 }
                 if (newHover != g_state.grid.hoveredTile) {
                     g_state.grid.hoveredTile = newHover;
+                    markMonitorDirty(mon->m_id);
                     Monitor::Damage::monitor(mon);
                 }
                 scheduleCursorFrame(mon);
@@ -212,29 +547,41 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return;
 
             // Single-workspace overview / scaled hover.
-            if (auto it = g_state.workspaces.find(wsPtr(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
+            if (auto it = g_state.workspaces.find(wsKey(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
+                if (Desktop::focusState()->monitor() != mon)
+                    Desktop::focusState()->rawMonitorFocus(mon);
+
                 const auto&    st       = it->second;
                 const Vector2D localMon = mousePos - mon->m_position;
                 const Vector2D worldPos = mon->m_position + (localMon - st.curTranslate) / sc<double>(st.curScale);
 
-                if (auto w = hitTestWorkspaceWindow(ws, worldPos)) {
+                if (auto w = hitTestWorkspaceWindow(ws, mon, worldPos, /*includePinned=*/false)) {
                     deliverSurfaceMotion(w, worldPos, steadyNowMs());
 
                     static auto PFOLLOWMOUSE = CConfigValue<Config::INTEGER>("input:follow_mouse");
-                    if (PFOLLOWMOUSE.good() && *PFOLLOWMOUSE == 1 && Desktop::focusState()->window() != w) {
+                    // Guard Overview FFM with st.overview so exit-animation sweeps do not steal focus.
+                    if (st.overview && PFOLLOWMOUSE.good() && *PFOLLOWMOUSE == 1 && Desktop::focusState()->window() != w && canFocusWindowFFM(w)) {
                         Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_FFM);
+                        markMonitorDirty(mon->m_id);
                         Monitor::Damage::monitor(mon);
                     }
+                } else {
+                    clearStaleAppCursor();
                 }
                 scheduleCursorFrame(mon);
                 info.cancelled = true;
                 return;
             }
 
-            // Normal 1.0x view: scale_content pointer mapping.
+            // Normal 1.0x view: scale_content pointer mapping (only when cursor is over a content-scaled window).
             if (!g_state.windowScales.empty()) {
-                if (auto w = hitTestWorkspaceWindow(ws, mousePos); w && std::abs(getContentScale(w) - 1.0f) > 0.001f) {
+                if (auto w = hitTestWorkspaceWindow(ws, mon, mousePos, /*includePinned=*/true); w && std::abs(getContentScale(w) - 1.0f) > 0.001f) {
                     deliverSurfaceMotion(w, mousePos, steadyNowMs());
+                    static auto PFOLLOWMOUSE = CConfigValue<Config::INTEGER>("input:follow_mouse");
+                    if (PFOLLOWMOUSE.good() && *PFOLLOWMOUSE == 1 && Desktop::focusState()->window() != w && canFocusWindowFFM(w)) {
+                        Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_FFM);
+                        Monitor::Damage::monitor(mon);
+                    }
                     scheduleCursorFrame(mon);
                     info.cancelled = true;
                 }
@@ -243,9 +590,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         void onMouseButtonEvent(Input::SPointerButtonEvent e, Event::SCallbackInfo& info) {
             if (SessionLock::mgr()->isSessionLocked()) {
-                resetPanState();
+                releaseAllForwardedButtons();
+                if (g_state.pan.active)
+                    finishActivePan();
                 g_state.swallowedButtons.clear();
-                g_state.forwardedButtonOwners.clear();
                 return;
             }
 
@@ -254,30 +602,44 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
             // End Super + Middle Mouse pan drag cleanly on button release.
             if (g_state.pan.active && e.button == kBtnMiddle && !pressed) {
-                const auto panWs = g_state.pan.ws.lock();
-                resetPanState();
                 g_state.swallowedButtons.erase(e.button);
-                if (auto* algo = findAlgoForWorkspace(panWs))
-                    algo->finishPanSnap();
-                else if (auto* ls = findLeftscrollForWorkspace(panWs))
-                    ls->finishPanSnap();
+                finishActivePan();
                 info.cancelled = true;
                 return;
             }
 
             // Always balance button releases symmetrically with intercepted presses so clients never see stuck buttons.
             if (!pressed) {
+                // If Wayland DnD started during a forwarded press, let Hyprland's DataDevice complete the drop cleanly.
+                if (isDndActive()) {
+                    g_state.swallowedButtons.erase(e.button);
+                    g_state.forwardedButtonOwners.erase(e.button);
+                    return;
+                }
                 if (g_state.swallowedButtons.erase(e.button) > 0) {
                     info.cancelled = true;
                     return;
                 }
                 if (auto it = g_state.forwardedButtonOwners.find(e.button); it != g_state.forwardedButtonOwners.end()) {
-                    const auto owner = it->second.lock();
+                    const auto owner = it->second;
                     g_state.forwardedButtonOwners.erase(it);
-                    if (owner && owner->mapped()) {
-                        Seat::mgr()->sendPointerButton(e.timeMs, e.button, e.state);
+                    auto surf = owner.surface.lock();
+                    if (!surf) {
+                        if (auto w = owner.window.lock(); w && w->mapped())
+                            surf = w->resource();
+                    }
+                    if (surf) {
+                        if (Seat::mgr()->state().pointerFocus.lock() != surf) {
+                            Vector2D local{0.0, 0.0};
+                            if (auto w = owner.window.lock(); w && w->mapped())
+                                local = computeMainSurfaceLocal(w, mapScreenToWorldForWindow(w, mousePos));
+                            Seat::mgr()->setPointerFocus(surf, local);
+                        }
+                        Seat::mgr()->sendPointerButton(e.timeMs, e.button, WL_POINTER_BUTTON_STATE_RELEASED);
                         Seat::mgr()->sendPointerFrame();
                     }
+                    if (g_state.forwardedButtonOwners.empty())
+                        Input::mgr()->simulateMouseMovement();
                     info.cancelled = true;
                     return;
                 }
@@ -285,11 +647,11 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return;
             }
 
-            // Never swallow presses belonging to Hyprland's active interactive drag/resize.
-            if (Layout::mgr()->dragController()->target())
+            // Bail out early during DnD, pointer constraints, kill mode, seat grabs, or active drag/resize.
+            if (hasNativePointerGrabOrBlock())
                 return;
 
-            // Begin Super + Middle Mouse pan drag on a scrolling `papyrus` workspace (outside overview/grid/fullscreen/layers).
+            // Begin Super + Middle Mouse pan drag on a scrolling `papyrus` or `leftscroll` workspace.
             if (isSuperHeld() && e.button == kBtnMiddle) {
                 const auto mon = monitorAtPoint(mousePos);
                 const auto ws  = mon ? mon->m_activeWorkspace : nullptr;
@@ -318,9 +680,12 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
             // Multi-workspace overview grid click.
             if (g_state.grid.active && g_state.grid.monitorId == mon->m_id) {
+                if (Desktop::focusState()->monitor() != mon)
+                    Desktop::focusState()->rawMonitorFocus(mon);
+
                 if (e.button == kBtnRight) {
                     cancelJump(false);
-                    cmdOverviewWorkspaces("off");
+                    cmdOverviewWorkspaces("off", mon);
                 } else if (e.button == kBtnLeft) {
                     const Vector2D localPos = mousePos - mon->m_position;
                     for (const auto& tile : g_state.grid.tiles) {
@@ -335,10 +700,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                             }
                         }
                         cancelJump(false);
-                        g_state.grid.active = false;
-                        g_state.grid.tiles.clear();
-                        releaseGridFramebuffers();
-                        scheduleCleanupFrames(mon, 3);
+                        cmdOverviewWorkspaces("off", mon);
                         if (targetWs) {
                             const auto targetMon = targetWs->m_monitor.lock() ? targetWs->m_monitor.lock() : mon;
                             if (targetMon && targetMon != mon)
@@ -349,10 +711,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         if (clickedWin)
                             Desktop::focusState()->fullWindowFocus(clickedWin, Desktop::FOCUS_REASON_CLICK_DOWN);
                         syncWorkspaceLayout(targetWs);
+                        markMonitorDirty(mon->m_id);
                         Monitor::Damage::monitor(mon);
                         if (targetWs) {
-                            if (auto targetMon = targetWs->m_monitor.lock(); targetMon && targetMon != mon)
+                            if (auto targetMon = targetWs->m_monitor.lock(); targetMon && targetMon != mon) {
+                                markMonitorDirty(targetMon->m_id);
                                 Monitor::Damage::monitor(targetMon);
+                            }
                         }
                         break;
                     }
@@ -362,82 +727,91 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return;
             }
 
-            if (mon->m_activeSpecialWorkspace)
+            const auto activeWs = mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace;
+            if (!activeWs)
                 return;
 
-            const auto ws = mon->m_activeWorkspace;
-            if (!ws || ws->type() == Workspace::eWorkspaceType::SPECIAL)
-                return;
+            // Single-workspace overview / scaled click (regular workspaces only).
+            if (!mon->m_activeSpecialWorkspace && activeWs->type() != Workspace::eWorkspaceType::SPECIAL) {
+                if (auto it = g_state.workspaces.find(wsKey(activeWs)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
+                    const auto&    st       = it->second;
+                    const Vector2D localMon = mousePos - mon->m_position;
+                    const Vector2D worldPos = mon->m_position + (localMon - st.curTranslate) / sc<double>(st.curScale);
 
-            // Single-workspace overview / scaled click.
-            if (auto it = g_state.workspaces.find(wsPtr(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
-                const auto&    st       = it->second;
-                const Vector2D localMon = mousePos - mon->m_position;
-                const Vector2D worldPos = mon->m_position + (localMon - st.curTranslate) / sc<double>(st.curScale);
-
-                if (!hitsFloatingWindow(ws, mon, worldPos)) {
-                    if (auto tabHit = hitTestWorkspaceTabBar(ws, worldPos)) {
-                        if (auto* algo = findAlgoForWorkspace(ws)) {
-                            if (e.button == kBtnLeft) {
-                                if (auto sid = algo->model().focusTab("", sc<int>(tabHit->tabIndex + 1), false, tabHit->groupNodeId)) {
-                                    algo->recalculate();
-                                    algo->focusWindowById(*sid, false);
-                                    Monitor::Damage::monitor(mon);
+                    if ((e.button == kBtnLeft || e.button == kBtnMiddle) && Input::mgr()->getModsFromAllKBs() == Input::HL_MODIFIER_NONE &&
+                        !hitsFloatingWindow(activeWs, mon, worldPos, /*includePinned=*/false)) {
+                        if (auto tabHit = hitTestWorkspaceTabBar(activeWs, worldPos)) {
+                            if (auto* algo = findAlgoForWorkspace(activeWs)) {
+                                if (e.button == kBtnLeft) {
+                                    if (auto sid = algo->model().focusTab("", sc<int>(tabHit->tabIndex + 1), false, tabHit->groupNodeId)) {
+                                        algo->recalculate();
+                                        algo->focusWindowById(*sid, false);
+                                        markMonitorDirty(mon->m_id);
+                                        Monitor::Damage::monitor(mon);
+                                    }
+                                } else if (e.button == kBtnMiddle) {
+                                    algo->killSubtreeByWindowId(tabHit->windowId);
                                 }
-                            } else if (e.button == kBtnMiddle) {
-                                algo->killSubtreeByWindowId(tabHit->windowId);
                             }
+                            g_state.swallowedButtons.insert(e.button);
+                            info.cancelled = true;
+                            return;
+                        }
+                    }
+
+                    if (auto w = hitTestWorkspaceWindow(activeWs, mon, worldPos, /*includePinned=*/false)) {
+                        if (Keybinds::mgr()->onMouseEvent(e, Seat::mgr()->m_mouse.lock())) {
+                            g_state.swallowedButtons.insert(e.button);
+                            info.cancelled = true;
+                            return;
+                        }
+
+                        deliverSurfaceMotion(w, worldPos, e.timeMs);
+
+                        if (Desktop::focusState()->window() != w)
+                            Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_CLICK_DOWN);
+
+                        const bool exitOnClick = g_state.cfg.exitOnClick && g_state.cfg.exitOnClick->value();
+                        bool       doubleClick = false;
+                        if (e.button == kBtnLeft) {
+                            const auto now     = std::chrono::steady_clock::now();
+                            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - g_state.clickTracker.lastClickTime).count();
+                            if (g_state.clickTracker.lastWindow.lock() == w && elapsed > 0 && elapsed <= kDoubleClickMs)
+                                doubleClick = true;
+                            g_state.clickTracker.lastWindow    = w;
+                            g_state.clickTracker.lastClickTime = now;
+                        }
+
+                        if ((exitOnClick && e.button == kBtnLeft) || doubleClick) {
+                            cancelJump(false);
+                            cmdOverview("off", mon);
+                            g_state.swallowedButtons.insert(e.button);
+                            info.cancelled = true;
+                            return;
+                        }
+
+                        Seat::mgr()->sendPointerButton(e.timeMs, e.button, e.state);
+                        Seat::mgr()->sendPointerFrame();
+                        g_state.forwardedButtonOwners[e.button] = SForwardedButtonOwner{w, Seat::mgr()->state().pointerFocus};
+                        markMonitorDirty(mon->m_id);
+                        Monitor::Damage::monitor(mon);
+                    } else {
+                        if (e.button == kBtnRight) {
+                            cancelJump(false);
+                            cmdOverview("off", mon);
                         }
                         g_state.swallowedButtons.insert(e.button);
-                        info.cancelled = true;
-                        return;
                     }
+                    info.cancelled = true;
+                    return;
                 }
-
-                if (auto w = hitTestWorkspaceWindow(ws, worldPos)) {
-                    deliverSurfaceMotion(w, worldPos, e.timeMs);
-
-                    if (Desktop::focusState()->window() != w)
-                        Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_CLICK_DOWN);
-
-                    const bool exitOnClick = g_state.cfg.exitOnClick && g_state.cfg.exitOnClick->value();
-                    bool       doubleClick = false;
-                    if (e.button == kBtnLeft) {
-                        const auto now     = std::chrono::steady_clock::now();
-                        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - g_state.clickTracker.lastClickTime).count();
-                        if (g_state.clickTracker.lastWindow.lock() == w && elapsed > 0 && elapsed <= kDoubleClickMs)
-                            doubleClick = true;
-                        g_state.clickTracker.lastWindow    = w;
-                        g_state.clickTracker.lastClickTime = now;
-                    }
-
-                    if ((exitOnClick && e.button == kBtnLeft) || doubleClick) {
-                        cancelJump(false);
-                        cmdOverview("off");
-                        g_state.swallowedButtons.insert(e.button);
-                        info.cancelled = true;
-                        return;
-                    }
-
-                    Seat::mgr()->sendPointerButton(e.timeMs, e.button, e.state);
-                    Seat::mgr()->sendPointerFrame();
-                    g_state.forwardedButtonOwners[e.button] = w;
-                    Monitor::Damage::monitor(mon);
-                } else {
-                    if (e.button == kBtnRight) {
-                        cancelJump(false);
-                        cmdOverview("off");
-                    }
-                    g_state.swallowedButtons.insert(e.button);
-                }
-                info.cancelled = true;
-                return;
             }
 
-            // Normal 1.0x view: tab bar click / middle-click close (only when not occluded by a floating/pinned window).
-            if (!hitsFloatingWindow(ws, mon, mousePos)) {
-                if (auto tabHit = hitTestWorkspaceTabBar(ws, mousePos)) {
-                    if (auto* algo = findAlgoForWorkspace(ws)) {
+            // Normal 1.0x view: tab bar click / middle-click close (unmodified LMB/MMB only, not occluded by floating/pinned).
+            if ((e.button == kBtnLeft || e.button == kBtnMiddle) && Input::mgr()->getModsFromAllKBs() == Input::HL_MODIFIER_NONE &&
+                !hitsFloatingWindow(activeWs, mon, mousePos, /*includePinned=*/true)) {
+                if (auto tabHit = hitTestWorkspaceTabBar(activeWs, mousePos)) {
+                    if (auto* algo = findAlgoForWorkspace(activeWs)) {
                         if (e.button == kBtnLeft) {
                             if (auto sid = algo->model().focusTab("", sc<int>(tabHit->tabIndex + 1), false, tabHit->groupNodeId)) {
                                 algo->recalculate();
@@ -454,15 +828,20 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 }
             }
 
-            // Normal 1.0x view: content-scaled window click mapping.
+            // Normal 1.0x view: content-scaled window click mapping (never swallows normal 1.0x windows or side-button binds).
             if (!g_state.windowScales.empty()) {
-                if (auto w = hitTestWorkspaceWindow(ws, mousePos); w && std::abs(getContentScale(w) - 1.0f) > 0.001f) {
+                if (auto w = hitTestWorkspaceWindow(activeWs, mon, mousePos, /*includePinned=*/true); w && std::abs(getContentScale(w) - 1.0f) > 0.001f) {
+                    if (Keybinds::mgr()->onMouseEvent(e, Seat::mgr()->m_mouse.lock())) {
+                        g_state.swallowedButtons.insert(e.button);
+                        info.cancelled = true;
+                        return;
+                    }
                     deliverSurfaceMotion(w, mousePos, e.timeMs);
                     if (Desktop::focusState()->window() != w)
                         Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_CLICK_DOWN);
                     Seat::mgr()->sendPointerButton(e.timeMs, e.button, e.state);
                     Seat::mgr()->sendPointerFrame();
-                    g_state.forwardedButtonOwners[e.button] = w;
+                    g_state.forwardedButtonOwners[e.button] = SForwardedButtonOwner{w, Seat::mgr()->state().pointerFocus};
                     info.cancelled                          = true;
                 }
             }
@@ -470,27 +849,42 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         void handleTabBarScroll(const PHLMONITOR& mon, const PHLWORKSPACE& ws, uint64_t groupNodeId, const Input::SPointerAxisEvent& e) {
             constexpr double kTouchpadDetent = 15.0;
-            const double     signedDelta = (e.relativeDirection == WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED) ? -e.delta : e.delta;
+            constexpr double kWheelDetent120 = 120.0;
+            const double     signedDelta     = (e.relativeDirection == WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED) ? -e.delta : e.delta;
 
             std::string dir;
             if (e.source == WL_POINTER_AXIS_SOURCE_FINGER || e.source == WL_POINTER_AXIS_SOURCE_CONTINUOUS) {
-                if (g_state.tabScrollGroupId != groupNodeId || std::abs(signedDelta) < 0.001) {
+                if (g_state.tabScrollGroupId != groupNodeId || std::abs(signedDelta) < 0.001 ||
+                    (g_state.tabScrollAccum != 0.0 && ((signedDelta < 0.0) != (g_state.tabScrollAccum < 0.0)))) {
                     g_state.tabScrollGroupId = groupNodeId;
                     g_state.tabScrollAccum   = 0.0;
                 }
                 g_state.tabScrollAccum += signedDelta;
                 if (g_state.tabScrollAccum <= -kTouchpadDetent) {
-                    dir = "l";
-                    g_state.tabScrollAccum += kTouchpadDetent;
+                    dir                    = "l";
+                    g_state.tabScrollAccum = std::clamp(g_state.tabScrollAccum + kTouchpadDetent, -kTouchpadDetent * 0.5, 0.0);
                 } else if (g_state.tabScrollAccum >= kTouchpadDetent) {
-                    dir = "r";
-                    g_state.tabScrollAccum -= kTouchpadDetent;
+                    dir                    = "r";
+                    g_state.tabScrollAccum = std::clamp(g_state.tabScrollAccum - kTouchpadDetent, 0.0, kTouchpadDetent * 0.5);
                 }
             } else {
-                g_state.tabScrollAccum   = 0.0;
-                g_state.tabScrollGroupId = groupNodeId;
-                if (std::abs(signedDelta) > 0.01)
-                    dir = (signedDelta < 0.0) ? "l" : "r";
+                const double signedV120 = (e.deltaDiscrete != 0)
+                    ? ((e.relativeDirection == WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED) ? -sc<double>(e.deltaDiscrete) : sc<double>(e.deltaDiscrete))
+                    : ((std::abs(signedDelta) > 0.01) ? std::copysign(kWheelDetent120, signedDelta) : 0.0);
+
+                if (g_state.tabScrollGroupId != groupNodeId || std::abs(signedV120) < 0.001 ||
+                    (g_state.tabScrollAccum != 0.0 && ((signedV120 < 0.0) != (g_state.tabScrollAccum < 0.0)))) {
+                    g_state.tabScrollGroupId = groupNodeId;
+                    g_state.tabScrollAccum   = 0.0;
+                }
+                g_state.tabScrollAccum += signedV120;
+                if (g_state.tabScrollAccum <= -kWheelDetent120) {
+                    dir                    = "l";
+                    g_state.tabScrollAccum = 0.0;
+                } else if (g_state.tabScrollAccum >= kWheelDetent120) {
+                    dir                    = "r";
+                    g_state.tabScrollAccum = 0.0;
+                }
             }
 
             if (!dir.empty()) {
@@ -498,6 +892,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     if (auto sid = algo->model().focusTab(dir, std::nullopt, true, groupNodeId)) {
                         algo->recalculate();
                         algo->focusWindowById(*sid, false);
+                        markMonitorDirty(mon->m_id);
                         Monitor::Damage::monitor(mon);
                     }
                 }
@@ -507,7 +902,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         void onMouseAxisEvent(Input::SPointerAxisEvent e, Event::SCallbackInfo& info) {
             if (SessionLock::mgr()->isSessionLocked())
                 return;
-            if (isSuperHeld() || Layout::mgr()->dragController()->target())
+            if (isSuperHeld() || hasNativePointerGrabOrBlock())
                 return;
 
             const Vector2D mousePos = Input::mgr()->getMouseCoordsInternal();
@@ -515,43 +910,57 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (!mon || hitsTopOrOverlayLayer(mon, mousePos))
                 return;
 
+            const auto checkKeybindsFirst = [&]() -> bool {
+                if (Keybinds::mgr()->onAxisEvent(e, Seat::mgr()->m_mouse.lock())) {
+                    info.cancelled = true;
+                    return true;
+                }
+                return false;
+            };
+
             if (g_state.grid.active && g_state.grid.monitorId == mon->m_id) {
+                if (checkKeybindsFirst())
+                    return;
                 info.cancelled = true;
                 return;
             }
 
-            if (mon->m_activeSpecialWorkspace)
+            const auto activeWs = mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace;
+            if (!activeWs)
                 return;
 
-            const auto ws = mon->m_activeWorkspace;
-            if (!ws || ws->type() == Workspace::eWorkspaceType::SPECIAL)
-                return;
-
-            if (auto it = g_state.workspaces.find(wsPtr(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
-                const auto&    st       = it->second;
-                const Vector2D localMon = mousePos - mon->m_position;
-                const Vector2D worldPos = mon->m_position + (localMon - st.curTranslate) / sc<double>(st.curScale);
-
-                if (!hitsFloatingWindow(ws, mon, worldPos)) {
-                    if (auto tabHit = hitTestWorkspaceTabBar(ws, worldPos)) {
-                        handleTabBarScroll(mon, ws, tabHit->groupNodeId, e);
-                        info.cancelled = true;
+            if (!mon->m_activeSpecialWorkspace && activeWs->type() != Workspace::eWorkspaceType::SPECIAL) {
+                if (auto it = g_state.workspaces.find(wsKey(activeWs)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
+                    if (checkKeybindsFirst())
                         return;
-                    }
-                }
 
-                if (auto w = hitTestWorkspaceWindow(ws, worldPos)) {
-                    deliverSurfaceMotion(w, worldPos, e.timeMs);
-                    deliverPointerAxis(e);
+                    const auto&    st       = it->second;
+                    const Vector2D localMon = mousePos - mon->m_position;
+                    const Vector2D worldPos = mon->m_position + (localMon - st.curTranslate) / sc<double>(st.curScale);
+
+                    if (Input::mgr()->getModsFromAllKBs() == Input::HL_MODIFIER_NONE && !hitsFloatingWindow(activeWs, mon, worldPos, /*includePinned=*/false)) {
+                        if (auto tabHit = hitTestWorkspaceTabBar(activeWs, worldPos)) {
+                            handleTabBarScroll(mon, activeWs, tabHit->groupNodeId, e);
+                            info.cancelled = true;
+                            return;
+                        }
+                    }
+
+                    if (auto w = hitTestWorkspaceWindow(activeWs, mon, worldPos, /*includePinned=*/false)) {
+                        deliverSurfaceMotion(w, worldPos, e.timeMs);
+                        deliverPointerAxis(e, w);
+                    }
+                    info.cancelled = true;
+                    return;
                 }
-                info.cancelled = true;
-                return;
             }
 
-            // Normal 1.0x view: scroll wheel over tab bar cycles tabs (only when not occluded by a floating/pinned window).
-            if (!hitsFloatingWindow(ws, mon, mousePos)) {
-                if (auto tabHit = hitTestWorkspaceTabBar(ws, mousePos)) {
-                    handleTabBarScroll(mon, ws, tabHit->groupNodeId, e);
+            // Normal 1.0x view: scroll wheel over tab bar cycles tabs (only unmodified scroll, after checking wheel binds).
+            if (Input::mgr()->getModsFromAllKBs() == Input::HL_MODIFIER_NONE && !hitsFloatingWindow(activeWs, mon, mousePos, /*includePinned=*/true)) {
+                if (auto tabHit = hitTestWorkspaceTabBar(activeWs, mousePos)) {
+                    if (checkKeybindsFirst())
+                        return;
+                    handleTabBarScroll(mon, activeWs, tabHit->groupNodeId, e);
                     info.cancelled = true;
                     return;
                 }
@@ -559,9 +968,11 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
             // Normal 1.0x view: scale_content pointer axis mapping.
             if (!g_state.windowScales.empty()) {
-                if (auto w = hitTestWorkspaceWindow(ws, mousePos); w && std::abs(getContentScale(w) - 1.0f) > 0.001f) {
+                if (auto w = hitTestWorkspaceWindow(activeWs, mon, mousePos, /*includePinned=*/true); w && std::abs(getContentScale(w) - 1.0f) > 0.001f) {
+                    if (checkKeybindsFirst())
+                        return;
                     deliverSurfaceMotion(w, mousePos, e.timeMs);
-                    deliverPointerAxis(e);
+                    deliverPointerAxis(e, w);
                     info.cancelled = true;
                 }
             }
@@ -581,17 +992,12 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     return;
                 }
                 if (g_state.grid.active && e.state == WL_KEYBOARD_KEY_STATE_PRESSED) {
-                    const auto kb = Seat::mgr()->m_keyboard.lock();
-                    if (!kb)
-                        return;
-                    xkb_state* xkbSt = kb->m_xkbSymState ? kb->m_xkbSymState : kb->m_xkbState;
-                    if (!xkbSt)
-                        return;
-                    const xkb_keysym_t sym = xkb_state_key_get_one_sym(xkbSt, e.keycode + 8);
-                    if (sym == XKB_KEY_Escape) {
+                    const xkb_keysym_t sym = resolveKeysymForKeycode(e.keycode, /*withAsciiFallback=*/false);
+                    if (sym == XKB_KEY_Escape || e.keycode == kEvdevKeyEsc) {
                         g_state.jump.swallowedKeys.insert(e.keycode);
                         info.cancelled = true;
-                        cmdOverviewWorkspaces("off");
+                        const auto gridMon = findMonitorById(g_state.grid.monitorId);
+                        cmdOverviewWorkspaces("off", gridMon);
                         return;
                     }
                     if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) {
@@ -600,24 +1006,19 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         PHLWORKSPACE targetWs = nullptr;
                         if (g_state.grid.hoveredTile >= 0 && sc<size_t>(g_state.grid.hoveredTile) < g_state.grid.tiles.size())
                             targetWs = g_state.grid.tiles[sc<size_t>(g_state.grid.hoveredTile)].workspace.lock();
-                        const auto gridMonId = g_state.grid.monitorId;
-                        cmdOverviewWorkspaces("off");
+                        const auto gridMon = findMonitorById(g_state.grid.monitorId);
+                        cmdOverviewWorkspaces("off", gridMon);
                         if (targetWs) {
-                            PHLMONITOR gridMon = nullptr;
-                            for (const auto& m : State::monitorState()->monitors()) {
-                                if (m && m->m_id == gridMonId) {
-                                    gridMon = m;
-                                    break;
-                                }
-                            }
                             const auto targetMon = targetWs->m_monitor.lock() ? targetWs->m_monitor.lock() : gridMon;
                             if (targetMon && gridMon && targetMon != gridMon)
                                 Desktop::focusState()->rawMonitorFocus(targetMon);
                             if (targetMon && targetMon->m_activeWorkspace != targetWs)
                                 targetMon->changeWorkspace(targetWs);
                             syncWorkspaceLayout(targetWs);
-                            if (targetMon)
+                            if (targetMon) {
+                                markMonitorDirty(targetMon->m_id);
                                 Monitor::Damage::monitor(targetMon);
+                            }
                         }
                         return;
                     }
@@ -631,28 +1032,28 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return;
             }
 
-            const auto kb = Seat::mgr()->m_keyboard.lock();
-            if (!kb)
+            const xkb_keysym_t rawSym = resolveKeysymForKeycode(e.keycode, /*withAsciiFallback=*/false);
+
+            // Never swallow modifier keys (keeps XKB depressed/locked/LED state in sync).
+            if (isModifierKeysym(rawSym))
                 return;
 
-            xkb_state* xkbSt = kb->m_xkbSymState ? kb->m_xkbSymState : kb->m_xkbState;
-            if (!xkbSt)
+            // Let VT switches, XF86* media/brightness/system keys, and Ctrl/Alt/Super chords pass straight through to Hyprland.
+            const auto mods        = Input::mgr()->getModsFromAllKBs();
+            const bool hasChordMod = sc<bool>(mods & (Input::HL_MODIFIER_CTRL | Input::HL_MODIFIER_ALT | Input::HL_MODIFIER_META));
+            if (isXf86OrVtKeysym(rawSym))
+                return;
+            if (hasChordMod && rawSym != XKB_KEY_Escape && e.keycode != kEvdevKeyEsc)
                 return;
 
-            xkb_keysym_t sym = xkb_state_key_get_one_sym(xkbSt, e.keycode + 8);
-            if (sym == XKB_KEY_Shift_L || sym == XKB_KEY_Shift_R || sym == XKB_KEY_Control_L || sym == XKB_KEY_Control_R || sym == XKB_KEY_Alt_L || sym == XKB_KEY_Alt_R ||
-                sym == XKB_KEY_Super_L || sym == XKB_KEY_Super_R || sym == XKB_KEY_ISO_Level3_Shift || sym == XKB_KEY_Caps_Lock || sym == XKB_KEY_Meta_L || sym == XKB_KEY_Meta_R)
+            const xkb_keysym_t sym = resolveKeysymForKeycode(e.keycode, /*withAsciiFallback=*/true);
+            if (isModifierKeysym(sym) || isXf86OrVtKeysym(sym))
                 return;
-
-            // Fall back to static/Latin keymap on non-Latin keyboard layouts so ASCII jump labels always work.
-            const bool isAsciiOrCtrl = (sym == XKB_KEY_Escape || sym == XKB_KEY_BackSpace || (sym >= XKB_KEY_a && sym <= XKB_KEY_z) || (sym >= XKB_KEY_A && sym <= XKB_KEY_Z));
-            if (!isAsciiOrCtrl && kb->m_xkbStaticState)
-                sym = xkb_state_key_get_one_sym(kb->m_xkbStaticState, e.keycode + 8);
 
             g_state.jump.swallowedKeys.insert(e.keycode);
             info.cancelled = true;
 
-            if (sym == XKB_KEY_Escape) {
+            if (sym == XKB_KEY_Escape || e.keycode == kEvdevKeyEsc) {
                 cancelJump(true);
                 return;
             }
@@ -680,48 +1081,65 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             bool hasPrefixMatch = false;
             for (const auto& t : g_state.jump.targets) {
                 if (t.label == g_state.jump.typedPrefix) {
-                    const auto targetWs  = t.workspace.lock();
-                    const auto targetWin = t.window.lock();
-                    const auto monId     = g_state.jump.monitorId;
+                    const auto     targetWs    = t.workspace.lock();
+                    const auto     targetWin   = t.window.lock();
+                    const uint64_t tabGroupId  = t.tabGroupNodeId;
+                    const size_t   tabIdx      = t.tabIndex;
+                    const auto     monId       = g_state.jump.monitorId;
+                    const auto     jumpMon     = findMonitorById(monId);
 
                     cancelJump(false);
-                    if (g_state.grid.active) {
-                        g_state.grid.active = false;
-                        g_state.grid.tiles.clear();
-                        releaseGridFramebuffers();
-                    }
+                    if (g_state.grid.active)
+                        cmdOverviewWorkspaces("off", findMonitorById(g_state.grid.monitorId));
 
-                    PHLMONITOR mon = nullptr;
-                    for (const auto& m : State::monitorState()->monitors()) {
-                        if (m && m->m_id == monId) {
-                            mon = m;
-                            break;
-                        }
-                    }
                     if (targetWs) {
-                        const auto targetMon = targetWs->m_monitor.lock() ? targetWs->m_monitor.lock() : mon;
-                        if (auto it = g_state.workspaces.find(wsPtr(targetWs)); it != g_state.workspaces.end()) {
-                            it->second.overview    = false;
-                            it->second.manualScale = 1.0f;
-                            if (targetMon)
-                                startWorkspaceTransformAnim(targetWs, targetMon, it->second, true);
+                        const auto targetMon = targetWs->m_monitor.lock() ? targetWs->m_monitor.lock() : jumpMon;
+                        if (targetWs->type() != Workspace::eWorkspaceType::SPECIAL) {
+                            if (auto it = g_state.workspaces.find(wsKey(targetWs)); it != g_state.workspaces.end()) {
+                                it->second.overview    = false;
+                                it->second.manualScale = 1.0f;
+                                if (targetMon)
+                                    startWorkspaceTransformAnim(targetWs, targetMon, it->second, true);
+                            }
                         }
-                        if (targetMon && targetMon != mon)
+                        if (targetMon && targetMon != jumpMon)
                             Desktop::focusState()->rawMonitorFocus(targetMon);
-                        if (targetMon && targetMon->m_activeWorkspace != targetWs)
-                            targetMon->changeWorkspace(targetWs);
-                    }
-                    if (targetWin) {
-                        if (targetWin->isHidden())
-                            targetWin->setHidden(false);
-                        Desktop::focusState()->fullWindowFocus(targetWin, Desktop::FOCUS_REASON_KEYBIND);
+                        if (targetMon) {
+                            if (targetWs->type() == Workspace::eWorkspaceType::SPECIAL) {
+                                if (targetMon->m_activeSpecialWorkspace != targetWs)
+                                    targetMon->setSpecialWorkspace(targetWs);
+                            } else {
+                                if (targetMon->m_activeSpecialWorkspace)
+                                    targetMon->setSpecialWorkspace(nullptr);
+                                if (targetMon->m_activeWorkspace != targetWs)
+                                    targetMon->changeWorkspace(targetWs);
+                            }
+                        }
+
+                        if (tabGroupId != 0) {
+                            if (auto* algo = findAlgoForWorkspace(targetWs))
+                                algo->model().focusTab("", sc<int>(tabIdx + 1), false, tabGroupId);
+                        }
                     }
 
-                    syncWorkspaceLayout(targetWs);
+                    if (targetWin) {
+                        if (auto* algo = findAlgoForWorkspace(targetWs); algo && !targetWin->isFloating())
+                            algo->model().focusWindow(targetWin->metadata().stableID());
+                        else if (auto* ls = findLeftscrollForWorkspace(targetWs); ls && !targetWin->isFloating())
+                            ls->model().focusWindow(targetWin->metadata().stableID());
+                        syncWorkspaceLayout(targetWs);
+                        setWindowManagedHidden(targetWin, false);
+                        Desktop::focusState()->fullWindowFocus(targetWin, Desktop::FOCUS_REASON_KEYBIND);
+                    } else {
+                        syncWorkspaceLayout(targetWs);
+                    }
+
                     damageMonitorById(monId);
                     if (targetWs) {
-                        if (auto targetMon = targetWs->m_monitor.lock(); targetMon && targetMon->m_id != monId)
+                        if (auto targetMon = targetWs->m_monitor.lock(); targetMon && targetMon->m_id != monId) {
+                            markMonitorDirty(targetMon->m_id);
                             Monitor::Damage::monitor(targetMon);
+                        }
                     }
                     return;
                 }
@@ -737,6 +1155,29 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         }
     } // namespace
 
+    void releaseAllForwardedButtons() {
+        if (g_state.forwardedButtonOwners.empty())
+            return;
+        const auto     owners = std::move(g_state.forwardedButtonOwners);
+        const uint32_t nowMs  = steadyNowMs();
+        g_state.forwardedButtonOwners.clear();
+
+        for (const auto& [btn, owner] : owners) {
+            auto surf = owner.surface.lock();
+            if (!surf) {
+                if (auto w = owner.window.lock(); w && w->mapped())
+                    surf = w->resource();
+            }
+            if (!surf)
+                continue;
+            if (Seat::mgr()->state().pointerFocus.lock() != surf)
+                Seat::mgr()->setPointerFocus(surf, Vector2D{0.0, 0.0});
+            Seat::mgr()->sendPointerButton(nowMs, btn, WL_POINTER_BUTTON_STATE_RELEASED);
+            Seat::mgr()->sendPointerFrame();
+        }
+        Input::mgr()->simulateMouseMovement();
+    }
+
     std::optional<STabHitResult> hitTestWorkspaceTabBar(const PHLWORKSPACE& ws, const Vector2D& worldGlobalPos) {
         if (!ws)
             return std::nullopt;
@@ -751,25 +1192,30 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             const auto& bar = *it;
             if (!bar.barRect.contains(worldGlobalPos.x, worldGlobalPos.y))
                 continue;
-            for (size_t i = 0; i < bar.segments.size(); ++i) {
-                if (bar.segments[i].rect.contains(worldGlobalPos.x, worldGlobalPos.y))
-                    return STabHitResult{bar.groupNodeId, i, bar.segments[i].windowId};
+            for (const auto& seg : bar.segments) {
+                if (seg.rect.contains(worldGlobalPos.x, worldGlobalPos.y))
+                    return STabHitResult{bar.groupNodeId, seg.childIndex, seg.windowId};
             }
         }
         return std::nullopt;
     }
 
     uint64_t hoveredTabGroupForMonitor(const PHLMONITOR& mon) {
-        if (!mon || !mon->m_activeWorkspace || mon->m_activeSpecialWorkspace)
+        if (!mon)
             return 0;
-        const auto     ws       = mon->m_activeWorkspace;
+        const auto ws = mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace;
+        if (!ws)
+            return 0;
         const Vector2D mousePos = Input::mgr()->getMouseCoordsInternal();
         Vector2D       worldPos = mousePos;
-        if (auto it = g_state.workspaces.find(wsPtr(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
-            const Vector2D localMon = mousePos - mon->m_position;
-            worldPos                = mon->m_position + (localMon - it->second.curTranslate) / sc<double>(it->second.curScale);
+        const bool     inZoom   = (ws->type() != Workspace::eWorkspaceType::SPECIAL);
+        if (inZoom) {
+            if (auto it = g_state.workspaces.find(wsKey(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
+                const Vector2D localMon = mousePos - mon->m_position;
+                worldPos                = mon->m_position + (localMon - it->second.curTranslate) / sc<double>(it->second.curScale);
+            }
         }
-        if (hitsFloatingWindow(ws, mon, worldPos))
+        if (hitsFloatingWindow(ws, mon, worldPos, /*includePinned=*/true))
             return 0;
         if (auto hit = hitTestWorkspaceTabBar(ws, worldPos))
             return hit->groupNodeId;
@@ -788,11 +1234,12 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         g_state.onMouseButton.reset();
         g_state.onMouseAxis.reset();
         g_state.onKeyboardKey.reset();
+        releaseAllForwardedButtons();
         g_state.jump.swallowedKeys.clear();
         g_state.swallowedButtons.clear();
-        g_state.forwardedButtonOwners.clear();
         g_state.tabScrollAccum   = 0.0;
         g_state.tabScrollGroupId = 0;
+        g_wheelState             = {};
         resetPanState();
     }
 

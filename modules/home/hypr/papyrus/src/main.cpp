@@ -1,5 +1,9 @@
+#include "CommonArgs.hpp"
 #include "PapyrusLayout.hpp"
 #include "LeftscrollLayout.hpp"
+
+#include <hyprland/src/layout/algorithm/tiled/dwindle/DwindleAlgorithm.hpp>
+#include <hyprutils/utils/ScopeGuard.hpp>
 
 extern "C" {
 #include <lua.h>
@@ -7,11 +11,19 @@ extern "C" {
 }
 
 #include <algorithm>
-#include <cctype>
+#include <array>
 #include <cmath>
 #include <format>
-#include <sstream>
+#include <limits>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#ifndef PAPYRUS_VERSION
+#define PAPYRUS_VERSION "0.5.0"
+#endif
 
 namespace __attribute__((visibility("hidden"))) Papyrus {
 
@@ -22,87 +34,75 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return Desktop::focusState()->monitor();
         }
 
-        std::string trim(std::string s) {
-            const auto first = s.find_first_not_of(" \t\r\n");
-            if (first == std::string::npos)
-                return {};
-            const auto last = s.find_last_not_of(" \t\r\n");
-            return s.substr(first, last - first + 1);
-        }
-
-        std::pair<std::string, std::string> splitFirst(const std::string& raw) {
-            const auto s   = trim(raw);
-            const auto sep = s.find_first_of(" \t");
-            if (sep == std::string::npos)
-                return {s, ""};
-            return {s.substr(0, sep), trim(s.substr(sep + 1))};
-        }
-
-        std::vector<std::string> splitTokensCsv(const std::string& raw) {
-            std::vector<std::string> out;
-            std::string              cleaned = raw;
-            for (char& ch : cleaned) {
-                if (ch == ',')
-                    ch = ' ';
+        PHLMONITOR findMonitorById(MONITORID id) {
+            if (id == MONITOR_INVALID)
+                return nullptr;
+            for (const auto& m : State::monitorState()->monitors()) {
+                if (m && m->m_id == id)
+                    return m;
             }
-            std::istringstream iss(cleaned);
-            std::string        tok;
-            while (iss >> tok)
-                out.push_back(tok);
-            return out;
+            return nullptr;
         }
 
-        std::vector<double> parsePresetList(const std::string& csv, const std::vector<double>& fallback) {
-            std::vector<double> out;
-            std::stringstream   ss(csv);
-            std::string         tok;
-            while (std::getline(ss, tok, ',')) {
-                tok = trim(tok);
-                if (tok.empty())
+        PHLWORKSPACE activeWorkspaceForMonitor(const PHLMONITOR& mon) {
+            if (!mon)
+                return nullptr;
+            return mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace;
+        }
+
+        bool isFocusedWindowFloating() {
+            const auto w = Desktop::focusState()->window();
+            return w && w->mapped() && w->isFloating();
+        }
+
+        void destroyUsXkbCache() {
+            if (g_state.usXkbState) {
+                xkb_state_unref(g_state.usXkbState);
+                g_state.usXkbState = nullptr;
+            }
+            if (g_state.usXkbKeymap) {
+                xkb_keymap_unref(g_state.usXkbKeymap);
+                g_state.usXkbKeymap = nullptr;
+            }
+            if (g_state.usXkbContext) {
+                xkb_context_unref(g_state.usXkbContext);
+                g_state.usXkbContext = nullptr;
+            }
+        }
+
+        void damageAllMonitors() {
+            for (const auto& m : State::monitorState()->monitors()) {
+                if (!m)
                     continue;
-                try {
-                    const double v = std::stod(tok);
-                    if (std::isfinite(v) && v >= 0.05 && v <= 1.0)
-                        out.push_back(v);
-                } catch (...) {}
+                markMonitorDirty(m->m_id);
+                m->m_solitaryClient.reset();
+                m->m_damage.damageEntire();
+                Monitor::Damage::monitor(m);
             }
-            return out.empty() ? fallback : out;
         }
 
-        bool isAutotileWorkspaceAllowed(const PHLWORKSPACE& ws, const std::string& spec) {
-            const std::string s = trim(spec);
-            if (s.empty() || s == "all")
-                return true;
-            if (!ws)
-                return true;
+        void resetGridState(bool schedulePrevCleanup) {
+            const MONITORID prevMonId = g_state.grid.monitorId;
+            const bool      wasActive = g_state.grid.active;
 
-            bool        negate = false;
-            std::string body   = s;
-            if (body.starts_with("not:")) {
-                negate = true;
-                body   = trim(body.substr(4));
-            }
+            g_state.grid.active            = false;
+            g_state.grid.monitorId         = MONITOR_INVALID;
+            g_state.grid.hoveredTile       = -1;
+            g_state.grid.layoutDirty       = true;
+            g_state.grid.animating         = false;
+            g_state.grid.firstFramePending = false;
+            g_state.grid.curScale          = 1.0f;
+            g_state.grid.curAlpha          = 1.0f;
+            g_state.grid.tiles.clear();
+            releaseGridFramebuffers();
 
-            const auto        numId = ws->numberedID();
-            const std::string name  = ws->displayName();
-            const std::string addr  = ws->addressableName();
-
-            bool matched = false;
-            for (const auto& tok : splitTokensCsv(body)) {
-                if (tok == name || tok == addr) {
-                    matched = true;
-                    break;
-                }
-                if (numId.has_value()) {
-                    try {
-                        if (std::stoll(tok) == sc<long long>(*numId)) {
-                            matched = true;
-                            break;
-                        }
-                    } catch (...) {}
+            if (schedulePrevCleanup && wasActive && prevMonId != MONITOR_INVALID) {
+                if (auto prevMon = findMonitorById(prevMonId)) {
+                    syncWorkspaceLayout(prevMon->m_activeWorkspace);
+                    markMonitorDirty(prevMon->m_id);
+                    scheduleCleanupFrames(prevMon, 3);
                 }
             }
-            return negate ? !matched : matched;
         }
 
         std::optional<State::Workspace::STarget> parseWorkspaceTarget(const std::string& rawSelector, const PHLMONITOR& fallbackMon) {
@@ -115,11 +115,17 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return target;
         }
 
-        // Lua helpers for optional options tables (all plain-table lookups, safe against longjmp).
+        // Lua helpers for optional options tables: strictly use lua_rawget so __index cannot longjmp past C++ destructors.
+        void luaTableRawGet(lua_State* L, int idx, const char* key) {
+            const int absIdx = lua_absindex(L, idx);
+            lua_pushstring(L, key);
+            lua_rawget(L, absIdx);
+        }
+
         bool luaTableOptBool(lua_State* L, int idx, const char* key, bool def) {
             if (!lua_istable(L, idx))
                 return def;
-            lua_getfield(L, idx, key);
+            luaTableRawGet(L, idx, key);
             bool res = def;
             if (lua_isboolean(L, -1))
                 res = lua_toboolean(L, -1) != 0;
@@ -130,7 +136,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         std::optional<bool> luaTableMaybeBool(lua_State* L, int idx, const char* key) {
             if (!lua_istable(L, idx))
                 return std::nullopt;
-            lua_getfield(L, idx, key);
+            luaTableRawGet(L, idx, key);
             std::optional<bool> res;
             if (lua_isboolean(L, -1))
                 res = lua_toboolean(L, -1) != 0;
@@ -141,7 +147,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         std::string luaTableOptString(lua_State* L, int idx, const char* key, const char* def = "") {
             if (!lua_istable(L, idx))
                 return def;
-            lua_getfield(L, idx, key);
+            luaTableRawGet(L, idx, key);
             const char* raw = (lua_type(L, -1) == LUA_TSTRING) ? lua_tostring(L, -1) : def;
             std::string res = raw ? raw : def;
             lua_pop(L, 1);
@@ -151,7 +157,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         std::optional<int> luaTableOptInt(lua_State* L, int idx, const char* key) {
             if (!lua_istable(L, idx))
                 return std::nullopt;
-            lua_getfield(L, idx, key);
+            luaTableRawGet(L, idx, key);
             std::optional<int> res;
             if (lua_isinteger(L, -1)) {
                 res = sc<int>(lua_tointeger(L, -1));
@@ -261,10 +267,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             eEphemeralArg eph    = eEphemeralArg::Default;
             if (lua_gettop(L) >= 2 && lua_istable(L, 2)) {
                 toggle = luaTableOptBool(L, 2, "toggle", false);
-                lua_getfield(L, 2, "ephemeral");
-                if (lua_isboolean(L, -1) && lua_toboolean(L, -1))
+                luaTableRawGet(L, 2, "ephemeral");
+                if (lua_isboolean(L, -1) && lua_toboolean(L, -1)) {
                     eph = eEphemeralArg::Ephemeral;
-                else if (lua_type(L, -1) == LUA_TSTRING) {
+                } else if (lua_type(L, -1) == LUA_TSTRING) {
                     const std::string_view s = lua_tostring(L, -1);
                     if (s == "force" || s == "force_ephemeral")
                         eph = eEphemeralArg::ForceEphemeral;
@@ -408,9 +414,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         }
 
         int luaLeftscrollDebugState(lua_State* L) {
-            PHLWORKSPACE ws = nullptr;
-            if (const auto mon = activeMonitor())
-                ws = mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace;
+            const auto ws = activeWorkspaceForMonitor(activeMonitor());
             if (auto* ls = findLeftscrollForWorkspace(ws)) {
                 const std::string json = ls->debugStateJson();
                 lua_pushlstring(L, json.data(), json.size());
@@ -427,7 +431,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             float tgtScale = 1.0f;
             if (const auto mon = activeMonitor()) {
                 if (const auto ws = mon->m_activeWorkspace) {
-                    if (auto it = g_state.workspaces.find(wsPtr(ws)); it != g_state.workspaces.end()) {
+                    if (auto it = g_state.workspaces.find(wsKey(ws)); it != g_state.workspaces.end()) {
                         overview = it->second.overview;
                         anim     = it->second.animating;
                         curScale = it->second.curScale;
@@ -435,11 +439,73 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     }
                 }
             }
-            const std::string json = std::format("{{\"overview\":{},\"animating\":{},\"curScale\":{:.4f},\"targetScale\":{:.4f},\"gridActive\":{},\"gridAnimating\":{}}}",
+            const std::string json = std::format("{{\"overview\":{},\"animating\":{},\"curScale\":{:.4f},\"targetScale\":{:.4f},\"gridActive\":{},\"gridAnimating\":{},\"jumpActive\":{}}}",
                                                  overview ? "true" : "false", anim ? "true" : "false", curScale, tgtScale, g_state.grid.active ? "true" : "false",
-                                                 g_state.grid.animating ? "true" : "false");
+                                                 g_state.grid.animating ? "true" : "false", g_state.jump.active ? "true" : "false");
             lua_pushlstring(L, json.data(), json.size());
             return 1;
+        }
+
+        constexpr std::array<std::pair<const char*, PLUGIN_LUA_FN>, 26> kLuaFunctions = {{
+            {"overview", luaOverview},
+            {"overview_workspaces", luaOverviewWorkspaces},
+            {"scale", luaScale},
+            {"scale_content", luaScaleContent},
+            {"jump", luaJump},
+            {"trail", luaTrail},
+            {"trailmark", luaTrailmark},
+            {"selection", luaSelection},
+            {"space", luaSpace},
+            {"focus_ring", luaFocusRing},
+            {"is_active", luaIsActive},
+            {"make_group", luaMakeGroup},
+            {"change_group", luaChangeGroup},
+            {"set_ephemeral", luaSetEphemeral},
+            {"change_focus", luaChangeFocus},
+            {"focus_tab", luaFocusTab},
+            {"lock_tab", luaLockTab},
+            {"equalize", luaEqualize},
+            {"expand", luaExpand},
+            {"kill_active", luaKillActive},
+            {"move_to_workspace", luaMoveToWorkspace},
+            {"toggle_focus_layer", luaToggleFocusLayer},
+            {"warp_cursor", luaWarpCursor},
+            {"debug_nodes", luaDebugNodes},
+            {"leftscroll_debug_state", luaLeftscrollDebugState},
+            {"overview_state", luaOverviewState},
+        }};
+
+        CBox projectedWindowBoxForCursor(const PHLWINDOW& w) {
+            const auto ws  = w->m_workspace ? w->m_workspace : w->presentation().workspace();
+            const auto mon = w->m_monitor.lock() ? w->m_monitor.lock() : (ws ? ws->m_monitor.lock() : nullptr);
+            if (ws && mon && ws->type() != Workspace::eWorkspaceType::SPECIAL) {
+                if (auto it = g_state.workspaces.find(wsKey(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
+                    const Vector2D pos  = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+                    const Vector2D sz   = w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+                    const Vector2D pPos = (pos - mon->m_position) * sc<double>(it->second.curScale) + it->second.curTranslate + mon->m_position;
+                    const Vector2D pSz  = sz * sc<double>(it->second.curScale);
+                    return {pPos, pSz};
+                }
+            }
+            const Vector2D pos = w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+            const Vector2D sz  = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+            if (sz.x > 1.0 && sz.y > 1.0)
+                return {pos, sz};
+            return {w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)};
+        }
+
+        bool isRawAlgoInPluginSets(const Layout::ITiledAlgorithm* raw) {
+            if (!raw)
+                return false;
+            for (const auto* a : g_state.liveAlgos) {
+                if (sc<const Layout::ITiledAlgorithm*>(a) == raw)
+                    return true;
+            }
+            for (const auto* ls : g_state.liveLeftscrollAlgos) {
+                if (sc<const Layout::ITiledAlgorithm*>(ls) == raw)
+                    return true;
+            }
+            return false;
         }
     } // namespace
 
@@ -468,7 +534,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         // Integrated hy3 tree, tab bar & autotile config
         if (g_state.cfg.nodeCollapsePolicy) {
-            const auto v = std::clamp<int64_t>(g_state.cfg.nodeCollapsePolicy->value(), 0, 2);
+            const auto v          = std::clamp<int64_t>(g_state.cfg.nodeCollapsePolicy->value(), 0, 2);
             c.tree.collapsePolicy = sc<eCollapsePolicy>(v);
         }
         if (g_state.cfg.groupInset)
@@ -484,10 +550,19 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         if (g_state.cfg.tabsPaddingOuter)
             c.tree.tabBarPaddingOuter = g_state.cfg.tabsPaddingOuter->value();
 
-        const bool rawAutotile = g_state.cfg.autotileEnable ? g_state.cfg.autotileEnable->value() : false;
-        const std::string wsSpec = g_state.cfg.autotileWorkspaces ? g_state.cfg.autotileWorkspaces->value() : std::string("all");
-        c.tree.autotileScrollingRoot = g_state.cfg.autotileScrollingRoot ? g_state.cfg.autotileScrollingRoot->value() : false;
-        c.tree.autotileEnable        = rawAutotile && isAutotileWorkspaceAllowed(ws, wsSpec);
+        const bool        rawAutotile = g_state.cfg.autotileEnable ? g_state.cfg.autotileEnable->value() : false;
+        const std::string wsSpec      = g_state.cfg.autotileWorkspaces ? g_state.cfg.autotileWorkspaces->value() : std::string("all");
+        c.tree.autotileScrollingRoot  = g_state.cfg.autotileScrollingRoot ? g_state.cfg.autotileScrollingRoot->value() : false;
+
+        bool wsAllowed = true;
+        if (ws) {
+            std::optional<int64_t> numId;
+            if (const auto nid = ws->numberedID())
+                numId = sc<int64_t>(*nid);
+            wsAllowed = isAutotileWorkspaceAllowed(wsSpec, numId, ws->displayName(), ws->addressableName());
+        }
+        c.tree.autotileEnable = rawAutotile && wsAllowed;
+
         if (g_state.cfg.autotileEphemeral)
             c.tree.autotileEphemeral = g_state.cfg.autotileEphemeral->value();
         if (g_state.cfg.autotileTriggerW)
@@ -501,7 +576,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     CPapyrusAlgorithm* findAlgoForWorkspace(const PHLWORKSPACE& ws) {
         if (!ws)
             return nullptr;
-        if (auto it = g_state.algos.find(wsPtr(ws)); it != g_state.algos.end())
+        if (auto it = g_state.algos.find(wsKey(ws)); it != g_state.algos.end())
             return it->second;
         // Eagerly register fresh instances that have not yet received a tiled target (empty/floating-only workspaces).
         for (auto* algo : g_state.liveAlgos) {
@@ -516,7 +591,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     CLeftscrollAlgorithm* findLeftscrollForWorkspace(const PHLWORKSPACE& ws) {
         if (!ws)
             return nullptr;
-        if (auto it = g_state.leftscrollAlgos.find(wsPtr(ws)); it != g_state.leftscrollAlgos.end())
+        if (auto it = g_state.leftscrollAlgos.find(wsKey(ws)); it != g_state.leftscrollAlgos.end())
             return it->second;
         for (auto* ls : g_state.liveLeftscrollAlgos) {
             if (ls && ls->ownerWorkspace() == ws) {
@@ -528,9 +603,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     CPapyrusAlgorithm* activeAlgo() {
-        const auto mon = activeMonitor();
-        const auto ws  = mon ? mon->m_activeWorkspace : nullptr;
-        return findAlgoForWorkspace(ws);
+        return findAlgoForWorkspace(activeWorkspaceForMonitor(activeMonitor()));
     }
 
     void notifyUser(const std::string& text) {
@@ -553,25 +626,6 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             Input::mgr()->simulateMouseMovement();
     }
 
-    static CBox projectedWindowBoxForCursor(const PHLWINDOW& w) {
-        const auto ws  = w->m_workspace ? w->m_workspace : w->presentation().workspace();
-        const auto mon = w->m_monitor.lock() ? w->m_monitor.lock() : (ws ? ws->m_monitor.lock() : nullptr);
-        if (ws && mon) {
-            if (auto it = g_state.workspaces.find(wsPtr(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
-                const Vector2D pos  = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-                const Vector2D sz   = w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-                const Vector2D pPos = (pos - mon->m_position) * sc<double>(it->second.curScale) + it->second.curTranslate + mon->m_position;
-                const Vector2D pSz  = sz * sc<double>(it->second.curScale);
-                return {pPos, pSz};
-            }
-        }
-        const Vector2D pos = w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL);
-        const Vector2D sz  = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
-        if (sz.x > 1.0 && sz.y > 1.0)
-            return {pos, sz};
-        return {w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)};
-    }
-
     void warpCursorToWindow(const PHLWINDOW& w, bool force) {
         if (!w)
             return;
@@ -592,9 +646,12 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     float setContentScale(const PHLWINDOW& w, const std::string& op, float value) {
         if (!w || !w->mapped())
             return 1.0f;
+        // No-op cleanly on fullscreen windows so stored windowScales[sid] is preserved for exit.
+        if (Fullscreen::controller()->isFullscreen(w))
+            return 1.0f;
 
         const uint64_t sid = w->metadata().stableID();
-        float          cur = getContentScale(w);
+        const float    cur = getContentScale(w);
         if (op != "reset" && !std::isfinite(value))
             return cur;
         float nxt = cur;
@@ -620,6 +677,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         }
 
         w->sendWindowSize(true);
+        if (auto mon = w->m_monitor.lock())
+            markMonitorDirty(mon->m_id);
         Monitor::Damage::window(w, true);
         notifyUser(std::format("Papyrus: content scale {:.0f}%", nxt * 100.0f));
         return nxt;
@@ -628,7 +687,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     bool isWorkspaceZoomed(const PHLWORKSPACE& ws) {
         if (!ws || ws->type() == Workspace::eWorkspaceType::SPECIAL)
             return false;
-        const auto it = g_state.workspaces.find(wsPtr(ws));
+        const auto it = g_state.workspaces.find(wsKey(ws));
         if (it == g_state.workspaces.end())
             return false;
         return it->second.overview || it->second.manualScale < 0.999f || it->second.curScale < 0.999f;
@@ -637,7 +696,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     bool isWorkspaceCameraHeld(const PHLWORKSPACE& ws) {
         if (!ws || ws->type() == Workspace::eWorkspaceType::SPECIAL)
             return false;
-        const auto it = g_state.workspaces.find(wsPtr(ws));
+        const auto it = g_state.workspaces.find(wsKey(ws));
         if (it == g_state.workspaces.end())
             return false;
         return it->second.overview || it->second.manualScale < 0.999f;
@@ -650,6 +709,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return true;
         if (g_state.jump.active && g_state.jump.monitorId == mon->m_id)
             return true;
+        if (mon->m_activeSpecialWorkspace)
+            return false;
         return isWorkspaceZoomed(mon->m_activeWorkspace);
     }
 
@@ -661,17 +722,16 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     void damageMonitorById(MONITORID id) {
-        for (const auto& m : State::monitorState()->monitors()) {
-            if (m && m->m_id == id) {
-                Monitor::Damage::monitor(m);
-                return;
-            }
-        }
+        markMonitorDirty(id);
+        if (auto m = findMonitorById(id))
+            Monitor::Damage::monitor(m);
     }
 
     void damageActiveMonitor() {
-        if (auto mon = activeMonitor())
+        if (auto mon = activeMonitor()) {
+            markMonitorDirty(mon->m_id);
             Monitor::Damage::monitor(mon);
+        }
     }
 
     void scheduleCleanupFrames(const PHLMONITOR& mon, int frames) {
@@ -679,6 +739,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return;
         auto& cur = g_state.cleanupFrames[mon->m_id];
         cur       = std::max(cur, frames);
+        markMonitorDirty(mon->m_id);
         mon->m_solitaryClient.reset();
         mon->m_damage.damageEntire();
         mon->requestFullFrames(frames);
@@ -693,6 +754,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
     // --- Integrated hy3 commands ---
     bool cmdMakeGroup(const std::string& layout, bool toggle, eEphemeralArg ephArg, CPapyrusAlgorithm* targetAlgo) {
+        if (!targetAlgo && isFocusedWindowFloating())
+            return false;
         auto* algo = targetAlgo ? targetAlgo : activeAlgo();
         if (!algo)
             return false;
@@ -705,6 +768,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     bool cmdChangeGroup(const std::string& op, CPapyrusAlgorithm* targetAlgo) {
+        if (!targetAlgo && isFocusedWindowFloating())
+            return false;
         auto* algo = targetAlgo ? targetAlgo : activeAlgo();
         if (!algo)
             return false;
@@ -716,6 +781,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     bool cmdSetEphemeral(const std::string& arg, CPapyrusAlgorithm* targetAlgo) {
+        if (!targetAlgo && isFocusedWindowFloating())
+            return false;
         auto* algo = targetAlgo ? targetAlgo : activeAlgo();
         if (!algo)
             return false;
@@ -727,6 +794,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     bool cmdChangeFocus(const std::string& op, CPapyrusAlgorithm* targetAlgo) {
+        if (!targetAlgo && isFocusedWindowFloating())
+            return false;
         auto* algo = targetAlgo ? targetAlgo : activeAlgo();
         if (!algo)
             return false;
@@ -749,6 +818,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (mouseMode == "require_hovered" && explicitGroup == 0)
                 return false;
         }
+        if (!targetAlgo && explicitGroup == 0 && isFocusedWindowFloating())
+            return false;
 
         auto sid = algo->model().focusTab(dir, oneBasedIndex, wrap, explicitGroup);
         if (!sid)
@@ -760,6 +831,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     bool cmdLockTab(eTabLockOp op, CPapyrusAlgorithm* targetAlgo) {
+        if (!targetAlgo && isFocusedWindowFloating())
+            return false;
         auto* algo = targetAlgo ? targetAlgo : activeAlgo();
         if (!algo)
             return false;
@@ -772,6 +845,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     bool cmdEqualize(bool recursive, CPapyrusAlgorithm* targetAlgo) {
+        if (!targetAlgo && isFocusedWindowFloating())
+            return false;
         auto* algo = targetAlgo ? targetAlgo : activeAlgo();
         if (!algo)
             return false;
@@ -783,6 +858,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     }
 
     bool cmdExpand(const std::string& op, CPapyrusAlgorithm* targetAlgo) {
+        if (!targetAlgo && isFocusedWindowFloating())
+            return false;
         auto* algo = targetAlgo ? targetAlgo : activeAlgo();
         if (!algo)
             return false;
@@ -857,8 +934,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         PHLWINDOW firstMoved = nullptr;
         for (const auto& w : toMove) {
-            if (w->isHidden())
-                w->setHidden(false);
+            setWindowManagedHidden(w, false);
             Desktop::globalWindowController()->moveWindowToWorkspace(w, targetWs);
             if (!firstMoved)
                 firstMoved = w;
@@ -876,13 +952,15 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 if (targetWs->type() == Workspace::eWorkspaceType::SPECIAL) {
                     if (targetMon->m_activeSpecialWorkspace != targetWs)
                         targetMon->setSpecialWorkspace(targetWs);
-                } else if (targetMon->m_activeWorkspace != targetWs) {
-                    targetMon->changeWorkspace(targetWs);
+                } else {
+                    if (targetMon->m_activeSpecialWorkspace)
+                        targetMon->setSpecialWorkspace(nullptr);
+                    if (targetMon->m_activeWorkspace != targetWs)
+                        targetMon->changeWorkspace(targetWs);
                 }
             }
             if (firstMoved) {
-                if (firstMoved->isHidden())
-                    firstMoved->setHidden(false);
+                setWindowManagedHidden(firstMoved, false);
                 Desktop::focusState()->fullWindowFocus(firstMoved, Desktop::FOCUS_REASON_KEYBIND);
                 static auto PNO_WARPS = CConfigValue<Config::INTEGER>("cursor:no_warps");
                 const bool  doWarp    = warpOverride.value_or(!(PNO_WARPS.good() && *PNO_WARPS));
@@ -897,16 +975,19 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
     void cmdToggleFocusLayer(bool warp) {
         const auto mon     = activeMonitor();
-        const auto ws      = mon ? (mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace) : nullptr;
+        const auto ws      = activeWorkspaceForMonitor(mon);
         const auto activeW = Desktop::focusState()->window();
         if (!mon || !ws)
             return;
 
         PHLWINDOW target = nullptr;
         if (activeW && activeW->isFloating()) {
-            // Switch to last focused tiled window in workspace.
+            // Switch to last focused tiled window in workspace (supporting both papyrus/papyrus-tree and leftscroll).
             if (auto* algo = findAlgoForWorkspace(ws)) {
                 if (auto sid = algo->model().focusedWindowId())
+                    target = findWindowByStableId(*sid);
+            } else if (auto* ls = findLeftscrollForWorkspace(ws)) {
+                if (auto sid = ls->model().focusedWindowId())
                     target = findWindowByStableId(*sid);
             }
             if (!target) {
@@ -933,8 +1014,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         if (!target)
             return;
-        if (target->isHidden())
-            target->setHidden(false);
+        setWindowManagedHidden(target, false);
         Desktop::focusState()->fullWindowFocus(target, Desktop::FOCUS_REASON_KEYBIND);
         if (warp)
             warpCursorToWindow(target, true);
@@ -955,8 +1035,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         if (algo) {
             dump = algo->model().debugNodes();
         } else {
-            const auto mon = activeMonitor();
-            const auto ws  = mon ? (mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace) : nullptr;
+            const auto ws = activeWorkspaceForMonitor(activeMonitor());
             if (auto* ls = findLeftscrollForWorkspace(ws))
                 dump = "Mode: leftscroll\n" + ls->debugStateJson();
             else
@@ -966,30 +1045,41 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         return dump;
     }
 
-    bool cmdOverview(const std::string& op) {
-        const auto mon = activeMonitor();
+    bool cmdOverview(const std::string& op, const PHLMONITOR& targetMon) {
+        const auto mon = targetMon ? targetMon : activeMonitor();
         const auto ws  = mon ? mon->m_activeWorkspace : nullptr;
         if (!mon || !ws || ws->type() == Workspace::eWorkspaceType::SPECIAL)
             return false;
 
-        resetPanState();
-        g_state.clickTracker = {};
+        const auto wsRef     = wsKey(ws);
+        const auto existing  = g_state.workspaces.find(wsRef);
+        const bool wasZoomed = (existing != g_state.workspaces.end()) && (existing->second.overview || existing->second.manualScale < 0.999f);
 
-        if (g_state.grid.active && g_state.grid.monitorId == mon->m_id) {
-            g_state.grid.active = false;
-            g_state.grid.tiles.clear();
-            releaseGridFramebuffers();
-        }
-
-        auto& st   = g_state.workspaces[wsPtr(ws)];
-        bool  want = st.overview;
+        bool want = wasZoomed;
         if (op == "on")
             want = true;
         else if (op == "off")
             want = false;
         else
-            want = !(st.overview || st.manualScale < 0.999f);
+            want = !wasZoomed;
 
+        // Do not open overview underneath an active special workspace.
+        if (want && mon->m_activeSpecialWorkspace)
+            return false;
+
+        releaseAllForwardedButtons();
+        resetPanState();
+        g_state.clickTracker = {};
+
+        // Cleanly dismiss opposing jump mode unless cmdJump itself is auto-opening overview right now.
+        if (g_state.jump.active && !(want && g_state.jump.autoOpenedOverview && g_state.jump.monitorId == mon->m_id))
+            cancelJump(false);
+
+        // Cleanly tear down any active multi-workspace grid (including scheduling cleanup on a previous grid monitor).
+        if (g_state.grid.active && (want || g_state.grid.monitorId == mon->m_id))
+            resetGridState(g_state.grid.monitorId != mon->m_id);
+
+        auto& st    = g_state.workspaces[wsRef];
         st.overview = want;
         if (!want)
             st.manualScale = 1.0f;
@@ -997,32 +1087,63 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         if (!want)
             syncWorkspaceLayout(ws);
         startWorkspaceTransformAnim(ws, mon, st, !want);
+        markMonitorDirty(mon->m_id);
         scheduleCleanupFrames(mon, 2);
         return want;
     }
 
-    bool cmdOverviewWorkspaces(const std::string& op) {
-        const auto mon = activeMonitor();
+    bool cmdOverviewWorkspaces(const std::string& op, const PHLMONITOR& targetMon) {
+        PHLMONITOR mon = targetMon ? targetMon : activeMonitor();
+        if (!targetMon && (op == "off" || op == "disable") && g_state.grid.active && g_state.grid.monitorId != MONITOR_INVALID) {
+            if (auto gridMon = findMonitorById(g_state.grid.monitorId))
+                mon = gridMon;
+        }
         if (!mon)
             return false;
 
-        resetPanState();
-        g_state.clickTracker = {};
-
-        const bool wasActive = g_state.grid.active && g_state.grid.monitorId == mon->m_id;
-        bool       want      = wasActive;
+        const bool wasActiveHere = g_state.grid.active && g_state.grid.monitorId == mon->m_id;
+        bool       want          = wasActiveHere;
         if (op == "on" || op == "enable")
             want = true;
         else if (op == "off" || op == "disable")
             want = false;
         else
-            want = !wasActive;
+            want = !wasActiveHere;
 
-        g_state.grid.active      = want;
-        g_state.grid.monitorId   = want ? mon->m_id : MONITOR_INVALID;
-        g_state.grid.hoveredTile = -1;
+        // Do not open workspace grid underneath an active special workspace.
+        if (want && mon->m_activeSpecialWorkspace)
+            return false;
+
+        releaseAllForwardedButtons();
+        resetPanState();
+        g_state.clickTracker = {};
+
+        // Cleanly dismiss opposing jump mode unless cmdJump itself is auto-opening grid right now.
+        if (g_state.jump.active && !(want && g_state.jump.autoOpenedGrid && g_state.jump.monitorId == mon->m_id))
+            cancelJump(false);
+
+        const MONITORID prevGridMonId = g_state.grid.monitorId;
+        const bool      wasGridActive = g_state.grid.active;
 
         if (want) {
+            if (wasGridActive && prevGridMonId != MONITOR_INVALID && prevGridMonId != mon->m_id)
+                resetGridState(true);
+
+            // Reset opposing single-workspace overview state on this monitor cleanly.
+            if (const auto activeWs = mon->m_activeWorkspace) {
+                if (auto it = g_state.workspaces.find(wsKey(activeWs)); it != g_state.workspaces.end()) {
+                    it->second.overview    = false;
+                    it->second.manualScale = 1.0f;
+                    it->second.curScale    = 1.0f;
+                    it->second.curTranslate = {0.0, 0.0};
+                    it->second.animating   = false;
+                    g_state.workspaces.erase(it);
+                }
+            }
+
+            g_state.grid.active            = true;
+            g_state.grid.monitorId         = mon->m_id;
+            g_state.grid.hoveredTile       = -1;
             g_state.grid.openTime          = std::chrono::steady_clock::now();
             g_state.grid.animating         = true;
             g_state.grid.firstFramePending = true;
@@ -1030,15 +1151,21 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             g_state.grid.curAlpha          = 0.15f;
             markGridDirty(true);
             rebuildWorkspaceGrid(mon);
+            markMonitorDirty(mon->m_id);
+            scheduleCleanupFrames(mon, 2);
         } else {
-            g_state.grid.animating = false;
-            g_state.grid.curScale  = 1.0f;
-            g_state.grid.curAlpha  = 1.0f;
-            g_state.grid.tiles.clear();
-            releaseGridFramebuffers();
+            resetGridState(false);
+            if (wasGridActive && prevGridMonId != MONITOR_INVALID && prevGridMonId != mon->m_id) {
+                if (auto prevMon = findMonitorById(prevGridMonId)) {
+                    syncWorkspaceLayout(prevMon->m_activeWorkspace);
+                    markMonitorDirty(prevMon->m_id);
+                    scheduleCleanupFrames(prevMon, 3);
+                }
+            }
             syncWorkspaceLayout(mon->m_activeWorkspace);
+            markMonitorDirty(mon->m_id);
+            scheduleCleanupFrames(mon, 3);
         }
-        scheduleCleanupFrames(mon, 2);
         return want;
     }
 
@@ -1047,10 +1174,15 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         const auto ws  = mon ? mon->m_activeWorkspace : nullptr;
         if (!mon || !ws || ws->type() == Workspace::eWorkspaceType::SPECIAL)
             return 1.0f;
+        if (op != "reset" && mon->m_activeSpecialWorkspace)
+            return 1.0f;
         if (op != "reset" && !std::isfinite(value))
             return 1.0f;
 
-        auto& st = g_state.workspaces[wsPtr(ws)];
+        if (g_state.grid.active && g_state.grid.monitorId == mon->m_id)
+            resetGridState(false);
+
+        auto& st = g_state.workspaces[wsKey(ws)];
         if (op == "reset") {
             st.overview    = false;
             st.manualScale = 1.0f;
@@ -1067,6 +1199,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         if (exiting)
             syncWorkspaceLayout(ws);
         startWorkspaceTransformAnim(ws, mon, st, exiting);
+        markMonitorDirty(mon->m_id);
         scheduleCleanupFrames(mon, 2);
         notifyUser(std::format("Papyrus: workspace scale {:.0f}%", st.targetScale * 100.0f));
         return st.targetScale;
@@ -1090,6 +1223,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         g_state.jump.active             = false;
         g_state.jump.mode               = eJumpMode::NONE;
+        g_state.jump.monitorId          = MONITOR_INVALID;
         g_state.jump.typedPrefix.clear();
         g_state.jump.targets.clear();
         g_state.jump.originWorkspace.reset();
@@ -1097,24 +1231,16 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         g_state.jump.autoOpenedGrid     = false;
 
         if (restoreView) {
-            if (autoOpenedGrid && g_state.grid.active && g_state.grid.monitorId == monId) {
-                g_state.grid.active = false;
-                g_state.grid.tiles.clear();
-                releaseGridFramebuffers();
-            }
-            if (autoOpenedOverview && originWs) {
-                if (auto it = g_state.workspaces.find(wsPtr(originWs)); it != g_state.workspaces.end()) {
+            if (autoOpenedGrid && g_state.grid.active && g_state.grid.monitorId == monId)
+                resetGridState(false);
+
+            if (autoOpenedOverview && originWs && originWs->type() != Workspace::eWorkspaceType::SPECIAL) {
+                if (auto it = g_state.workspaces.find(wsKey(originWs)); it != g_state.workspaces.end()) {
                     it->second.overview    = false;
                     it->second.manualScale = 1.0f;
                     PHLMONITOR origMon     = originWs->m_monitor.lock();
-                    if (!origMon) {
-                        for (const auto& m : State::monitorState()->monitors()) {
-                            if (m && m->m_id == monId) {
-                                origMon = m;
-                                break;
-                            }
-                        }
-                    }
+                    if (!origMon)
+                        origMon = findMonitorById(monId);
                     if (origMon)
                         startWorkspaceTransformAnim(originWs, origMon, it->second, true);
                 }
@@ -1122,12 +1248,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (originWs)
                 syncWorkspaceLayout(originWs);
         }
-        for (const auto& m : State::monitorState()->monitors()) {
-            if (m && m->m_id == monId) {
-                scheduleCleanupFrames(m, 3);
-                break;
-            }
-        }
+
+        if (auto mon = findMonitorById(monId))
+            scheduleCleanupFrames(mon, 3);
         damageMonitorById(monId);
     }
 
@@ -1138,13 +1261,18 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         }
 
         const auto mon = activeMonitor();
-        const auto ws  = mon ? mon->m_activeWorkspace : nullptr;
+        const auto ws  = activeWorkspaceForMonitor(mon);
         if (!mon || !ws)
+            return false;
+
+        const bool onSpecial = (ws->type() == Workspace::eWorkspaceType::SPECIAL);
+        if (onSpecial && (mode == "workspaces" || mode == "all"))
             return false;
 
         if (g_state.jump.active)
             cancelJump(true);
 
+        releaseAllForwardedButtons();
         resetPanState();
         pruneDeadWorkflowIds();
 
@@ -1159,21 +1287,21 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             g_state.jump.mode = eJumpMode::WORKSPACES;
             if (!g_state.grid.active || g_state.grid.monitorId != mon->m_id) {
                 g_state.jump.autoOpenedGrid = true;
-                cmdOverviewWorkspaces("on");
+                cmdOverviewWorkspaces("on", mon);
             }
         } else if (mode == "all") {
             g_state.jump.mode = eJumpMode::ALL;
             if (!g_state.grid.active || g_state.grid.monitorId != mon->m_id) {
                 g_state.jump.autoOpenedGrid = true;
-                cmdOverviewWorkspaces("on");
+                cmdOverviewWorkspaces("on", mon);
             }
         } else if (mode == "floating") {
             g_state.jump.mode = eJumpMode::FLOATING;
         } else if (mode == "tabs") {
             g_state.jump.mode = eJumpMode::TABS;
-            if (!isWorkspaceZoomed(ws)) {
+            if (!onSpecial && !isWorkspaceZoomed(ws)) {
                 if (auto* algo = findAlgoForWorkspace(ws)) {
-                    const CBox workBox = mon->logicalBoxMinusReserved();
+                    const CBox workBox   = mon->logicalBoxMinusReserved();
                     bool       offscreen = false;
                     for (const auto& bar : algo->tabBars()) {
                         if (bar.barRect.x < workBox.x - 4.0 || bar.barRect.y < workBox.y - 4.0 ||
@@ -1185,42 +1313,44 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     }
                     if (offscreen) {
                         g_state.jump.autoOpenedOverview = true;
-                        cmdOverview("on");
+                        cmdOverview("on", mon);
                     }
                 }
             }
         } else if (mode == "trailmark") {
             g_state.jump.mode = eJumpMode::TRAILMARK;
-            bool needsGrid    = false;
-            for (const auto& w : Desktop::windowState()->windows()) {
-                if (!w || !w->mapped() || w->presentation().onSpecialWorkspace())
-                    continue;
-                if (!isWindowInActiveTrail(w->metadata().stableID()))
-                    continue;
-                if (w->m_workspace != ws && w->presentation().workspace() != ws) {
-                    needsGrid = true;
-                    break;
+            if (!onSpecial) {
+                bool needsGrid = false;
+                for (const auto& w : Desktop::windowState()->windows()) {
+                    if (!w || !w->mapped() || w->presentation().onSpecialWorkspace())
+                        continue;
+                    if (!isWindowInActiveTrail(w->metadata().stableID()))
+                        continue;
+                    if (w->m_workspace != ws && w->presentation().workspace() != ws) {
+                        needsGrid = true;
+                        break;
+                    }
                 }
-            }
-            if (needsGrid) {
-                g_state.jump.autoOpenedGrid = true;
-                cmdOverviewWorkspaces("on");
-            } else if (!isWorkspaceZoomed(ws)) {
-                g_state.jump.autoOpenedOverview = true;
-                cmdOverview("on");
+                if (needsGrid) {
+                    g_state.jump.autoOpenedGrid = true;
+                    cmdOverviewWorkspaces("on", mon);
+                } else if (!isWorkspaceZoomed(ws)) {
+                    g_state.jump.autoOpenedOverview = true;
+                    cmdOverview("on", mon);
+                }
             }
         } else {
             g_state.jump.mode = (mode == "tiling") ? eJumpMode::TILING : eJumpMode::WINDOWS;
-            if (!isWorkspaceZoomed(ws)) {
-                const auto bounds  = computeWorkspaceBoundsLocal(ws, mon);
-                const CBox workBox = mon->logicalBoxMinusReserved();
-                const auto wPos    = workBox.pos() - mon->m_position;
-                const auto wSz     = workBox.size();
+            if (!onSpecial && !isWorkspaceZoomed(ws)) {
+                const auto bounds    = computeWorkspaceBoundsLocal(ws, mon);
+                const CBox workBox   = mon->logicalBoxMinusReserved();
+                const auto wPos      = workBox.pos() - mon->m_position;
+                const auto wSz       = workBox.size();
                 const bool offscreen =
                     bounds.valid && (bounds.minPt.x < wPos.x - 4.0 || bounds.minPt.y < wPos.y - 4.0 || bounds.maxPt.x > wPos.x + wSz.x + 4.0 || bounds.maxPt.y > wPos.y + wSz.y + 4.0);
                 if (offscreen) {
                     g_state.jump.autoOpenedOverview = true;
-                    cmdOverview("on");
+                    cmdOverview("on", mon);
                 }
             }
         }
@@ -1231,6 +1361,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return false;
         }
 
+        markMonitorDirty(mon->m_id);
         Monitor::Damage::monitor(mon);
         return true;
     }
@@ -1248,8 +1379,48 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     const std::string clientHash = __hyprland_api_get_client_hash();
     if (serverHash != clientHash) {
         HyprlandAPI::addNotification(handle, "[papyrus] Hyprland ABI hash mismatch; rebuild papyrus against current Hyprland.", CHyprColor{1.0f, 0.35f, 0.2f, 1.0f}, 5000);
+        Papyrus::g_state.handle = nullptr;
         throw std::runtime_error("[papyrus] Version mismatch");
     }
+
+    bool                     committed      = false;
+    bool                     regPapyrus     = false;
+    bool                     regPapyrusTree = false;
+    bool                     regLeftscroll  = false;
+    bool                     hooksRender    = false;
+    bool                     hooksInput     = false;
+    std::vector<std::string> regLuaNames;
+
+    Hyprutils::Utils::CScopeGuard rollback([&] {
+        if (committed)
+            return;
+        Papyrus::g_state.onWindowActive.reset();
+        Papyrus::g_state.onWindowDestroy.reset();
+        Papyrus::g_state.onWindowClose.reset();
+        Papyrus::g_state.onWorkspaceRemoved.reset();
+        Papyrus::g_state.onMonitorRemoved.reset();
+        Papyrus::g_state.onMonitorDestroy.reset();
+        Papyrus::g_state.onConfigReloaded.reset();
+
+        if (hooksInput)
+            Papyrus::removeInputHooks();
+        if (hooksRender)
+            Papyrus::removeRenderHooks();
+
+        Papyrus::destroyUsXkbCache();
+
+        for (auto it = regLuaNames.rbegin(); it != regLuaNames.rend(); ++it)
+            HyprlandAPI::removeLuaFunction(handle, "papyrus", *it);
+        if (regLeftscroll)
+            HyprlandAPI::removeAlgo(handle, "leftscroll");
+        if (regPapyrusTree)
+            HyprlandAPI::removeAlgo(handle, "papyrus-tree");
+        if (regPapyrus)
+            HyprlandAPI::removeAlgo(handle, "papyrus");
+
+        Papyrus::g_state.cfg    = {};
+        Papyrus::g_state.handle = nullptr;
+    });
 
     auto& cfg             = Papyrus::g_state.cfg;
     cfg.defaultWidth      = makeShared<Config::Values::CFloatValue>("plugin:papyrus:default_width", "Default column width fraction", 0.43f, Config::Values::SFloatValueOptions{.min = 0.1f, .max = 1.0f});
@@ -1329,7 +1500,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     cfg.leftscrollWrapFocus    = makeShared<Config::Values::CBoolValue>("plugin:papyrus:leftscroll:wrap_focus", "Wrap focus across strip and column ends", false);
     cfg.leftscrollFallbackGaps = makeShared<Config::Values::CIntValue>("plugin:papyrus:leftscroll:fallback_gaps", "Fallback gap width (px) when general:gaps_in is unavailable", 4, Config::Values::SIntValueOptions{.min = 0, .max = 128});
 
-    auto regCfg = [&](const auto& v) { HyprlandAPI::addConfigValueV2(handle, v); };
+    auto regCfg = [&](const auto& v) {
+        if (!v || !HyprlandAPI::addConfigValueV2(handle, v)) {
+            Log::logger()->log(Log::ERR, "papyrus", "[papyrus] Failed to register config value '{}'", v ? v->name() : "<null>");
+            throw std::runtime_error("[papyrus] Failed to register config value");
+        }
+    };
     regCfg(cfg.defaultWidth);
     regCfg(cfg.defaultHeight);
     regCfg(cfg.widths);
@@ -1405,96 +1581,125 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         HyprlandAPI::addNotification(handle, "[papyrus] Failed to register tiled layout algorithm 'papyrus'.", CHyprColor{1.0f, 0.3f, 0.2f, 1.0f}, 5000);
         throw std::runtime_error("[papyrus] Failed to register papyrus algorithm");
     }
+    regPapyrus = true;
 
     if (!HyprlandAPI::addTiledAlgo(handle, "papyrus-tree", &typeid(Papyrus::CPapyrusTreeAlgorithm), [] { return makeUnique<Papyrus::CPapyrusTreeAlgorithm>(); })) {
-        HyprlandAPI::removeAlgo(handle, "papyrus");
         HyprlandAPI::addNotification(handle, "[papyrus] Failed to register tiled layout algorithm 'papyrus-tree'.", CHyprColor{1.0f, 0.3f, 0.2f, 1.0f}, 5000);
         throw std::runtime_error("[papyrus] Failed to register papyrus-tree algorithm");
     }
+    regPapyrusTree = true;
 
     if (!HyprlandAPI::addTiledAlgo(handle, "leftscroll", &typeid(Papyrus::CLeftscrollAlgorithm), [] { return makeUnique<Papyrus::CLeftscrollAlgorithm>(); })) {
-        HyprlandAPI::removeAlgo(handle, "papyrus-tree");
-        HyprlandAPI::removeAlgo(handle, "papyrus");
         HyprlandAPI::addNotification(handle, "[papyrus] Failed to register tiled layout algorithm 'leftscroll'.", CHyprColor{1.0f, 0.3f, 0.2f, 1.0f}, 5000);
         throw std::runtime_error("[papyrus] Failed to register leftscroll algorithm");
     }
+    regLeftscroll = true;
 
     if (!Papyrus::installRenderHooks()) {
-        HyprlandAPI::removeAlgo(handle, "leftscroll");
-        HyprlandAPI::removeAlgo(handle, "papyrus-tree");
-        HyprlandAPI::removeAlgo(handle, "papyrus");
         HyprlandAPI::addNotification(handle, "[papyrus] Failed to hook Hyprland renderer.", CHyprColor{1.0f, 0.3f, 0.2f, 1.0f}, 5000);
         throw std::runtime_error("[papyrus] Failed to install render hooks");
     }
+    hooksRender = true;
 
     Papyrus::installInputHooks();
+    hooksInput = true;
+
+    // Register Lua API: hl.plugin.papyrus.*
+    regLuaNames.reserve(Papyrus::kLuaFunctions.size());
+    for (const auto& [name, fn] : Papyrus::kLuaFunctions) {
+        if (!HyprlandAPI::addLuaFunction(handle, "papyrus", name, fn)) {
+            Log::logger()->log(Log::ERR, "papyrus", "[papyrus] Failed to register Lua function 'hl.plugin.papyrus.{}'", name);
+            throw std::runtime_error(std::format("[papyrus] Failed to register Lua function '{}'", name));
+        }
+        regLuaNames.emplace_back(name);
+    }
 
     // Lifecycle & focus listeners.
     Papyrus::g_state.onWindowActive = Event::bus()->m_events.window.active.listen([](PHLWINDOW w, Desktop::eFocusReason reason) {
         if (!w || !w->mapped())
             return;
-        if (!w->onSpecialWorkspace()) {
-            if (auto* algo = Papyrus::findAlgoForWorkspace(w->m_workspace))
-                algo->onWindowFocused(w, reason);
-        }
+        if (auto* algo = Papyrus::findAlgoForWorkspace(w->m_workspace))
+            algo->onWindowFocused(w, reason);
         if (auto* ls = Papyrus::findLeftscrollForWorkspace(w->m_workspace))
             ls->onWindowFocused(w);
-        if (Papyrus::g_state.grid.active)
+        if (Papyrus::g_state.grid.active) {
             Papyrus::markGridDirty(true);
+            Papyrus::markMonitorDirty(Papyrus::g_state.grid.monitorId);
+        }
+        if (auto mon = w->m_monitor.lock())
+            Papyrus::markMonitorDirty(mon->m_id);
         Papyrus::damageActiveMonitor();
     });
+
     Papyrus::g_state.onWindowDestroy = Event::bus()->m_events.window.destroy.listen([](PHLWINDOWREF wRef) {
-        if (auto w = wRef.lock()) {
-            const uint64_t sid = w->metadata().stableID();
-            Papyrus::g_state.windowScales.erase(sid);
-            Papyrus::g_state.selection.erase(sid);
+        if (wRef.valid()) {
+            if (const auto* rawW = wRef.get()) {
+                const uint64_t sid = rawW->metadata().stableID();
+                Papyrus::g_state.windowScales.erase(sid);
+                Papyrus::g_state.managedHiddenWindows.erase(sid);
+                Papyrus::g_state.workflow.onWindowDestroyed(sid);
+            }
         }
-        if (Papyrus::g_state.grid.active)
+        if (Papyrus::g_state.grid.active) {
             Papyrus::markGridDirty(true);
+            Papyrus::markMonitorDirty(Papyrus::g_state.grid.monitorId);
+        }
     });
+
     Papyrus::g_state.onWindowClose = Event::bus()->m_events.window.close.listen([](PHLWINDOW w) {
         if (w) {
             const uint64_t sid = w->metadata().stableID();
             Papyrus::g_state.windowScales.erase(sid);
-            Papyrus::g_state.selection.erase(sid);
+            Papyrus::g_state.managedHiddenWindows.erase(sid);
+            Papyrus::g_state.workflow.onWindowDestroyed(sid);
         }
         Papyrus::pruneDeadWorkflowIds();
-        if (Papyrus::g_state.grid.active)
+        if (Papyrus::g_state.grid.active) {
             Papyrus::markGridDirty(true);
+            Papyrus::markMonitorDirty(Papyrus::g_state.grid.monitorId);
+        }
         Papyrus::damageActiveMonitor();
     });
+
     Papyrus::g_state.onWorkspaceRemoved = Event::bus()->m_events.workspace.removed.listen([](PHLWORKSPACEREF wsRef) {
-        if (auto ws = wsRef.lock()) {
-            auto* ptr = Papyrus::wsPtr(ws);
-            Papyrus::g_state.workspaces.erase(ptr);
-            Papyrus::g_state.algos.erase(ptr);
-            Papyrus::g_state.leftscrollAlgos.erase(ptr);
-            if (Papyrus::g_state.pan.active && Papyrus::g_state.pan.ws.lock() == ws)
+        if (Papyrus::hasWeakRef(wsRef)) {
+            Papyrus::g_state.workspaces.erase(wsRef);
+            Papyrus::g_state.algos.erase(wsRef);
+            Papyrus::g_state.leftscrollAlgos.erase(wsRef);
+            for (auto* algo : Papyrus::g_state.liveAlgos) {
+                if (algo)
+                    algo->clearRegisteredWs(wsRef);
+            }
+            for (auto* ls : Papyrus::g_state.liveLeftscrollAlgos) {
+                if (ls)
+                    ls->clearRegisteredWs(wsRef);
+            }
+            if (Papyrus::g_state.pan.active && Papyrus::hasWeakRef(Papyrus::g_state.pan.ws) && Papyrus::g_state.pan.ws == wsRef)
                 Papyrus::resetPanState();
         }
-        if (Papyrus::g_state.grid.active)
+        if (Papyrus::g_state.grid.active) {
             Papyrus::markGridDirty(true);
+            Papyrus::markMonitorDirty(Papyrus::g_state.grid.monitorId);
+        }
     });
+
     auto onMonitorGone = [](PHLMONITOR mon) {
         if (!mon)
             return;
         if (Papyrus::g_state.jump.active && Papyrus::g_state.jump.monitorId == mon->m_id)
             Papyrus::cancelJump(false);
-        if (Papyrus::g_state.grid.active && Papyrus::g_state.grid.monitorId == mon->m_id) {
-            Papyrus::g_state.grid.active    = false;
-            Papyrus::g_state.grid.monitorId = MONITOR_INVALID;
-            Papyrus::g_state.grid.tiles.clear();
-            Papyrus::releaseGridFramebuffers();
-        }
+        if (Papyrus::g_state.grid.active && Papyrus::g_state.grid.monitorId == mon->m_id)
+            Papyrus::resetGridState(false);
         if (Papyrus::g_state.pan.active && Papyrus::g_state.pan.monitorId == mon->m_id)
             Papyrus::resetPanState();
-        Papyrus::g_state.lastFrameTime.erase(mon->m_id);
         Papyrus::g_state.cleanupFrames.erase(mon->m_id);
+        Papyrus::g_state.monitorDirty.erase(mon->m_id);
     };
     Papyrus::g_state.onMonitorRemoved = Event::bus()->m_events.monitor.removed.listen(onMonitorGone);
     Papyrus::g_state.onMonitorDestroy = Event::bus()->m_events.monitor.destroyMon.listen(onMonitorGone);
+
     Papyrus::g_state.onConfigReloaded = Event::bus()->m_events.config.reloaded.listen([]() {
-        // Snapshot pointers so refreshConfig()->ensureRegistered() cannot invalidate map iterators.
+        // Snapshot pointers so refreshConfig()->ensureRegistered() cannot invalidate set iterators.
         std::vector<Papyrus::CPapyrusAlgorithm*> snapshot(Papyrus::g_state.liveAlgos.begin(), Papyrus::g_state.liveAlgos.end());
         for (auto* algo : snapshot) {
             if (algo && Papyrus::g_state.liveAlgos.contains(algo))
@@ -1505,271 +1710,40 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             if (ls && Papyrus::g_state.liveLeftscrollAlgos.contains(ls))
                 ls->refreshConfig();
         }
-        Papyrus::g_state.textCache.clear();
+        Papyrus::g_state.clearTextCache();
         if (Papyrus::g_state.grid.active)
             Papyrus::markGridDirty(true);
-        Papyrus::damageActiveMonitor();
+        if (Papyrus::g_state.jump.active) {
+            if (auto jMon = Papyrus::findMonitorById(Papyrus::g_state.jump.monitorId)) {
+                Papyrus::g_state.jump.typedPrefix.clear();
+                Papyrus::rebuildJumpTargets(jMon);
+                if (Papyrus::g_state.jump.targets.empty())
+                    Papyrus::cancelJump(true);
+            }
+        }
+        Papyrus::damageAllMonitors();
     });
 
-    // Lua API: hl.plugin.papyrus.*
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "overview", Papyrus::luaOverview);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "overview_workspaces", Papyrus::luaOverviewWorkspaces);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "scale", Papyrus::luaScale);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "scale_content", Papyrus::luaScaleContent);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "jump", Papyrus::luaJump);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "trail", Papyrus::luaTrail);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "trailmark", Papyrus::luaTrailmark);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "selection", Papyrus::luaSelection);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "space", Papyrus::luaSpace);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "focus_ring", Papyrus::luaFocusRing);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "is_active", Papyrus::luaIsActive);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "make_group", Papyrus::luaMakeGroup);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "change_group", Papyrus::luaChangeGroup);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "set_ephemeral", Papyrus::luaSetEphemeral);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "change_focus", Papyrus::luaChangeFocus);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "focus_tab", Papyrus::luaFocusTab);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "lock_tab", Papyrus::luaLockTab);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "equalize", Papyrus::luaEqualize);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "expand", Papyrus::luaExpand);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "kill_active", Papyrus::luaKillActive);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "move_to_workspace", Papyrus::luaMoveToWorkspace);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "toggle_focus_layer", Papyrus::luaToggleFocusLayer);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "warp_cursor", Papyrus::luaWarpCursor);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "debug_nodes", Papyrus::luaDebugNodes);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "leftscroll_debug_state", Papyrus::luaLeftscrollDebugState);
-    HyprlandAPI::addLuaFunction(handle, "papyrus", "overview_state", Papyrus::luaOverviewState);
-
-    // Hyprland dispatchers: papyrus:*
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:overview", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdOverview(op.empty() ? "toggle" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:overview_workspaces", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdOverviewWorkspaces(op.empty() ? "toggle" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:scale", [](std::string args) -> SDispatchResult {
-        const auto [op, rest] = Papyrus::splitFirst(args);
-        float val             = 0.0f;
-        try {
-            if (!rest.empty())
-                val = std::stof(rest);
-        } catch (...) {
-            return {};
-        }
-        if (!std::isfinite(val))
-            return {};
-        Papyrus::cmdScaleWorkspace(op.empty() ? "reset" : op, val);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:scale_content", [](std::string args) -> SDispatchResult {
-        const auto [op, rest] = Papyrus::splitFirst(args);
-        float val             = 0.0f;
-        try {
-            if (!rest.empty())
-                val = std::stof(rest);
-        } catch (...) {
-            return {};
-        }
-        if (!std::isfinite(val))
-            return {};
-        Papyrus::cmdScaleContent(op.empty() ? "reset" : op, val);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:jump", [](std::string args) -> SDispatchResult {
-        const auto [mode, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdJump(mode.empty() ? "windows" : mode);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:trail", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdTrail(op.empty() ? "next" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:trailmark", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdTrailmark(op.empty() ? "toggle" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:selection", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdSelection(op.empty() ? "toggle" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:space", [](std::string args) -> SDispatchResult {
-        const auto [op, slot] = Papyrus::splitFirst(args);
-        Papyrus::cmdSpace(op.empty() ? "save" : op, slot);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:focus_ring", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdFocusRing(op.empty() ? "prev" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:makegroup", [](std::string args) -> SDispatchResult {
-        const auto toks = Papyrus::splitTokensCsv(args);
-        if (toks.empty())
-            return {};
-        bool                   toggle = false;
-        Papyrus::eEphemeralArg eph    = Papyrus::eEphemeralArg::Default;
-        for (size_t i = 1; i < toks.size(); ++i) {
-            if (toks[i] == "toggle")
-                toggle = true;
-            else if (toks[i] == "ephemeral")
-                eph = Papyrus::eEphemeralArg::Ephemeral;
-            else if (toks[i] == "force_ephemeral")
-                eph = Papyrus::eEphemeralArg::ForceEphemeral;
-        }
-        Papyrus::cmdMakeGroup(toks[0], toggle, eph);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:changegroup", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdChangeGroup(op.empty() ? "toggletab" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:setephemeral", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdSetEphemeral(op.empty() ? "toggle" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:changefocus", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdChangeFocus(op.empty() ? "raise" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:focustab", [](std::string args) -> SDispatchResult {
-        const auto         toks = Papyrus::splitTokensCsv(args);
-        std::string        dir;
-        std::optional<int> idx;
-        std::string        mouseMode = "ignore";
-        bool               wrap      = false;
-        for (size_t i = 0; i < toks.size(); ++i) {
-            const auto& t = toks[i];
-            if (t == "l" || t == "left")
-                dir = "l";
-            else if (t == "r" || t == "right")
-                dir = "r";
-            else if (t == "index" && i + 1 < toks.size()) {
-                try {
-                    idx = std::stoi(toks[++i]);
-                } catch (...) {}
-            } else if (t == "prioritize_hovered" || t == "require_hovered")
-                mouseMode = t;
-            else if (t == "wrap")
-                wrap = true;
-        }
-        Papyrus::cmdFocusTab(dir, idx, mouseMode, wrap);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:locktab", [](std::string args) -> SDispatchResult {
-        const auto [opStr, _] = Papyrus::splitFirst(args);
-        Papyrus::eTabLockOp op = Papyrus::eTabLockOp::Toggle;
-        if (opStr == "lock")
-            op = Papyrus::eTabLockOp::Lock;
-        else if (opStr == "unlock")
-            op = Papyrus::eTabLockOp::Unlock;
-        Papyrus::cmdLockTab(op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:equalize", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdEqualize(op == "workspace" || op == "recursive" || op == "all");
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:expand", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdExpand(op.empty() ? "expand" : op);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:killactive", [](std::string) -> SDispatchResult {
-        Papyrus::cmdKillActive();
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:movetoworkspace", [](std::string args) -> SDispatchResult {
-        const auto toks = Papyrus::splitTokensCsv(args);
-        if (toks.empty())
-            return {};
-        bool                follow = false;
-        std::optional<bool> warp;
-        for (size_t i = 1; i < toks.size(); ++i) {
-            if (toks[i] == "follow")
-                follow = true;
-            else if (toks[i] == "warp")
-                warp = true;
-            else if (toks[i] == "nowarp")
-                warp = false;
-        }
-        Papyrus::cmdMoveToWorkspace(toks[0], follow, warp);
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:togglefocuslayer", [](std::string args) -> SDispatchResult {
-        const auto [op, _] = Papyrus::splitFirst(args);
-        Papyrus::cmdToggleFocusLayer(op != "nowarp");
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:warpcursor", [](std::string) -> SDispatchResult {
-        Papyrus::cmdWarpCursor();
-        return {};
-    });
-    HyprlandAPI::addDispatcherV2(handle, "papyrus:debugnodes", [](std::string) -> SDispatchResult {
-        (void)Papyrus::cmdDebugNodes();
-        return {};
-    });
-
-    return {"papyrus", "Unified 2D scrolling + hy3 recursive tree + Niri leftscroll layout (GPU overview, workspace grid, Stylix tab bars, jump labels, autotile, trails, selection, spaces)", "nix-dots", "0.4.1"};
+    committed = true;
+    return {"papyrus", "Unified 2D scrolling + hy3 recursive tree + Niri leftscroll layout (GPU overview, workspace grid, Stylix tab bars, jump labels, autotile, trails, selection, spaces)", "nix-dots", PAPYRUS_VERSION};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
+    HANDLE const handle = Papyrus::g_state.handle;
+
+    // 1. Release any held forwarded pointer buttons and cancel all interactive views/modes.
+    Papyrus::releaseAllForwardedButtons();
     Papyrus::resetPanState();
-    Papyrus::cancelJump(true);
-    Papyrus::g_state.grid.active = false;
-    Papyrus::g_state.grid.tiles.clear();
+    Papyrus::cancelJump(false);
+    Papyrus::resetGridState(false);
     Papyrus::g_state.workspaces.clear();
-
-    // Unhide every window managed by any active papyrus / papyrus-tree instance before unloading!
-    for (auto* algo : Papyrus::g_state.liveAlgos) {
-        if (algo)
-            algo->unhideAllManagedWindows();
-    }
-    for (const auto& w : Desktop::windowState()->windows()) {
-        if (w && w->mapped() && w->isHidden())
-            w->setHidden(false);
-    }
-
-    Papyrus::g_state.algos.clear();
-    Papyrus::g_state.liveAlgos.clear();
-    Papyrus::g_state.leftscrollAlgos.clear();
-    Papyrus::g_state.liveLeftscrollAlgos.clear();
-    Papyrus::g_state.selection.clear();
-    Papyrus::g_state.trails       = {{}};
-    Papyrus::g_state.activeTrail  = 0;
-    Papyrus::g_state.trailCursor  = 0;
-    Papyrus::g_state.clickTracker = {};
+    Papyrus::g_state.clickTracker   = {};
     Papyrus::g_state.inOverviewPass = false;
     Papyrus::g_state.inGridSubpass  = false;
     Papyrus::g_state.overviewWorkspace.reset();
     Papyrus::g_state.gridWorkspace.reset();
-    Papyrus::g_state.textCache.clear();
-    Papyrus::g_state.cfg = {};
-    Papyrus::g_state.lastFrameTime.clear();
-    Papyrus::g_state.cleanupFrames.clear();
-    Papyrus::releaseGridFramebuffers();
 
-    for (const auto& w : Desktop::windowState()->windows()) {
-        if (!w)
-            continue;
-        if (Papyrus::g_state.windowScales.contains(w->metadata().stableID())) {
-            if (auto surf = w->wlSurface())
-                surf->m_fillIgnoreSmall = false;
-            Papyrus::g_state.windowScales.erase(w->metadata().stableID());
-            w->sendWindowSize(true);
-        }
-    }
-    Papyrus::g_state.windowScales.clear();
-
+    // 2. Disconnect all event listeners and remove input + render hooks BEFORE restoring window sizes.
     Papyrus::g_state.onWindowActive.reset();
     Papyrus::g_state.onWindowDestroy.reset();
     Papyrus::g_state.onWindowClose.reset();
@@ -1779,10 +1753,78 @@ APICALL EXPORT void PLUGIN_EXIT() {
     Papyrus::g_state.onConfigReloaded.reset();
     Papyrus::removeInputHooks();
     Papyrus::removeRenderHooks();
-    Papyrus::damageActiveMonitor();
-    HyprlandAPI::removeLuaFunction(Papyrus::g_state.handle, "papyrus", "overview_state");
-    HyprlandAPI::removeLuaFunction(Papyrus::g_state.handle, "papyrus", "leftscroll_debug_state");
-    HyprlandAPI::removeAlgo(Papyrus::g_state.handle, "leftscroll");
-    HyprlandAPI::removeAlgo(Papyrus::g_state.handle, "papyrus-tree");
-    HyprlandAPI::removeAlgo(Papyrus::g_state.handle, "papyrus");
+
+    // 3. Restore content-scaled windows now that hkSendWindowSize is unhooked.
+    for (const auto& w : Desktop::windowState()->windows()) {
+        if (!w)
+            continue;
+        const uint64_t sid = w->metadata().stableID();
+        if (Papyrus::g_state.windowScales.erase(sid) > 0) {
+            if (auto surf = w->wlSurface())
+                surf->m_fillIgnoreSmall = false;
+            w->sendWindowSize(true);
+            Monitor::Damage::window(w, true);
+        }
+    }
+    Papyrus::g_state.windowScales.clear();
+
+    // 4. Unhide ONLY windows tracked in managedHiddenWindows (never unhide native Hyprland group / monocle windows).
+    {
+        std::vector<Papyrus::CPapyrusAlgorithm*> algoSnap(Papyrus::g_state.liveAlgos.begin(), Papyrus::g_state.liveAlgos.end());
+        for (auto* algo : algoSnap) {
+            if (algo)
+                algo->unhideAllManagedWindows();
+        }
+        if (!Papyrus::g_state.managedHiddenWindows.empty()) {
+            const auto remaining = Papyrus::g_state.managedHiddenWindows;
+            for (const auto& w : Desktop::windowState()->windows()) {
+                if (!w)
+                    continue;
+                if (remaining.contains(w->metadata().stableID()))
+                    Papyrus::setWindowManagedHidden(w, false);
+            }
+            Papyrus::g_state.managedHiddenWindows.clear();
+        }
+    }
+
+    // 5. Remove registered tiled layout algorithms while g_state.cfg / liveAlgos / liveLeftscrollAlgos are still intact.
+    if (handle) {
+        HyprlandAPI::removeAlgo(handle, "leftscroll");
+        HyprlandAPI::removeAlgo(handle, "papyrus-tree");
+        HyprlandAPI::removeAlgo(handle, "papyrus");
+    }
+
+    // 6. Sweep any remaining monitorless workspaces still holding a plugin tiled algorithm before DSO unmap.
+    for (const auto& ws : State::Workspace::state()->workspacesCopy()) {
+        if (!ws)
+            continue;
+        const auto space = ws->space();
+        const auto algo  = space ? space->algorithm() : nullptr;
+        if (!algo)
+            continue;
+        if (Papyrus::isRawAlgoInPluginSets(algo->tiledAlgo().get()))
+            algo->updateTiledAlgo(makeUnique<Layout::Tiled::CDwindleAlgorithm>());
+    }
+
+    // 7. Clear remaining plugin state, caches, US XKB fallback, Lua bindings, damage all monitors, and clear handle.
+    Papyrus::g_state.algos.clear();
+    Papyrus::g_state.liveAlgos.clear();
+    Papyrus::g_state.leftscrollAlgos.clear();
+    Papyrus::g_state.liveLeftscrollAlgos.clear();
+    Papyrus::g_state.workflow = {};
+    Papyrus::g_state.suppressFocusRingPush = false;
+    Papyrus::g_state.cleanupFrames.clear();
+    Papyrus::g_state.monitorDirty.clear();
+    Papyrus::g_state.clearTextCache();
+    Papyrus::releaseGridFramebuffers();
+    Papyrus::g_state.cfg = {};
+    Papyrus::destroyUsXkbCache();
+
+    if (handle) {
+        for (const auto& [name, _] : Papyrus::kLuaFunctions)
+            HyprlandAPI::removeLuaFunction(handle, "papyrus", name);
+    }
+
+    Papyrus::damageAllMonitors();
+    Papyrus::g_state.handle = nullptr;
 }

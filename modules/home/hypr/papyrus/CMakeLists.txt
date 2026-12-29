@@ -1,58 +1,126 @@
 cmake_minimum_required(VERSION 3.25)
-project(papyrus VERSION 0.4.1 LANGUAGES CXX)
+project(papyrus VERSION 0.5.0 LANGUAGES CXX)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE "RelWithDebInfo" CACHE STRING "Build type" FORCE)
+endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
-enable_testing()
+include(CTest)
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(HYPRLAND REQUIRED IMPORTED_TARGET hyprland)
-pkg_check_modules(PIXMAN REQUIRED IMPORTED_TARGET pixman-1)
-pkg_check_modules(LIBDRM REQUIRED IMPORTED_TARGET libdrm)
-pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
-pkg_check_modules(LUA REQUIRED IMPORTED_TARGET lua)
+option(PAPYRUS_BUILD_PLUGIN "Build Hyprland plugin DSO" ON)
+option(PAPYRUS_ENABLE_SANITIZERS "Enable ASan+UBSan on tests" OFF)
 
-add_library(papyrus SHARED
-    src/main.cpp
-    src/PapyrusLayout.cpp
-    src/LeftscrollLayout.cpp
-    src/WorkflowState.cpp
-    src/RenderHooks.cpp
-    src/InputHooks.cpp
-)
-
-target_compile_options(papyrus PRIVATE
+set(PAPYRUS_WARNINGS
     -Wall
     -Wextra
-    -Wno-unused-parameter
-    -fno-gnu-unique
-    -DWLR_USE_UNSTABLE
+    -Wshadow
+    -Wnon-virtual-dtor
+    -Woverloaded-virtual
+    -Wnull-dereference
 )
 
-target_link_libraries(papyrus PRIVATE
-    PkgConfig::HYPRLAND
-    PkgConfig::PIXMAN
-    PkgConfig::LIBDRM
-    PkgConfig::XKBCOMMON
-    PkgConfig::LUA
+set(PAPYRUS_CORE_SOURCES
+    src/CommonArgs.cpp
+    src/PapyrusTree.cpp
+    src/PapyrusModel.cpp
+    src/LeftscrollModel.cpp
+    src/WorkflowCore.cpp
 )
 
-add_executable(papyrus_tests
-    tests/ModelTests.cpp
-)
+add_library(papyrus_core STATIC ${PAPYRUS_CORE_SOURCES})
+set_target_properties(papyrus_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(papyrus_core PUBLIC src)
+target_compile_options(papyrus_core PRIVATE ${PAPYRUS_WARNINGS})
 
-target_include_directories(papyrus_tests PRIVATE src)
-target_compile_options(papyrus_tests PRIVATE -Wall -Wextra -Werror)
+set(PAPYRUS_TEST_CORE_TARGET papyrus_core)
+if(PAPYRUS_ENABLE_SANITIZERS)
+    if(PAPYRUS_BUILD_PLUGIN)
+        # Keep the Hyprland plugin DSO uninstrumented while instrumenting core logic for tests.
+        add_library(papyrus_core_san STATIC ${PAPYRUS_CORE_SOURCES})
+        set_target_properties(papyrus_core_san PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        target_include_directories(papyrus_core_san PUBLIC src)
+        target_compile_options(papyrus_core_san PRIVATE
+            ${PAPYRUS_WARNINGS}
+            -Werror
+            -fsanitize=address,undefined
+            -fno-omit-frame-pointer
+            -fno-sanitize-recover=all
+        )
+        target_link_options(papyrus_core_san PUBLIC -fsanitize=address,undefined)
+        set(PAPYRUS_TEST_CORE_TARGET papyrus_core_san)
+    else()
+        target_compile_options(papyrus_core PRIVATE
+            -Werror
+            -fsanitize=address,undefined
+            -fno-omit-frame-pointer
+            -fno-sanitize-recover=all
+        )
+        target_link_options(papyrus_core PUBLIC -fsanitize=address,undefined)
+    endif()
+endif()
 
-add_test(NAME papyrus_model_tests COMMAND papyrus_tests)
+if(PAPYRUS_BUILD_PLUGIN)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(HYPRLAND REQUIRED IMPORTED_TARGET hyprland)
+    pkg_check_modules(PIXMAN REQUIRED IMPORTED_TARGET pixman-1)
+    pkg_check_modules(LIBDRM REQUIRED IMPORTED_TARGET libdrm)
+    pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
+    pkg_check_modules(LUA REQUIRED IMPORTED_TARGET lua)
 
-add_executable(leftscroll_tests
-    tests/LeftscrollModelTests.cpp
-)
+    add_library(papyrus SHARED
+        src/main.cpp
+        src/PapyrusLayout.cpp
+        src/LeftscrollLayout.cpp
+        src/WorkflowState.cpp
+        src/RenderHooks.cpp
+        src/InputHooks.cpp
+    )
 
-target_include_directories(leftscroll_tests PRIVATE src)
-target_compile_options(leftscroll_tests PRIVATE -Wall -Wextra -Werror)
+    target_compile_definitions(papyrus PRIVATE
+        PAPYRUS_VERSION="${PROJECT_VERSION}"
+        WLR_USE_UNSTABLE
+    )
 
-add_test(NAME leftscroll_model_tests COMMAND leftscroll_tests)
+    target_compile_options(papyrus PRIVATE
+        ${PAPYRUS_WARNINGS}
+        -fno-gnu-unique
+    )
+
+    target_link_libraries(papyrus PRIVATE
+        papyrus_core
+        PkgConfig::HYPRLAND
+        PkgConfig::PIXMAN
+        PkgConfig::LIBDRM
+        PkgConfig::XKBCOMMON
+        PkgConfig::LUA
+    )
+
+    install(TARGETS papyrus LIBRARY DESTINATION lib)
+endif()
+
+if(BUILD_TESTING)
+    function(papyrus_add_unit_test target_name test_name source_file)
+        add_executable(${target_name} ${source_file})
+        target_link_libraries(${target_name} PRIVATE ${PAPYRUS_TEST_CORE_TARGET})
+        target_compile_options(${target_name} PRIVATE ${PAPYRUS_WARNINGS} -Werror)
+        if(PAPYRUS_ENABLE_SANITIZERS)
+            target_compile_options(${target_name} PRIVATE
+                -fsanitize=address,undefined
+                -fno-omit-frame-pointer
+                -fno-sanitize-recover=all
+            )
+            target_link_options(${target_name} PRIVATE -fsanitize=address,undefined)
+        endif()
+        add_test(NAME ${test_name} COMMAND ${target_name})
+    endfunction()
+
+    papyrus_add_unit_test(papyrus_tests papyrus_model_tests tests/ModelTests.cpp)
+    papyrus_add_unit_test(leftscroll_tests leftscroll_model_tests tests/LeftscrollModelTests.cpp)
+    papyrus_add_unit_test(workflow_args_tests workflow_args_tests tests/WorkflowAndArgsTests.cpp)
+endif()

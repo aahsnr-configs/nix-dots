@@ -2,6 +2,7 @@
 
 #include "PapyrusModel.hpp"
 #include "OverviewAnim.hpp"
+#include "WorkflowCore.hpp"
 
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/plugins/HookSystem.hpp>
@@ -48,8 +49,12 @@
 #include <hyprland/src/config/values/types/IntValue.hpp>
 #include <hyprland/src/config/values/types/StringValue.hpp>
 
+#include <xkbcommon/xkbcommon.h>
+
 #include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <list>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -154,8 +159,18 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
     struct STabHitResult {
         uint64_t groupNodeId = 0;
-        size_t   tabIndex    = 0;
+        size_t   tabIndex    = 0; // original STabSegment::childIndex in parent SNode::children
         uint64_t windowId    = 0;
+    };
+
+    struct SForwardedButtonOwner {
+        PHLWINDOWREF           window;
+        WP<CWLSurfaceResource> surface;
+    };
+
+    struct STextCacheEntry {
+        SP<Render::ITexture>             texture;
+        std::list<std::string>::iterator lruIt;
     };
 
     struct SConfig {
@@ -239,47 +254,54 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     };
 
     struct SPluginState {
+        static constexpr size_t kMaxTextCacheEntries = 256;
+
         HANDLE handle = nullptr;
 
         SConfig cfg;
 
-        // Live CPapyrusAlgorithm & CLeftscrollAlgorithm registries keyed by stable CHLWorkspace* + full live sets for eager discovery.
-        std::unordered_map<Workspace::CHLWorkspace*, CPapyrusAlgorithm*>    algos;
-        std::unordered_set<CPapyrusAlgorithm*>                              liveAlgos;
-        std::unordered_map<Workspace::CHLWorkspace*, CLeftscrollAlgorithm*> leftscrollAlgos;
-        std::unordered_set<CLeftscrollAlgorithm*>                           liveLeftscrollAlgos;
+        // Live CPapyrusAlgorithm & CLeftscrollAlgorithm registries keyed by control-block-safe PHLWORKSPACEREF.
+        std::unordered_map<PHLWORKSPACEREF, CPapyrusAlgorithm*>    algos;
+        std::unordered_set<CPapyrusAlgorithm*>                     liveAlgos;
+        std::unordered_map<PHLWORKSPACEREF, CLeftscrollAlgorithm*> leftscrollAlgos;
+        std::unordered_set<CLeftscrollAlgorithm*>                  liveLeftscrollAlgos;
 
-        // Per-workspace GPU overview/scale state keyed by stable CHLWorkspace*.
-        std::unordered_map<Workspace::CHLWorkspace*, SWorkspaceViewState> workspaces;
+        // Per-workspace GPU overview/scale state keyed by PHLWORKSPACEREF.
+        std::unordered_map<PHLWORKSPACEREF, SWorkspaceViewState> workspaces;
 
-        // Per-window content scale keyed by stableID().
+        // Per-window content scale and Papyrus-owned hidden state keyed by stableID().
         std::unordered_map<uint64_t, float> windowScales;
+        std::unordered_set<uint64_t>        managedHiddenWindows;
 
-        // Cross-workspace trails (list of trails, each a list of window stableIDs) & selection set.
-        std::vector<std::vector<uint64_t>> trails      = {{}};
-        size_t                             activeTrail = 0;
-        size_t                             trailCursor = 0;
-        std::unordered_set<uint64_t>       selection;
+        // Cross-workspace trails, trailmarks, and selections.
+        CWorkflowCore workflow;
+        bool          suppressFocusRingPush = false;
 
         // Interactive modes & pointer button/axis tracking.
-        SWorkspaceGridState                       grid;
-        SJumpState                                jump;
-        SPanDragState                             pan;
-        SClickTracker                             clickTracker;
-        std::unordered_set<uint32_t>              swallowedButtons;
-        std::unordered_map<uint32_t, PHLWINDOWREF> forwardedButtonOwners;
-        double                                    tabScrollAccum   = 0.0;
-        uint64_t                                  tabScrollGroupId = 0;
+        SWorkspaceGridState                                  grid;
+        SJumpState                                           jump;
+        SPanDragState                                        pan;
+        SClickTracker                                        clickTracker;
+        std::unordered_set<uint32_t>                         swallowedButtons;
+        std::unordered_map<uint32_t, SForwardedButtonOwner>  forwardedButtonOwners;
+        double                                               tabScrollAccum   = 0.0;
+        uint64_t                                             tabScrollGroupId = 0;
 
-        // Frame delta timestamp & post-exit swapchain cleanup countdown per monitor.
-        std::unordered_map<MONITORID, std::chrono::steady_clock::time_point> lastFrameTime;
-        std::unordered_map<MONITORID, int>                                   cleanupFrames;
+        // Post-exit swapchain cleanup countdown & VFR dirty flag per monitor.
+        std::unordered_map<MONITORID, int>  cleanupFrames;
+        std::unordered_map<MONITORID, bool> monitorDirty;
 
         // Reusable per-tile offscreen FBO pool for Multi-Workspace Grid (hardware card clipping).
         std::vector<SP<Render::IFramebuffer>> gridTileFBs;
 
-        // Bounded text texture cache.
-        std::unordered_map<std::string, SP<Render::ITexture>> textCache;
+        // Bounded O(1) LRU text texture cache.
+        std::list<std::string>                           textCacheLru;
+        std::unordered_map<std::string, STextCacheEntry> textCache;
+
+        // Cached US XKB fallback state for physical-key jump mode on non-Latin layouts.
+        xkb_context* usXkbContext = nullptr;
+        xkb_keymap*  usXkbKeymap  = nullptr;
+        xkb_state*   usXkbState   = nullptr;
 
         // Render-pass re-entrancy flags (compositor rendering is single-threaded; kept off thread_local to avoid __cxa_thread_atexit / RTLD_NODELETE).
         bool            inOverviewPass = false;
@@ -292,6 +314,11 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         CFunctionHook* hkRenderWorkspaceWindowsFullscreen = nullptr;
         CFunctionHook* hkShouldRenderWindow               = nullptr;
         CFunctionHook* hkSendWindowSize                   = nullptr;
+        CFunctionHook* hkCalculateUVForSurface            = nullptr;
+        CFunctionHook* hkWindowSubsurfaceScale            = nullptr;
+        CFunctionHook* hkDamageSurface                    = nullptr;
+        CFunctionHook* hkMatchesPendingResize             = nullptr;
+        CFunctionHook* hkDrawTransformedWindow            = nullptr;
 
         // Event bus listeners.
         CHyprSignalListener onRenderPreChecks;
@@ -307,12 +334,51 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         CHyprSignalListener onMonitorRemoved;
         CHyprSignalListener onMonitorDestroy;
         CHyprSignalListener onConfigReloaded;
+
+        void clearTextCache() {
+            textCache.clear();
+            textCacheLru.clear();
+        }
     };
 
     extern SPluginState g_state;
 
-    inline Workspace::CHLWorkspace* wsPtr(const PHLWORKSPACE& ws) {
-        return ws.get();
+    // Safe PHLWORKSPACEREF helpers (control-block identity survives referent destruction without ABA/UAF).
+    inline bool hasWeakRef(const PHLWORKSPACEREF& ref) {
+        return ref.impl_ != nullptr;
+    }
+
+    inline PHLWORKSPACEREF wsKey(const PHLWORKSPACE& ws) {
+        return PHLWORKSPACEREF(ws);
+    }
+
+    inline void markMonitorDirty(MONITORID id) {
+        if (id != MONITOR_INVALID)
+            g_state.monitorDirty[id] = true;
+    }
+
+    inline void setWindowManagedHidden(const PHLWINDOW& w, bool hidden) {
+        if (!w)
+            return;
+        const uint64_t sid = w->metadata().stableID();
+        if (hidden) {
+            if (!w->isHidden())
+                w->setHidden(true);
+            if (sid != 0)
+                g_state.managedHiddenWindows.insert(sid);
+        } else {
+            if (w->isHidden())
+                w->setHidden(false);
+            if (sid != 0)
+                g_state.managedHiddenWindows.erase(sid);
+        }
+    }
+
+    inline Vector2D computeScaledClientSize(const Vector2D& goalSize, float scale) {
+        return {
+            std::max(100.0, std::round(goalSize.x / static_cast<double>(scale))),
+            std::max(100.0, std::round(goalSize.y / static_cast<double>(scale))),
+        };
     }
 
     // Shared helpers
@@ -332,6 +398,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     void                         damageActiveMonitor();
     void                         scheduleCleanupFrames(const PHLMONITOR& mon, int frames = 3);
     void                         releaseGridFramebuffers();
+    void                         releaseAllForwardedButtons();
     void                         resetPanState();
     bool                         isWindowInActiveTrail(uint64_t sid);
     void                         warpCursorToPoint(const Vector2D& target, bool force = false);
@@ -339,9 +406,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     std::optional<STabHitResult> hitTestWorkspaceTabBar(const PHLWORKSPACE& ws, const Vector2D& worldGlobalPos);
     uint64_t                     hoveredTabGroupForMonitor(const PHLMONITOR& mon);
 
-    // Public command handlers shared by layoutMsg, Lua API, and Hyprland dispatchers.
-    bool                         cmdOverview(const std::string& op);
-    bool                         cmdOverviewWorkspaces(const std::string& op);
+    // Public command handlers shared by layoutMsg and Lua API.
+    bool                         cmdOverview(const std::string& op, const PHLMONITOR& targetMon = nullptr);
+    bool                         cmdOverviewWorkspaces(const std::string& op, const PHLMONITOR& targetMon = nullptr);
     float                        cmdScaleWorkspace(const std::string& op, float value);
     float                        cmdScaleContent(const std::string& op, float value);
     bool                         cmdJump(const std::string& mode);
@@ -349,8 +416,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     void                         cmdTrail(const std::string& op);
     void                         cmdTrailmark(const std::string& op);
     void                         cmdSelection(const std::string& op);
-    void                         cmdSpace(const std::string& op, const std::string& slot, CPapyrusAlgorithm* targetAlgo = nullptr);
-    void                         cmdFocusRing(const std::string& op, CPapyrusAlgorithm* targetAlgo = nullptr);
+    void                         cmdSpace(const std::string& op, const std::string& slot, CPapyrusAlgorithm* targetAlgo = nullptr,
+                                          CLeftscrollAlgorithm* targetLeftscroll = nullptr);
+    void                         cmdFocusRing(const std::string& op, CPapyrusAlgorithm* targetAlgo = nullptr, CLeftscrollAlgorithm* targetLeftscroll = nullptr);
     void                         pruneDeadWorkflowIds();
 
     // Integrated hy3 tree/tab/node command handlers.

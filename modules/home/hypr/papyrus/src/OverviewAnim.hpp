@@ -68,10 +68,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     inline constexpr SCubicBezier kCurveSnappy{0.12, 0.96, 0.22, 1.0};
     inline constexpr SCubicBezier kCurveSnappyOut{0.20, 0.85, 0.35, 1.0};
 
+    // Strictly monotonic power curve anchored at (24.0 -> 125ms enter / 100ms exit)
+    // spanning ~629ms at animSpeed=2.0 down to ~49ms at animSpeed=100.0 with zero flat dead zones.
     inline double durationFromAnimSpeed(double animSpeed, bool exiting) {
         if (!std::isfinite(animSpeed) || animSpeed <= 0.0)
             return 0.0;
-        const double enterSec = std::clamp(3.0 / std::clamp(animSpeed, 2.0, 100.0), 0.04, 0.45);
+        const double clamped  = std::clamp(animSpeed, 2.0, 100.0);
+        const double enterSec = 0.125 * std::pow(24.0 / clamped, 0.65);
         return exiting ? (enterSec * 0.80) : enterSec;
     }
 
