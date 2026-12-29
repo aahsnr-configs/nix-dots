@@ -57,7 +57,7 @@
     "appflowy"
     "onlyoffice-desktopeditors"
     "blender"
-    "transmission_4-qt"
+    "transmission"
     "mpv"
     "imv"
   ];

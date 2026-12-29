@@ -1,6 +1,6 @@
 {pkgs, ...}: {
   # High-risk GUI apps (brave, brave-origin, obsidian, zoom, ferdium, ticktick,
-  # appflowy, onlyoffice-desktopeditors, blender, transmission_4-qt) are
+  # appflowy, onlyoffice-desktopeditors, blender, transmission_4-gtk) are
   # wrapped in modules/home/nixpak/, and repomix is wrapped in modules/home/bwrap/.
   home.packages = with pkgs; [
     bazaar

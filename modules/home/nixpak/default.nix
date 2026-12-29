@@ -150,7 +150,7 @@ in {
         pkgs.appflowy
         pkgs.onlyoffice-desktopeditors
         pkgs.blender
-        pkgs.transmission_4-qt
+        pkgs.transmission_4-gtk
       ];
   };
 }

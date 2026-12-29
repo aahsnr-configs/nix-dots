@@ -1,5 +1,5 @@
 # NixPak wrappers for high-risk media, 3D, and P2P apps:
-# Blender, mpv (with HM scripts bundled), imv (offline), and Transmission Qt.
+# Blender, mpv (with HM scripts bundled), imv (offline), and Transmission GTK.
 {
   lib,
   pkgs,
@@ -303,8 +303,8 @@
         ];
 
         app = {
-          package = pkgs.transmission_4-qt;
-          binPath = "bin/transmission-qt";
+          package = pkgs.transmission_4-gtk;
+          binPath = "bin/transmission-gtk";
         };
 
         flatpak = {inherit appId;};
@@ -336,8 +336,8 @@
     assets = pkgs.runCommandLocal "transmission-desktop-assets" {} ''
       mkdir -p $out/share
       for directory in icons pixmaps; do
-        if [ -d ${pkgs.transmission_4-qt}/share/$directory ]; then
-          ln -s ${pkgs.transmission_4-qt}/share/$directory $out/share/$directory
+        if [ -d ${pkgs.transmission_4-gtk}/share/$directory ]; then
+          ln -s ${pkgs.transmission_4-gtk}/share/$directory $out/share/$directory
         fi
       done
     '';
@@ -347,13 +347,13 @@
       meta =
         wrapped.config.script.meta
         // {
-          mainProgram = "transmission-qt";
+          mainProgram = "transmission-gtk";
         };
       paths = [
         wrapped.config.script
         assets
         (pkgs.makeDesktopItem {
-          name = "transmission-qt";
+          name = "transmission-gtk";
           desktopName = "Transmission";
           genericName = "BitTorrent Client";
           comment = "Download and share files over BitTorrent";
@@ -361,16 +361,26 @@
           icon = "transmission";
           terminal = false;
           startupNotify = true;
-          startupWMClass = "transmission-qt";
           categories = [
             "Network"
             "FileTransfer"
             "P2P"
+            "GTK"
           ];
           mimeTypes = [
             "application/x-bittorrent"
             "x-scheme-handler/magnet"
           ];
+          actions = {
+            Pause = {
+              name = "Start Transmission with All Torrents Paused";
+              exec = "${exe} --paused";
+            };
+            Minimize = {
+              name = "Start Transmission Minimized";
+              exec = "${exe} --minimized";
+            };
+          };
           extraConfig.X-Flatpak = appId;
         })
       ];
