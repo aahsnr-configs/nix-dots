@@ -1,6 +1,6 @@
-# Hyprland workspace layout assignments (1-3 scrolling, 4-6 hy3, 7-8 master, 9 monocle) and navigation bindings.
+# Hyprland workspace layout assignments (1-3 papyrus, 4-6 papyrus-tree, 7-8 master, 9 monocle, 10 leftscroll) and navigation bindings.
 # Plain-English summary:
-# - `Super+1..9` jumps to a workspace; `Super+Shift+1..9` moves the focused window there.
+# - `Super+1..9` and `Super+0` (WS 10) jump to a workspace; `Super+Shift+1..9/0` move the focused window there.
 # - `Super+[` / `Super+]` and `Ctrl+Alt+Up/Down` step through occupied workspaces (opening a fresh empty one at the end).
 {lib, ...}: let
   inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod;
@@ -23,23 +23,28 @@
     end)()
   '';
   workspaceLayouts = {
-    "1" = "lua:leftscroll";
-    "2" = "lua:leftscroll";
-    "3" = "lua:leftscroll";
-    "4" = "hy3";
-    "5" = "hy3";
-    "6" = "hy3";
+    "1" = "papyrus";
+    "2" = "papyrus";
+    "3" = "papyrus";
+    "4" = "papyrus-tree";
+    "5" = "papyrus-tree";
+    "6" = "papyrus-tree";
     "7" = "master";
     "8" = "master";
     "9" = "monocle";
+    "10" = "lua:leftscroll";
   };
   workspaceBindings =
-    lib.concatMap
-    (n: [
-      (bind "${mainMod} + ${toString n}" (inline "hl.dsp.focus({ workspace = ${lua (toString n)} })"))
-      (bind "${mainMod} + SHIFT + ${toString n}" (inline "hl.dsp.window.move({ workspace = ${lua (toString n)} })"))
-    ])
-    (lib.range 1 9);
+    (lib.concatMap
+      (n: [
+        (bind "${mainMod} + ${toString n}" (inline "hl.dsp.focus({ workspace = ${lua (toString n)} })"))
+        (bind "${mainMod} + SHIFT + ${toString n}" (inline "hl.dsp.window.move({ workspace = ${lua (toString n)} })"))
+      ])
+      (lib.range 1 9))
+    ++ [
+      (bind "${mainMod} + 0" (inline ''hl.dsp.focus({ workspace = "10" })''))
+      (bind "${mainMod} + SHIFT + 0" (inline ''hl.dsp.window.move({ workspace = "10" })''))
+    ];
 in {
   wayland.windowManager.hyprland.settings = {
     workspace_rule =

@@ -65,8 +65,12 @@ in {
     '';
 
     # Active border: primary theme accent (base0D); locked border: secondary accent (base0E).
-    hyprland.colors.override = {
-      base0C = config.lib.stylix.colors.base0E;
+    # Disable Stylix's hyprpaper auto-enable because Noctalia Shell manages desktop wallpapers.
+    hyprland = {
+      hyprpaper.enable = false;
+      colors.override = {
+        base0C = config.lib.stylix.colors.base0E;
+      };
     };
   };
 

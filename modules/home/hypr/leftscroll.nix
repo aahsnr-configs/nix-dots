@@ -604,6 +604,10 @@ in {
             if wsid == nil then
                 return
             end
+            local layoutName = safe_get(wsobj, "tiled_layout")
+            if layoutName ~= nil and layoutName ~= "lua:leftscroll" then
+                return
+            end
             local st = workspaces[tostring(wsid)]
             if not st then
                 return
@@ -632,6 +636,19 @@ in {
         end
 
 
+        local function targets_valid(ctx)
+            if not ctx or not ctx.targets or #ctx.targets == 0 then
+                return false
+            end
+            for _, t in ipairs(ctx.targets) do
+                local win = safe_get(t, "window")
+                if not win or not window_id(win) then
+                    return false
+                end
+            end
+            return true
+        end
+
         -- ============================================================
         -- Registration
         -- ============================================================
@@ -640,7 +657,7 @@ in {
           on_active_changed = on_active_changed,
           layout = {
             recalculate = function(ctx)
-                if not ctx.targets or #ctx.targets == 0 then
+                if not targets_valid(ctx) then
                     return
                 end
                 local area = ctx.area
@@ -658,16 +675,6 @@ in {
                     return -- cannot identify the workspace; refuse to guess
                 end
 
-                -- Identity guard: if any target cannot be identified this pass
-                -- (window or stable_id transiently nil), skip the whole pass rather
-                -- than treating live windows as closed and rebuilding the tape.
-                for _, t in ipairs(ctx.targets) do
-                    local win = safe_get(t, "window")
-                    if not win or not window_id(win) then
-                        return
-                    end
-                end
-
                 local ws = get_ws(key)
 
                 local targetsById = sync(ctx, ws)
@@ -683,13 +690,17 @@ in {
                     return true
                 end
                 local ws = get_ws(key)
+                if msg ~= "sync" and targets_valid(ctx) then
+                    sync(ctx, ws)
+                    reconcile_focus(ctx, ws)
+                end
                 return handle_msg(ctx, ws, msg)
             end,
           },
         }
       end)()
     '';
-    "layout.register"._args = ["leftscroll" (inline "leftscroll.layout")];
+    "layout.register" = [{_args = ["leftscroll" (inline "leftscroll.layout")];}];
     on = [{_args = ["window.active" (inline "leftscroll.on_active_changed")];}];
   };
 }
