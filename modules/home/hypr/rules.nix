@@ -15,24 +15,16 @@
       center = true;
     }
     {
+      name = "modal_floating";
+      match.modal = true;
+      float = true;
+      center = true;
+    }
+    {
       name = "kitty_no_maximize";
       match.class = "^(kitty|kitty-dropterm)$";
       fullscreen_state = "0 0";
       suppress_event = "maximize";
-    }
-    {
-      name = "kitty_floating";
-      match.class = "^(kitty-dropterm)$";
-      size = "70% 70%";
-      float = true;
-      animation = "slide top";
-    }
-    {
-      name = "yazi_floating";
-      match.class = "^(pypr-yazi)$";
-      size = "80% 80%";
-      float = true;
-      animation = "slide bottom";
     }
     # Broad Noctalia window rule comes BEFORE the more specific Noctalia Settings rule below.
     {
@@ -54,7 +46,7 @@
     }
     {
       name = "bitwarden_floating";
-      match.class = "Bitwarden";
+      match.class = "^Bitwarden$";
       float = true;
       center = true;
       animation = "popin";
@@ -97,8 +89,8 @@
     {
       name = "brave_google_signin_popup";
       match = {
-        initial_class = "^(brave-browser)$";
-        initial_title = "^(Untitled - Brave|Sign in - Google Accounts - Brave)$";
+        initial_class = "^(brave-browser|brave-origin)$";
+        initial_title = "^(Untitled|Sign in - Google Accounts) - Brave( Origin)?$";
       };
       float = true;
       center = true;
@@ -120,48 +112,59 @@
       no_blur = true;
     }
     {
-      match.class = "org\\.gnome\\.FileRoller";
+      name = "file_roller_gnome";
+      match.class = "^org\\.gnome\\.FileRoller$";
       float = true;
     }
     {
-      match.class = "file-roller";
+      name = "file_roller_legacy";
+      match.class = "^file-roller$";
       float = true;
     }
     {
-      match.class = "imv";
+      name = "imv_floating";
+      match.class = "^imv$";
       float = true;
     }
     {
-      match.class = "system-config-printer";
+      name = "printer_config_floating";
+      match.class = "^system-config-printer$";
       float = true;
     }
     {
-      match.class = "org\\.pulseaudio\\.pavucontrol|yad-icon-browser";
+      name = "audio_and_icon_browser_floating";
+      match.class = "^(org\\.pulseaudio\\.pavucontrol|yad-icon-browser)$";
       float = true;
       size = "60% 70%";
       center = true;
     }
     {
+      name = "dialog_select_open";
       match.title = "^(Select|Open)( a)? (File|Folder)(s)?$";
       float = true;
     }
     {
+      name = "dialog_file_ops";
       match.title = "^File (Operation|Upload)( Progress)?$";
       float = true;
     }
     {
+      name = "dialog_properties";
       match.title = "^.+ Properties$";
       float = true;
     }
     {
+      name = "dialog_export_png";
       match.title = "^Export Image as PNG$";
       float = true;
     }
     {
+      name = "dialog_save_as";
       match.title = "^Save As$";
       float = true;
     }
     {
+      name = "dialog_library";
       match.title = "^Library$";
       float = true;
     }
@@ -176,9 +179,10 @@
       size = "(monitor_w*0.3) (monitor_h*0.3)";
     }
     {
+      name = "xwayland_floating_popups";
       match = {
         xwayland = true;
-        title = "win[0-9]+";
+        title = "^win[0-9]+$";
       };
       no_dim = true;
       no_shadow = true;
@@ -198,16 +202,18 @@ in {
         local function is_transient_title(t)
           return t == ""
             or t == "Untitled - Brave"
+            or t == "Untitled - Brave Origin"
             or t == "about:blank"
             or t == "about:blank - Brave"
+            or t == "about:blank - Brave Origin"
             or t:match("^https?://") ~= nil
             or t:find("accounts.google.com", 1, true) ~= nil
         end
 
         hl.on("window.open", function(w)
           if w == nil or w.address == nil then return end
-          if w.class ~= "brave-browser" then return end
-          if w.initial_title ~= "Untitled - Brave" then return end
+          if w.class ~= "brave-browser" and w.class ~= "brave-origin" then return end
+          if w.initial_title ~= "Untitled - Brave" and w.initial_title ~= "Untitled - Brave Origin" then return end
 
           local target = w.address
           local title_sub, close_sub

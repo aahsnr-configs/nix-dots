@@ -3,7 +3,7 @@
 # - `Super+1..9` and `Super+0` (WS 10) jump to a workspace; `Super+Shift+1..9/0` move the focused window there.
 # - `Super+[` / `Super+]` and `Ctrl+Alt+Up/Down` step through occupied workspaces (opening a fresh empty one at the end).
 {lib, ...}: let
-  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod;
+  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod workspaceLayouts;
   workspaceNavigation = inline ''
     (function()
       local function target(dir)
@@ -14,7 +14,7 @@
         for _, ws in ipairs(hl.get_workspaces()) do
           if ws.id and not ws.special and ws.id > last then last = ws.id end
         end
-        return last == active.id and active.windows > 0 and "empty" or "e+1"
+        return last == active.id and active.windows > 0 and "emptyn" or "e+1"
       end
       return {
         go = function(dir) return function() hl.dispatch(hl.dsp.focus({ workspace = target(dir) })) end end,
@@ -22,18 +22,6 @@
       }
     end)()
   '';
-  workspaceLayouts = {
-    "1" = "papyrus";
-    "2" = "papyrus";
-    "3" = "papyrus";
-    "4" = "papyrus-tree";
-    "5" = "papyrus-tree";
-    "6" = "papyrus-tree";
-    "7" = "master";
-    "8" = "master";
-    "9" = "monocle";
-    "10" = "leftscroll";
-  };
   workspaceBindings =
     (lib.concatMap
       (n: [
@@ -77,6 +65,8 @@ in {
         (bind "CTRL + ALT + SHIFT + down" (inline "workspace_navigation.send(1)"))
         (bind "${mainMod} + SHIFT + Prior" (inline "workspace_navigation.send(-1)"))
         (bind "${mainMod} + SHIFT + Next" (inline "workspace_navigation.send(1)"))
+        (bind "${mainMod} + SHIFT + bracketleft" (inline "workspace_navigation.send(-1)"))
+        (bind "${mainMod} + SHIFT + bracketright" (inline "workspace_navigation.send(1)"))
       ];
   };
 }

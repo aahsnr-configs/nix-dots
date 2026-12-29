@@ -24,9 +24,9 @@
       [[ -n "$his" ]] || exit 0
       dbus-update-activation-environment --systemd HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY XDG_CURRENT_DESKTOP >/dev/null 2>&1 || true
 
-      # If Hyprland respawned via watchdog, restart any IPC client stuck on a stale
+      # If Hyprland respawned via watchdog, restart any IPC/Wayland client stuck on a stale
       # HYPRLAND_INSTANCE_SIGNATURE (or failed on Broken pipe) without touching a fresh boot.
-      for unit in pyprland.service noctalia.service udiskie.service network-manager-applet.service; do
+      for unit in pyprland.service noctalia.service udiskie.service network-manager-applet.service xdg-desktop-portal-hyprland.service emacs.service; do
         state=$(systemctl --user is-active "$unit" 2>/dev/null || true)
         if [[ "$state" == "failed" ]]; then
           systemctl --user restart --no-block "$unit" || true

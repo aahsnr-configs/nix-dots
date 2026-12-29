@@ -36,6 +36,8 @@
     local current_submap = nil
     local registered_layouts = {}
     local layout_msgs = {}
+    local focus_targets = {}
+    local cursor_zoom_updates = {}
     local plugin_configs = {}
 
     local allowed_hl_roots = {
@@ -117,6 +119,11 @@
           elseif path == "hl.dsp.layout" then
             table.insert(layout_msgs, tostring(args[1] or ""))
             counts.other = counts.other + 1
+          elseif path == "hl.dsp.focus" then
+            if type(args[1]) == "table" and args[1].workspace ~= nil then
+              table.insert(focus_targets, tostring(args[1].workspace))
+            end
+            counts.other = counts.other + 1
           elseif path == "hl.layout.register" then
             if type(args[1]) == "string" and type(args[2]) == "table" then
               registered_layouts[args[1]] = args[2]
@@ -130,6 +137,9 @@
               for k, v in pairs(args[1].plugin) do
                 plugin_configs[k] = v
               end
+            end
+            if type(args[1]) == "table" and type(args[1].cursor) == "table" and args[1].cursor.zoom_factor ~= nil then
+              table.insert(cursor_zoom_updates, args[1].cursor.zoom_factor)
             end
           elseif path == "hl.env" then
             counts.envs = counts.envs + 1
@@ -368,6 +378,8 @@
       bind_callbacks["SUPER + left"]()
       bind_callbacks["SUPER + SHIFT + left"]()
       bind_callbacks["SUPER + CTRL + left"]()
+      bind_callbacks["papyrus_layout::E"]()
+      bind_callbacks["papyrus_layout::A"]()
       bind_callbacks["papyrus_layout::M"]()
       bind_callbacks["papyrus_layout::W"]()
 
@@ -383,7 +395,7 @@
           os.exit(1)
         end
       end
-      for _, forbidden in ipairs({ "set_mode toggle", "toggle_size this 1.0 1.0" }) do
+      for _, forbidden in ipairs({ "set_mode toggle", "toggle_size this 1.0 1.0", "fit visible equal", "fit all" }) do
         if lm_tree:find(forbidden, 1, true) then
           io.stderr:write("HYPRLAND_LUA_ERROR: scrolling-only layoutmsg '" .. forbidden .. "' leaked onto papyrus-tree: " .. lm_tree .. "\n")
           os.exit(1)
@@ -417,6 +429,8 @@
       bind_callbacks["SUPER + period"]()
       bind_callbacks["SUPER + Tab"]()
       bind_callbacks["SUPER + SHIFT + comma"]()
+      bind_callbacks["SUPER + SHIFT + mouse_down"]()
+      bind_callbacks["SUPER + SHIFT + mouse_up"]()
       local lm_ls = table.concat(layout_msgs, ",")
       local pc_ls = table.concat(plugin_calls, ",")
       for _, tok in ipairs({ "focus l", "movecol l", "movewin u", "resize -0.05", "consume_or_expel", "center", "resize +conf", "resize -conf", "consume", "expel" }) do
@@ -425,13 +439,41 @@
           os.exit(1)
         end
       end
-      for _, tok in ipairs({ "overview:toggle", "scale:incr:-0.05" }) do
+      for _, tok in ipairs({ "overview:toggle", "scale:incr:-0.05", "scale:incr:0.05" }) do
         if not pc_ls:find(tok, 1, true) then
           io.stderr:write("HYPRLAND_LUA_ERROR: expected leftscroll plugin call '" .. tok .. "' in: " .. pc_ls .. "\n")
           os.exit(1)
         end
       end
 
+      -- Verify native Hyprland 0.57 cursor zoom binds (no pypr zoom) and `emptyn` forward workspace step.
+      if bind_callbacks["SUPER + slash"] ~= nil then
+        io.stderr:write("HYPRLAND_LUA_ERROR: dead dwindle SUPER + slash bind should be removed\n")
+        os.exit(1)
+      end
+      if type(bind_callbacks["SUPER + SHIFT + bracketleft"]) ~= "function" or type(bind_callbacks["SUPER + SHIFT + bracketright"]) ~= "function" then
+        io.stderr:write("HYPRLAND_LUA_ERROR: expected SUPER + SHIFT + bracketleft/bracketright workspace send binds\n")
+        os.exit(1)
+      end
+      cursor_zoom_updates = {}
+      rawset(_G.hl, "get_config", function() return 1.0 end)
+      bind_callbacks["SUPER + Z"]()
+      bind_callbacks["SUPER + SHIFT + Z"]()
+      if #cursor_zoom_updates ~= 2 or cursor_zoom_updates[1] ~= 1.5 or cursor_zoom_updates[2] ~= 1.0 then
+        io.stderr:write("HYPRLAND_LUA_ERROR: expected native cursor:zoom_factor updates {1.5, 1.0}\n")
+        os.exit(1)
+      end
+      focus_targets = {}
+      rawset(_G.hl, "get_active_workspace", function() return { id = 5, windows = 1, tiled_layout = "papyrus-tree" } end)
+      rawset(_G.hl, "get_workspaces", function() return { { id = 1, special = false }, { id = 5, special = false } } end)
+      bind_callbacks["SUPER + bracketright"]()
+      if focus_targets[1] ~= "emptyn" then
+        io.stderr:write("HYPRLAND_LUA_ERROR: expected SUPER + bracketright on last occupied WS to target 'emptyn', got: " .. tostring(focus_targets[1]) .. "\n")
+        os.exit(1)
+      end
+
+      rawset(_G.hl, "get_config", nil)
+      rawset(_G.hl, "get_workspaces", nil)
       rawset(_G.hl, "plugin", nil)
       rawset(_G.hl, "get_active_special_workspace", nil)
       rawset(_G.hl, "get_active_workspace", nil)

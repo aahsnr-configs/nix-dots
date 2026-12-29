@@ -1,81 +1,76 @@
 # Unified Hyprland window focus/move/resize helper across all workspace layouts.
 # Plain-English summary:
-# - Workspaces 1-3 use `papyrus`, 4-6 use `papyrus-tree`, 7-8 use `master`, 9 uses `monocle`, and 10 uses `leftscroll`.
-# - This Lua helper makes the same Super+Arrow keys work naturally in every layout (including 2D/tree resize in `papyrus` & `papyrus-tree`).
+# - Workspaces 1-3 use `papyrus`, 4-6 use `papyrus-tree`, 7-8 use `master`, 9 uses `monocle`, and 10 uses `leftscroll`
+#   (sourced from `vars.nix` so workspace rules and dispatch logic never drift).
+# - Exposes `unified_dispatch.active_layout()` and `unified_dispatch.dispatch(action, direction)`.
 {lib, ...}: let
-  inline = lib.generators.mkLuaInline;
+  inherit (import ./vars.nix {inherit lib;}) inline lua workspaceLayouts;
+  luaLayoutEntries = lib.concatStringsSep ", " (
+    lib.mapAttrsToList (id: layout: "[${id}] = ${lua layout}") workspaceLayouts
+  );
   unifiedDispatch = inline ''
     (function()
-      local layouts = {
-        [1] = "papyrus", [2] = "papyrus", [3] = "papyrus",
-        [4] = "papyrus-tree", [5] = "papyrus-tree", [6] = "papyrus-tree",
-        [7] = "master", [8] = "master", [9] = "monocle",
-        [10] = "leftscroll",
-      }
-      local function active_layout()
-        local ws = hl.get_active_special_workspace() or hl.get_active_workspace()
+      local layouts = { ${luaLayoutEntries} }
+      local function active_layout(ws)
+        ws = ws or hl.get_active_special_workspace() or hl.get_active_workspace()
         if not ws then return "papyrus" end
         local layout = ws.tiled_layout
-        if layout == "scrolling" or layout == "leftscroll" or layout == "papyrus" or layout == "papyrus-tree"
-          or layout == "dwindle" or layout == "master" or layout == "monocle" then
+        if layout == "papyrus" or layout == "papyrus-tree" or layout == "leftscroll"
+          or layout == "master" or layout == "monocle" or layout == "dwindle" then
           return layout
         end
         return layouts[ws.id] or "papyrus"
       end
-      return {dispatch = function(action, direction)
-        if direction ~= "l" and direction ~= "r" and direction ~= "u" and direction ~= "d" then
-          print(string.format("Error: direction must be l, r, u, or d (got: %s)", tostring(direction)))
-          return
-        end
-        local layout = active_layout()
-        if action == "focus" then
-          if layout == "scrolling" or layout == "leftscroll" or layout == "papyrus" or layout == "papyrus-tree" then
-            hl.dispatch(hl.dsp.layout("focus " .. direction))
-          elseif layout == "master" or layout == "monocle" then
-            hl.dispatch(hl.dsp.layout((direction == "r" or direction == "d") and "cyclenext" or "cycleprev"))
-          else
-            hl.dispatch(hl.dsp.focus({ direction = direction }))
+      return {
+        active_layout = active_layout,
+        dispatch = function(action, direction)
+          if direction ~= "l" and direction ~= "r" and direction ~= "u" and direction ~= "d" then
+            print(string.format("Error: direction must be l, r, u, or d (got: %s)", tostring(direction)))
+            return
           end
-        elseif action == "movewin" then
-          if layout == "scrolling" then
-            if direction == "l" or direction == "r" then
-              hl.dispatch(hl.dsp.layout("swapcol " .. direction))
+          local layout = active_layout()
+          if action == "focus" then
+            if layout == "leftscroll" or layout == "papyrus" or layout == "papyrus-tree" then
+              hl.dispatch(hl.dsp.layout("focus " .. direction))
+            elseif layout == "master" or layout == "monocle" then
+              hl.dispatch(hl.dsp.layout((direction == "r" or direction == "d") and "cyclenext" or "cycleprev"))
+            else
+              hl.dispatch(hl.dsp.focus({ direction = direction }))
+            end
+          elseif action == "movewin" then
+            if layout == "papyrus" or layout == "papyrus-tree" then
+              hl.dispatch(hl.dsp.layout("move " .. direction))
+            elseif layout == "leftscroll" then
+              local op = (direction == "l" or direction == "r") and "movecol " or "movewin "
+              hl.dispatch(hl.dsp.layout(op .. direction))
+            elseif layout == "master" then
+              hl.dispatch(hl.dsp.layout((direction == "r" or direction == "d") and "rollnext" or "rollprev"))
+            elseif layout == "monocle" then
+              hl.dispatch(hl.dsp.layout((direction == "r" or direction == "d") and "cyclenext" or "cycleprev"))
             else
               hl.dispatch(hl.dsp.window.move({ direction = direction }))
             end
-          elseif layout == "papyrus" or layout == "papyrus-tree" then
-            hl.dispatch(hl.dsp.layout("move " .. direction))
-          elseif layout == "leftscroll" then
-            local op = (direction == "l" or direction == "r") and "movecol " or "movewin "
-            hl.dispatch(hl.dsp.layout(op .. direction))
-          elseif layout == "master" then
-            hl.dispatch(hl.dsp.layout((direction == "r" or direction == "d") and "rollnext" or "rollprev"))
-          elseif layout == "monocle" then
-            hl.dispatch(hl.dsp.layout((direction == "r" or direction == "d") and "cyclenext" or "cycleprev"))
-          else
-            hl.dispatch(hl.dsp.window.move({ direction = direction }))
-          end
-        elseif action == "resize" then
-          if layout == "papyrus" or layout == "papyrus-tree" then
-            hl.dispatch(hl.dsp.layout("resize_dir " .. direction .. " 0.05"))
-          elseif layout == "scrolling" or layout == "leftscroll" then
-            if direction == "l" or direction == "r" then
-              local delta = direction == "l" and "-0.05" or "+0.05"
-              local op = layout == "scrolling" and "colresize " or "resize "
-              hl.dispatch(hl.dsp.layout(op .. delta))
+          elseif action == "resize" then
+            if layout == "papyrus" or layout == "papyrus-tree" then
+              hl.dispatch(hl.dsp.layout("resize_dir " .. direction .. " 0.05"))
+            elseif layout == "leftscroll" then
+              if direction == "l" or direction == "r" then
+                local delta = direction == "l" and "-0.05" or "+0.05"
+                hl.dispatch(hl.dsp.layout("resize " .. delta))
+              else
+                local y = direction == "u" and -60 or 60
+                hl.dispatch(hl.dsp.window.resize({ x = 0, y = y, relative = true }))
+              end
             else
-              local y = direction == "u" and -60 or 60
-              hl.dispatch(hl.dsp.window.resize({ x = 0, y = y, relative = true }))
+              local x = direction == "l" and -60 or (direction == "r" and 60 or 0)
+              local y = direction == "u" and -60 or (direction == "d" and 60 or 0)
+              hl.dispatch(hl.dsp.window.resize({ x = x, y = y, relative = true }))
             end
           else
-            local x = direction == "l" and -60 or (direction == "r" and 60 or 0)
-            local y = direction == "u" and -60 or (direction == "d" and 60 or 0)
-            hl.dispatch(hl.dsp.window.resize({ x = x, y = y, relative = true }))
+            print(string.format("Error: unknown action '%s'", tostring(action)))
           end
-        else
-          print(string.format("Error: unknown action '%s'", tostring(action)))
-        end
-      end}
+        end,
+      }
     end)()
   '';
 in {

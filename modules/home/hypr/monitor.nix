@@ -1,13 +1,14 @@
 # Hyprland monitor layout configuration.
 # Plain-English summary:
 # - On `aevora`, pins HDMI-A-1 to 4K 60Hz at 2x HiDPI scaling.
-# - On `zephyrus`, pins eDP-1 to 1440p with auto scaling.
+# - On `zephyrus`, pins eDP-1 to highest refresh rate (`highrr`) with auto scaling.
 # - Any other monitor automatically uses its preferred resolution and auto scaling.
 {
   lib,
   osConfig ? null,
   ...
 }: let
+  inherit (import ./vars.nix {inherit lib;}) zephyrusEdpMode;
   hostName =
     if osConfig != null
     then osConfig.networking.hostName or ""
@@ -28,7 +29,7 @@ in {
       ++ lib.optionals isZephyrus [
         {
           output = "eDP-1";
-          mode = "2560x1440";
+          mode = zephyrusEdpMode;
           position = "0x0";
           scale = "auto";
         }

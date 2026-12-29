@@ -1,7 +1,7 @@
-# Pyprland plugin config (drop-down scratchpads, window expose, zoom magnify) and systemd user service.
+# Pyprland plugin config (drop-down scratchpads and fallback window expose) and systemd user service.
 # Plain-English summary:
 # - `Super+P` -> `T` / `N` / `Y` toggles drop-down Kitty, Luciole, or Yazi overlays that auto-hide on unfocus.
-# - `Super+Ctrl+B` triggers window expose; `Super+Z` zooms the screen.
+# - `Super+Ctrl+B` triggers window expose (cursor zoom uses Hyprland 0.57's native `cursor:zoom_factor` in `binds.nix`).
 # - Scratchpads launch via `exec runapp --scope --slice=app.slice --` so they detach from `pyprland.service`'s
 #   cgroup (surviving restarts) while preserving the exact spawned PID for Pyprland's `process_tracking`.
 {
@@ -15,7 +15,6 @@
     pyprland.plugins = [
       "expose"
       "scratchpads"
-      "magnify"
     ];
 
     expose.include_special = false;

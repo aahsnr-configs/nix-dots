@@ -1,14 +1,16 @@
 # Hyprland visual look, animations, keyboard/mouse input, and tiling layout defaults.
 # Plain-English summary:
 # - Remaps Caps Lock to Ctrl (`ctrl:nocaps`), sets snappy key repeat (`260ms` / `40/s`) and flat mouse acceleration,
-#   enables VRR for fullscreen (`vrr = 2`) and auto game direct scanout (`direct_scanout = 2`),
+#   enables VRR for fullscreen games/video (`vrr = 3`) and auto game direct scanout (`direct_scanout = 2`),
 #   and uses `papyrus` by default (with `papyrus-tree`, `leftscroll`, `master`, and `monocle` available per workspace).
 {
   config,
   lib,
+  osConfig ? null,
   ...
 }: let
   colors = config.lib.stylix.colors;
+  isZephyrus = osConfig != null && (osConfig.networking.hostName or "") == "zephyrus";
   inherit (import ./vars.nix {inherit lib;}) inline;
 in {
   wayland.windowManager.hyprland.settings = {
@@ -64,35 +66,36 @@ in {
         workspace_swipe_create_new = true;
         workspace_swipe_forever = false;
       };
-      dwindle = {
-        preserve_split = true;
-        smart_split = true;
-        smart_resizing = true;
-      };
       master.new_status = "master";
-      scrolling = {
-        column_width = 0.43;
-        follow_min_visible = 0.33;
-        fullscreen_on_one_column = false;
-        focus_fit_method = 1;
-        direction = "right";
-      };
-      render.direct_scanout = 2;
+      render =
+        {
+          direct_scanout = 2;
+          async_commit = true;
+        }
+        // lib.optionalAttrs isZephyrus {
+          new_render_scheduling = true;
+        };
       misc = {
-        vrr = 2;
+        vrr = 3;
         animate_manual_resizes = false;
         animate_mouse_windowdragging = false;
         disable_hyprland_logo = true;
+        disable_splash_rendering = true;
         force_default_wallpaper = 0;
+        font_family = config.stylix.fonts.sansSerif.name;
         middle_click_paste = false;
         focus_on_activate = true;
-        session_lock_xray = true;
+        session_lock_xray = false;
+        allow_session_lock_restore = true;
+        key_press_enables_dpms = true;
+        mouse_move_enables_dpms = true;
         enable_swallow = true;
         swallow_regex = "^(Alacritty|kitty|com\\.mitchellh\\.ghostty)$";
+        swallow_exception_regex = "^(wev|dragon.*|Picture-in-Picture|.* Properties|Open .*|Save .*|Select .*)$";
       };
       xwayland.force_zero_scaling = true;
       debug = {
-        disable_logs = true;
+        disable_logs = false;
         enable_stdout_logs = false;
       };
     };
@@ -127,10 +130,10 @@ in {
       }
       {
         _args = [
-          "liner"
+          "linear"
           {
             type = "bezier";
-            points = [[1 1] [1 1]];
+            points = [[0 0] [1 1]];
           }
         ];
       }
@@ -208,14 +211,11 @@ in {
         leaf = "border";
         enabled = true;
         speed = 1;
-        bezier = "liner";
+        bezier = "linear";
       }
       {
         leaf = "borderangle";
-        enabled = true;
-        speed = 15;
-        bezier = "liner";
-        style = "once";
+        enabled = false;
       }
       {
         leaf = "workspaces";
