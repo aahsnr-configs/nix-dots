@@ -374,6 +374,7 @@
     assert hasStr "dbus (bind) bus=system name=org.freedesktop.Avahi," allPolicies."nixdots-avahi-daemon".profile;
     assert hasStr "attach_disconnected.ipc" allPolicies."nixdots-ipp-usb".profile;
     assert hasStr "attach_disconnected.ipc" allPolicies."nixdots-flatpak-repo".profile;
+    assert hasStr "${pkgs.iproute2}/bin/** ixr," allPolicies."nixdots-flatpak-repo".profile;
     assert hasStr "/var/lib/ipp-usb/**" allPolicies."nixdots-ipp-usb".profile;
     assert !(hasStr "/var/ipp-usb/" allPolicies."nixdots-ipp-usb".profile);
     assert hasStr "${lib.getBin pkgs.jq}/bin/jq" allPolicies."nixdots-jq".profile;

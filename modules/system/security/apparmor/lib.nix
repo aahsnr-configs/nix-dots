@@ -147,7 +147,7 @@
       '';
     };
 
-    # Project-local .env secrets inside ~/Git (explicitly sensitive in docs/Instructions.md).
+    # Project-local .env secrets inside ~/Git (denied across application profiles by default).
     repo-dotenv = {
       homeRoots = [];
       denyRules = ''

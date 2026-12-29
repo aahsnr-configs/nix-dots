@@ -11,9 +11,9 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 - `modules/system/` — Shared NixOS modules (`modules/system/default.nix` is the active import list).
 - `modules/home/` — Shared Home Manager modules (`modules/home/default.nix` is the active import list).
 - `modules/home/scripts/` — Custom CLI scripts: Bash (`git-setup` in `bash/`, via `pkgs.writeShellApplication`) and Python 3 (`python/*.py`, compiled + wrapped with runtime CLI deps in `default.nix`).
-- `nix/` — Host factory (`nix/lib/`), pure Nix checks (`nix/checks/{contracts,artifacts}/`, 23 fast + 3 heavy checks), and closure cache audit (`nix/cache/`).
+- `nix/` — Host factory (`nix/lib/`), pure Nix checks (`nix/checks/{contracts,artifacts}/`, 25 fast + 3 heavy checks), and closure cache audit (`nix/cache/`).
 - `pkgs/` & `overlays/` — Upstream package override manifest (`pkgs/manifest.nix`), lockfile (`pkgs/lock.json`), library/updater (`pkgs/{lib.nix,update.py}`), and `overlays/default.nix`.
-- `docs/Instructions.md` — Authoritative setup, operations, sandboxing, secrets, and maintenance handbook for `nix-dots`.
+- `README.md` — Fresh install, first-boot setup, rebuild, checks, and `agenix` reinstallation guide for `nix-dots`.
 - `tests/` — Focused legacy eval/parser test suites (`agent-home-modules.nix`, `apparmor-profiles.nix`, `gaming.nix`, `security-hardening.nix`).
 
 ## Skills (Load On Demand)
@@ -35,7 +35,7 @@ Global approved skills are managed declaratively in `modules/home/skills/approve
 - **Isolate host hardware**: Edit only the target host. Touch `hosts/*/hardware-configuration.nix` only when intentionally updating that machine; never copy disk UUIDs, LUKS devices, or credentials between hosts.
 - **Flake hygiene**: Add inputs to `flake.nix` only when needed; avoid unintended `flake.lock` churn during read-only evaluations (`--no-write-lock-file` when inspecting).
 - **Nix style**: Use `stdenv.hostPlatform.system` (not legacy `system`). Keep unused module arguments as `{...}:` rather than `_:`.
-- **Keep `docs/Instructions.md` in sync**: Whenever you add, remove, or change hosts, modules, packages, secrets, sandboxing rules, scripts, or manual setup/verification steps, always update `docs/Instructions.md` in the same task so it stays accurate and complete (and verify all relative file links still resolve).
+- **Keep docs in sync**: Whenever you add, remove, or change hosts, modules, packages, secrets, sandboxing rules, scripts, or manual setup/verification steps, always update `README.md` (and `AGENTS.md` / `pkgs/README.md` where relevant) in the same task so documentation stays accurate and all relative file links resolve.
 
 ## Safety & Guardrails
 
@@ -46,7 +46,7 @@ Global approved skills are managed declaratively in `modules/home/skills/approve
 ## Validation
 
 Run focused local checks on changed files (leave full host builds to live-ISO / VirtualBox testing):
-- **Flake & pure checks**: `nix flake check --no-build --no-write-lock-file` and `nix build --no-link --no-write-lock-file .#checks.x86_64-linux.<check>` (23 fast checks in `nix/checks/default.nix`; never build full host toplevel derivations locally).
+- **Flake & pure checks**: `nix flake check --no-build --no-write-lock-file` and `nix build --no-link --no-write-lock-file .#checks.x86_64-linux.<check>` (25 fast + 3 heavy checks in `nix/checks/default.nix`; never build full host toplevel derivations locally).
 - **No local config-validator builds**: Do not run `nix build` on Home Manager config-file validator derivations (such as `noctalia/config.toml` or `luciole/config.toml` `checkConfig` derivations that pull large runtime closures); run only the format check (`alejandra --check`) and pure `--no-build` / `nix eval` checks.
 - **Nix syntax & eval**: `nix-instantiate --parse <file>` and scoped `nix eval --no-write-lock-file` where feasible.
 - **Formatting & linting**: Format only changed Nix files with `alejandra`; run `statix` and `deadnix` when available (ignore Statix's `{...}:` → `_:` warning).

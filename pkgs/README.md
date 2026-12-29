@@ -16,12 +16,10 @@ Keep lagging `nixpkgs` packages on their latest **stable** upstream releases by 
      hints = { ... };
    }
    ```
-2. Either:
-   - **Commit and push to `master`**: [`.github/workflows/upstream-packages-update.yml`](../.github/workflows/upstream-packages-update.yml) triggers automatically on `pkgs/manifest.nix` changes, updates `pkgs/lock.json`, test-builds every bumped package, and auto-merges the PR; **or**
-   - **Run locally right away**:
-     ```bash
-     nix run .#update-upstream-packages -- ripgrep
-     ```
+2. Run the updater locally to populate `pkgs/lock.json` and test-build the new package:
+   ```bash
+   nix run .#update-upstream-packages -- ripgrep
+   ```
 
 ## Removing a Package
 
@@ -68,5 +66,3 @@ nix run .#update-upstream-packages -- brave brave-origin
 # Fast hash-only update without local test-build
 nix run .#update-upstream-packages -- --no-build ripgrep
 ```
-
-For daily CI schedule, auto-merge setup, and optional private binary caches (`Mic92/hestia@v3`, `niks3` + R2, FlakeHub Cache), see [`docs/Instructions.md`](../docs/Instructions.md#11-github-actions-automation--upstream-packages-pkgs).

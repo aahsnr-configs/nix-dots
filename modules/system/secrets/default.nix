@@ -4,7 +4,7 @@
 #
 # Phase 1: `nixDots.secrets.enable` defaults to false so the flake evaluates cleanly
 # before encrypted secrets/*.age files are created and tracked in Git.
-# Phase 2: Follow docs/Instructions.md (Section 3) to encrypt secrets and enable this module.
+# Phase 2: Run `post-install-setup` (see README.md "First boot") to encrypt secrets and enable this module.
 {
   config,
   inputs,

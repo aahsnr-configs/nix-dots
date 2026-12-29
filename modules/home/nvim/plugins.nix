@@ -69,6 +69,11 @@
             group = "LSP Actions";
             mode = ["n"];
           }
+          {
+            __unkeyed-1 = "gs";
+            group = "Surround";
+            mode = ["n" "v"];
+          }
         ];
       };
     };
@@ -98,7 +103,17 @@
           n_lines = 500;
         };
         pairs = {};
-        surround = {};
+        surround = {
+          # Move off default `s*` bindings so bare `s` in `qol.nix` (`flash.jump()`) does not shadow them.
+          mappings = {
+            add = "gsa";
+            delete = "gsd";
+            find = "gsf";
+            find_left = "gsF";
+            highlight = "gsh";
+            replace = "gsr";
+          };
+        };
       };
     };
 

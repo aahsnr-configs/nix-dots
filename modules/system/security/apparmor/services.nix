@@ -130,6 +130,7 @@
       packageRoots = [
         pkgs.flatpak
         pkgs.gnugrep
+        pkgs.iproute2
         pkgs.bash
         pkgs.coreutils
         pkgs.gnupg
@@ -137,6 +138,7 @@
       executionPackages = [
         pkgs.flatpak
         pkgs.gnugrep
+        pkgs.iproute2
         pkgs.bash
         pkgs.coreutils
         pkgs.gnupg
