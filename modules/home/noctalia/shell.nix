@@ -224,7 +224,7 @@ in {
           border_width = 1.0;
           capsule_fill = "surface_container";
           capsule_opacity = 0.92;
-          capsule_border = "outline";
+          capsule_border = "outline_variant";
           capsule_border_width = 1.0;
           compositor_blur = true;
           shadow = true;
