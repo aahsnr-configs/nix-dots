@@ -199,6 +199,96 @@ any + ~@b
         CHECK(res.hotkeys[2].chain.chords[0].eventType == EventType::KeyRelease);
     }
 
+    void testAuditEdgeCasesUtf8BomDoSAndDiagnostics() {
+        const auto xkb = CXkbKeymapLookup::createFromRuleNames("us", "", "");
+
+        // C3: UTF-8 BOM + UTF-8 trailing bytes in commands must never be truncated.
+        {
+            const std::string utf8Cfg = "\xEF\xBB\xBFsuper + a\n    notify-send Café 🔊\n\nsuper + b\n    ;notify-send 日本語\n";
+            ParseResult       pr;
+            parseConfigString(utf8Cfg, "utf8.rc", xkb, pr);
+            CHECK(pr.diagnostics.empty());
+            CHECK(pr.hotkeys.size() == 2);
+            CHECK(pr.hotkeys[0].command == "notify-send Café 🔊");
+            CHECK(pr.hotkeys[1].sync && pr.hotkeys[1].command == "notify-send 日本語");
+        }
+
+        // H6: Non-trailing duplicate hotkey cycles ONLY the matching run, not following distinct keys.
+        {
+            ParseResult pr;
+            parseConfigString("super + {a,a,b}\n    echo {1,2,3}\n", "cycle-run.rc", xkb, pr);
+            CHECK(pr.hotkeys.size() == 3);
+            CHECK(pr.hotkeys[0].cycle.has_value() && pr.hotkeys[0].cycle->period == 2 && pr.hotkeys[0].cycle->delay == 0);
+            CHECK(pr.hotkeys[1].cycle.has_value() && pr.hotkeys[1].cycle->period == 2 && pr.hotkeys[1].cycle->delay == 1);
+            CHECK(!pr.hotkeys[2].cycle.has_value());
+        }
+
+        // H7: Indented backslash-continuation on hotkey line stays part of hotkey, never executed as command.
+        {
+            ParseResult pr;
+            parseConfigString("super + a ; \\\n    b\n    echo real-cmd\n", "cont.rc", xkb, pr);
+            CHECK(pr.diagnostics.empty());
+            CHECK(pr.hotkeys.size() == 1);
+            CHECK(pr.hotkeys[0].chain.chords.size() == 2);
+            CHECK(pr.hotkeys[0].command == "echo real-cmd");
+        }
+
+        // H8: Per-token ~ and @ prefixes (e.g. ~super + ~button1, @super + @a).
+        {
+            ParseResult pr;
+            parseConfigString("~super + ~button1\n    echo btn\n\n@super + @a\n    echo rel\n", "prefix.rc", xkb, pr);
+            CHECK(pr.diagnostics.empty());
+            CHECK(pr.hotkeys.size() == 2);
+            CHECK(pr.hotkeys[0].chain.chords[0].replayEvent && pr.hotkeys[0].chain.chords[0].rawButton == 1);
+            CHECK(pr.hotkeys[1].chain.chords[0].eventType == EventType::KeyRelease);
+        }
+
+        // H5 / M3 / M4 / M6 / M7 / M9 / M1 diagnostics.
+        {
+            ParseResult pr;
+            parseConfigString("super + a\n    echo {}\n", "empty-brace.rc", xkb, pr);
+            CHECK(pr.hotkeys.empty() && !pr.diagnostics.empty() && pr.diagnostics[0].severity == Diagnostic::Severity::Error);
+        }
+        {
+            ParseResult pr;
+            parseConfigString("super + a\n    ;   \n", "empty-sync.rc", xkb, pr);
+            CHECK(pr.hotkeys.empty() && !pr.diagnostics.empty() && pr.diagnostics[0].severity == Diagnostic::Severity::Error);
+        }
+        {
+            ParseResult pr;
+            parseConfigString(": super + a\n    echo leading-colon\n", "lead-colon.rc", xkb, pr);
+            CHECK(pr.hotkeys.size() == 1 && !pr.hotkeys[0].chain.chords[0].lockChain);
+        }
+        {
+            ParseResult pr;
+            parseConfigString("super + {a,b,c}\n    echo {1,2}\n", "mismatch.rc", xkb, pr);
+            bool sawWarn = false;
+            for (const auto& d : pr.diagnostics)
+                if (d.severity == Diagnostic::Severity::Warning)
+                    sawWarn = true;
+            CHECK(pr.hotkeys.size() == 2 && sawWarn);
+        }
+        {
+            ParseResult pr;
+            std::string nulCfg("super + a\n    echo hi");
+            nulCfg.push_back('\0');
+            nulCfg.append("tail\n");
+            parseConfigString(nulCfg, "nul.rc", xkb, pr);
+            CHECK(pr.hotkeys.empty() && !pr.diagnostics.empty() && pr.diagnostics[0].severity == Diagnostic::Severity::Error);
+        }
+        // C2: Exponential brace expansion capped cleanly without OOM.
+        {
+            ParseResult pr;
+            parseConfigString("super + {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}\n    echo x\n", "dos.rc", xkb, pr);
+            bool sawLimitErr = false;
+            for (const auto& d : pr.diagnostics) {
+                if (d.severity == Diagnostic::Severity::Error && d.message.find("limit") != std::string::npos)
+                    sawLimitErr = true;
+            }
+            CHECK(sawLimitErr);
+        }
+    }
+
 } // namespace
 
 int main() {
@@ -207,6 +297,7 @@ int main() {
     testReadmeConfigParsingAndContinuations();
     testInterferenceAndInvalidSyntaxDiagnostics();
     testAllModifiersAndReplayReleaseOrders();
+    testAuditEdgeCasesUtf8BomDoSAndDiagnostics();
     std::cout << "ParserAndExpanderTests: ALL PASS\n";
     return 0;
 }

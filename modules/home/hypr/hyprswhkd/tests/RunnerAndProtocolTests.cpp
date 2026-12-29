@@ -1,13 +1,17 @@
 #include "Protocol.hpp"
 #include "Runner.hpp"
 #include "TestAssert.hpp"
+#include "Types.hpp"
 
 #include <chrono>
 #include <cstdio>
+#include <fcntl.h>
 #include <fstream>
 #include <iostream>
+#include <poll.h>
 #include <sstream>
 #include <string>
+#include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
 
@@ -41,6 +45,8 @@ namespace {
         CHECK(!tryParsePureHyprctlFastPath("hyprctl eval $(whoami)").has_value());
         CHECK(!tryParsePureHyprctlFastPath("hyprctl eval 'unterminated").has_value());
         CHECK(!tryParsePureHyprctlFastPath("hyprctl eval 'a''b'").has_value());
+        CHECK(!tryParsePureHyprctlFastPath("hyprctl eval ''").has_value());
+        CHECK(!tryParsePureHyprctlFastPath("hyprctl eval 'a\nb'").has_value());
         CHECK(!tryParsePureHyprctlFastPath("noctalia msg panel-toggle launcher").has_value());
     }
 
@@ -80,6 +86,82 @@ namespace {
 
         const auto doneDec = Proto::decodeMessage(Proto::encodeSyncDone(77));
         CHECK(doneDec.has_value() && doneDec->type == "sync_done" && doneDec->seq == 77);
+
+        // Protocol hardening tests: deep recursion, trailing garbage, NUL, surrogates, floats, uint64_t, bounds.
+        std::string deep = "{\"type\":\"ack\",\"x\":";
+        for (int i = 0; i < 64; ++i)
+            deep.push_back('[');
+        for (int i = 0; i < 64; ++i)
+            deep.push_back(']');
+        deep.push_back('}');
+        CHECK(!Proto::decodeMessage(deep).has_value());
+
+        CHECK(!Proto::decodeMessage("{\"type\":\"reload\"}GARBAGE").has_value());
+        CHECK(!Proto::decodeMessage("{\"type\":\"exec\",\"seq\":1,\"sync\":false}").has_value());
+        CHECK(!Proto::decodeMessage("{\"type\":\"attach\",\"pid\":0}").has_value());
+        CHECK(!Proto::decodeMessage("{\"type\":\"attach\",\"pid\":-5}").has_value());
+        CHECK(!Proto::decodeMessage("{\"type\":\"attach\",\"pid\":10,\"timeout\":-1}").has_value());
+        CHECK(!Proto::decodeMessage("{\"type\":\"exec\",\"command\":\"a\\u0000b\"}").has_value());
+        CHECK(!Proto::decodeMessage("{\"type\":\"exec\",\"command\":\"\\uD800\"}").has_value());
+
+        const auto emojiDec = Proto::decodeMessage("{\"type\":\"exec\",\"seq\":18446744073709551615,\"command\":\"\\uD83D\\uDE00\",\"sync\":false,\"extra\":1.5e2}");
+        CHECK(emojiDec.has_value() && emojiDec->exec.has_value());
+        CHECK(emojiDec->exec->seq == 18446744073709551615ULL);
+        CHECK(emojiDec->exec->command == "\xF0\x9F\x98\x80");
+
+        // Invalid UTF-8 sanitized cleanly by jsonEscape.
+        const std::string badUtf8 = std::string("a") + char(0xFF) + "b";
+        CHECK(Proto::jsonEscape(badUtf8) == "a\xEF\xBF\xBD" "b");
+
+        // StatusEvent::formatLine strips newlines so multiline commands cannot forge FIFO events.
+        StatusEvent ev{.prefix = 'C', .payload = "line1\nHforged"};
+        CHECK(ev.formatLine() == "Cline1 Hforged\n");
+    }
+
+    void testRunnerDetachedPidEmptySyncAndRedirSecurity() {
+        const std::string outPath = "/tmp/hyprswhkd-runner-detached-" + std::to_string(getpid()) + ".log";
+        const std::string symPath = "/tmp/hyprswhkd-runner-sym-" + std::to_string(getpid()) + ".log";
+        std::remove(outPath.c_str());
+        std::remove(symPath.c_str());
+
+        CCommandRunner runner;
+        runner.setShell("/bin/sh");
+        runner.setHyprswhkdPid(0); // Detached: MUST NOT expose current process PID!
+        CHECK(runner.setRedirFile(outPath));
+
+        // Verify redir file permissions are 0600 (no group/other read).
+        struct stat st{};
+        CHECK(stat(outPath.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
+
+        // Verify symlink rejected via O_NOFOLLOW.
+        CHECK(symlink(outPath.c_str(), symPath.c_str()) == 0);
+        CHECK(!runner.setRedirFile(symPath));
+        CHECK(runner.setRedirFile(outPath));
+
+        std::vector<uint64_t> doneSeqs;
+        // WatchFdFn returning false must fall back cleanly to reapFinishedNonBlocking without deadlock.
+        runner.setCallbacks(
+            [](int, pid_t, bool, uint64_t) -> bool { return false; },
+            [&](uint64_t seq) { doneSeqs.push_back(seq); });
+
+        // Empty sync command must still fire syncDoneFn so plugin sync queue never deadlocks.
+        CHECK(!runner.submit("", true, 7));
+        CHECK(doneSeqs.size() == 1 && doneSeqs[0] == 7);
+
+        CHECK(runner.submit("printf 'PID=%s\\n' \"${HYPRSWHKD_PID:-UNSET}\"", true, 8));
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (doneSeqs.size() < 2 && std::chrono::steady_clock::now() < deadline) {
+            runner.reapFinishedNonBlocking();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        CHECK(doneSeqs.size() == 2 && doneSeqs[1] == 8);
+
+        std::ifstream      in(outPath);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        std::remove(outPath.c_str());
+        std::remove(symPath.c_str());
+        CHECK(ss.str() == "PID=UNSET\n");
     }
 
     void testRunnerSyncSerializationRedirAndHyprswhkdPid() {
@@ -118,12 +200,61 @@ namespace {
         CHECK(content == "FIRST:54321\nSECOND\n");
     }
 
+    void testReapUnwatchedPreservesWatchedPidfds() {
+        struct Watched {
+            int      pidfd   = -1;
+            pid_t    pid     = -1;
+            bool     isSync  = false;
+            uint64_t syncSeq = 0;
+        };
+        std::vector<Watched>  watched;
+        std::vector<uint64_t> doneSeqs;
+
+        CCommandRunner runner;
+        runner.setShell("/bin/sh");
+        runner.setCallbacks(
+            [&](int pidfd, pid_t pid, bool isSync, uint64_t syncSeq) -> bool {
+                watched.push_back(Watched{.pidfd = pidfd, .pid = pid, .isSync = isSync, .syncSeq = syncSeq});
+                return true;
+            },
+            [&](uint64_t seq) { doneSeqs.push_back(seq); });
+
+        // Submit two fast sync commands back-to-back so the second queues behind the first.
+        CHECK(runner.submit("true", true, 10));
+        CHECK(runner.submit("true", true, 11));
+        CHECK(!watched.empty());
+
+        // Wait until first watched pidfd is readable (child exited, SIGCHLD would have arrived).
+        pollfd pfd{.fd = watched[0].pidfd, .events = POLLIN, .revents = 0};
+        CHECK(poll(&pfd, 1, 3000) == 1);
+
+        // reapUnwatchedNonBlocking() MUST NOT reap or close the watched pidfd!
+        runner.reapUnwatchedNonBlocking();
+        CHECK(fcntl(watched[0].pidfd, F_GETFD) >= 0);
+        CHECK(doneSeqs.empty());
+
+        // Now dispatch pidfd completions cleanly in order.
+        while (!watched.empty()) {
+            const Watched w = watched.front();
+            watched.erase(watched.begin());
+            pollfd wp{.fd = w.pidfd, .events = POLLIN, .revents = 0};
+            CHECK(poll(&wp, 1, 3000) == 1);
+            CHECK((wp.revents & POLLNVAL) == 0);
+            runner.onChildExited(w.pid, w.pidfd, w.isSync, w.syncSeq);
+        }
+
+        CHECK(doneSeqs.size() == 2 && doneSeqs[0] == 10 && doneSeqs[1] == 11);
+        CHECK(!runner.isSyncBusy());
+    }
+
 } // namespace
 
 int main() {
     testFastPathParserStrictness();
     testProtocolRoundTrip();
     testRunnerSyncSerializationRedirAndHyprswhkdPid();
+    testRunnerDetachedPidEmptySyncAndRedirSecurity();
+    testReapUnwatchedPreservesWatchedPidfds();
     std::cout << "RunnerAndProtocolTests: ALL PASS\n";
     return 0;
 }

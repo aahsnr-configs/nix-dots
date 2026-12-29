@@ -38,12 +38,22 @@ KEY_R = 19
 KEY_O = 24
 KEY_P = 25
 KEY_A = 30
+KEY_G = 34
 KEY_H = 35
 KEY_L = 38
+KEY_M = 50
+KEY_N = 49
+KEY_V = 47
 KEY_C = 46
 KEY_B = 48
+KEY_Z = 44
+KEY_X = 45
+KEY_LEFTSHIFT = 42
 KEY_LEFTALT = 56
+KEY_LEFTCTRL = 29
 KEY_LEFTMETA = 125
+KEY_DOT = 52
+KEY_COMMA = 51
 BTN_LEFT = 272
 BTN_RIGHT = 273
 
@@ -111,7 +121,10 @@ def wait_until(pred: Callable[[], T | None], timeout: float = 4.0, interval: flo
     deadline = time.monotonic() + timeout
     last = None
     while time.monotonic() < deadline:
-        last = pred()
+        try:
+            last = pred()
+        except Exception:
+            last = None
         if last:
             return last
         time.sleep(interval)
@@ -133,6 +146,7 @@ class Harness:
         self.hypr_proc: subprocess.Popen | None = None
         self.probe_proc: subprocess.Popen | None = None
         self.hyprswhkd_proc: subprocess.Popen | None = None
+        self.log_files: list = []
         self.env: dict[str, str] = {}
 
         self.events_log = self.tmpdir / "events.log"
@@ -181,6 +195,12 @@ super + {{button4,button5}}
 
 super + w
     echo "REPEAT_W" >> "{self.events_log}"
+
+any + ctrl + z
+    echo "ANY_CTRL_Z" >> "{self.events_log}"
+
+super + x
+    hyprctl hyprswhkd reload
 """)
 
         self.extra_rc.write_text(f"""# Extra positional config
@@ -219,16 +239,29 @@ hl.config({{
   animations = {{ enabled = false }},
   misc = {{ disable_hyprland_logo = true, disable_splash_rendering = true }},
 }})
+
+-- Native `binds.nix`-style single-chord bind + native `define_submap` Papyrus submap
+-- coexisting side-by-side with `hyprswhkdrc.nix` bindings (zero overlap).
+hl.bind("SUPER + V", hl.dsp.exec_cmd("sh -c 'echo NATIVE_SINGLE_V >> {self.events_log}'"))
+hl.bind("SUPER + N", hl.dsp.submap("native_papyrus"))
+hl.define_submap("native_papyrus", "reset", function()
+  hl.bind("escape", hl.dsp.submap("reset"))
+  hl.bind("E", hl.dsp.exec_cmd("sh -c 'echo NATIVE_SUBMAP_E >> {self.events_log}'"))
+  hl.bind("SHIFT + V", hl.dsp.exec_cmd("sh -c 'echo NATIVE_SUBMAP_SHIFT_V >> {self.events_log}'"))
+  hl.bind("catchall", hl.dsp.submap("reset"))
+end)
 """)
 
         parent_sock = "parent-wl"
         parent_env = os.environ.copy()
         parent_env["XDG_RUNTIME_DIR"] = str(self.tmpdir)
+        parent_log = open(self.tmpdir / "parent.log", "wb")
+        self.log_files.append(parent_log)
         self.parent_proc = subprocess.Popen(
             [str(self.parent_bin), parent_sock],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=open(self.tmpdir / "parent.log", "wb"),
+            stderr=parent_log,
             text=True,
             env=parent_env,
         )
@@ -247,18 +280,25 @@ hl.config({{
         hypr_env["SHELL"] = "/bin/sh"
         hypr_env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
 
+        hypr_log = open(self.tmpdir / "hyprland.log", "wb")
+        self.log_files.append(hypr_log)
         self.hypr_proc = subprocess.Popen(
             [str(self.hypr_bin), "--config", str(hypr_cfg)],
-            stdout=open(self.tmpdir / "hyprland.log", "wb"),
+            stdout=hypr_log,
             stderr=subprocess.STDOUT,
             env=hypr_env,
         )
 
         hypr_dir = self.tmpdir / "hypr"
-        sig = wait_until(
-            lambda: next((p.name for p in hypr_dir.iterdir() if (p / ".socket.sock").exists()), None) if hypr_dir.is_dir() else None,
-            timeout=10.0,
-        )
+
+        def discover_sig() -> str | None:
+            if self.hypr_proc and self.hypr_proc.poll() is not None:
+                raise RuntimeError(f"Hyprland exited early ({self.hypr_proc.returncode}):\n{(self.tmpdir / 'hyprland.log').read_text(errors='replace')}")
+            if not hypr_dir.is_dir():
+                return None
+            return next((p.name for p in hypr_dir.iterdir() if (p / ".socket.sock").exists()), None)
+
+        sig = wait_until(discover_sig, timeout=10.0)
         if not sig:
             raise RuntimeError(f"Hyprland failed to start:\n{(self.tmpdir / 'hyprland.log').read_text(errors='replace')}")
 
@@ -290,6 +330,8 @@ hl.config({{
             raise RuntimeError("input_probe_client never mapped")
 
         # Launch companion hyprswhkd CLI/signal proxy.
+        proxy_log = open(self.tmpdir / "hyprswhkd.log", "wb")
+        self.log_files.append(proxy_log)
         self.hyprswhkd_proc = subprocess.Popen(
             [
                 str(self.hyprswhkd_bin),
@@ -302,7 +344,7 @@ hl.config({{
                 str(self.extra_rc),
             ],
             env=self.env,
-            stdout=open(self.tmpdir / "hyprswhkd.log", "wb"),
+            stdout=proxy_log,
             stderr=subprocess.STDOUT,
         )
 
@@ -375,6 +417,12 @@ hl.config({{
                     p.wait(timeout=3.0)
                 except subprocess.TimeoutExpired:
                     p.kill()
+        for f in self.log_files:
+            try:
+                f.close()
+            except Exception:
+                pass
+        self.log_files.clear()
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
 
@@ -504,10 +552,11 @@ def run_suite() -> None:
             assert wait_until(lambda: h.hyprswhkd_status()["grabbed"] is True)
             print("[PASS] 11. SIGUSR2 toggles grab state cleanly")
 
-            # 12. SIGUSR1 live reload picks up newly added binding
+            # 12. SIGUSR1 live reload picks up newly added binding (polled deterministically via reloads counter)
+            reloads_before = h.hyprswhkd_status()["reloads"]
             h.main_rc.write_text(h.main_rc.read_text() + f'\nsuper + alt + w\n    echo "RELOADED_OK" >> "{h.events_log}"\n')
             os.kill(h.hyprswhkd_proc.pid, signal.SIGUSR1)
-            time.sleep(0.1)
+            assert wait_until(lambda: h.hyprswhkd_status()["reloads"] > reloads_before), h.hyprswhkd_status()
             h.tap_key(KEY_W, [KEY_LEFTMETA, KEY_LEFTALT])
             assert wait_until(lambda: "RELOADED_OK" in h.read_events()), h.read_events()
             print("[PASS] 12. SIGUSR1 live config reload")
@@ -524,13 +573,116 @@ def run_suite() -> None:
             assert wait_until(lambda: h.read_events().count("REPEAT_W") >= before_w + 3), h.read_events()
             print("[PASS] 13. Press-hotkey auto-repeat respects repeat_delay / repeat_rate")
 
-            # 14. Clean plugin unload + companion detach
+            # 14. Escape aborts active chain, `any + ctrl + z` matches extra mods, and hyprctl hyprswhkd IPC works
+            h.tap_key(KEY_R, [KEY_LEFTMETA])
+            assert wait_until(lambda: h.hyprswhkd_status()["locked"] is True)
+            h.tap_key(KEY_ESC)
+            assert wait_until(lambda: h.hyprswhkd_status()["locked"] is False and h.hyprswhkd_status()["chained"] is False)
+            h.tap_key(KEY_Z, [KEY_LEFTCTRL, KEY_LEFTALT])
+            assert wait_until(lambda: "ANY_CTRL_Z" in h.read_events()), h.read_events()
+            hotkeys = json.loads(h.hyprctl("hyprswhkd", "hotkeys"))
+            assert len(hotkeys) >= 15
+            print("[PASS] 14. Escape abort, any + ctrl modifier matching, and hyprctl hyprswhkd hotkeys IPC")
+
+            # 15. Native `binds.nix` single-chord + `define_submap` coexistence with `hyprswhkdrc.nix` chords:
+            #     - Native single-chord (`SUPER + V`) passes cleanly through `hyprswhkd` to Hyprland.
+            #     - Native `define_submap` (`SUPER + N` -> `SHIFT + V`) executes and resets cleanly.
+            #     - Abandoning an active `hyprswhkd` chain (`super + o` waiting for `e`) directly into a native
+            #       Hyprland submap (`SUPER + N` -> `E`) automatically aborts the stale `hyprswhkd` chain so `E`
+            #       dispatches the native submap instead of firing `CHAIN_OE`, then `super + o ; e` still works!
+            h.tap_key(KEY_V, [KEY_LEFTMETA])
+            assert wait_until(lambda: "NATIVE_SINGLE_V" in h.read_events()), h.read_events()
+
+            h.tap_key(KEY_N, [KEY_LEFTMETA])
+            h.tap_key(KEY_V, [KEY_LEFTSHIFT])
+            assert wait_until(lambda: "NATIVE_SUBMAP_SHIFT_V" in h.read_events()), h.read_events()
+
+            oe_before = h.read_events().count("CHAIN_OE")
+            h.tap_key(KEY_O, [KEY_LEFTMETA])
+            assert wait_until(lambda: h.hyprswhkd_status()["chained"] is True)
+            h.tap_key(KEY_N, [KEY_LEFTMETA])
+            assert wait_until(lambda: h.hyprswhkd_status()["chained"] is False), h.hyprswhkd_status()
+            h.tap_key(KEY_E)
+            assert wait_until(lambda: "NATIVE_SUBMAP_E" in h.read_events()), h.read_events()
+            assert h.read_events().count("CHAIN_OE") == oe_before, "Stale hyprswhkd chain hijacked native submap key E!"
+
+            h.tap_key(KEY_O, [KEY_LEFTMETA])
+            h.tap_key(KEY_E)
+            assert wait_until(lambda: h.read_events().count("CHAIN_OE") == oe_before + 1), h.read_events()
+            print("[PASS] 15. Native binds.nix single-chord + define_submap coexist cleanly with hyprswhkd chords (auto-abort on submap entry)")
+
+            # 16. Standalone detached fallback: killing proxy reverts cleanly, omits HYPRSWHKD_PID (never compositor PID),
+            #     and exercises in-process hyprctl_fast_path (`super + x` -> `hyprctl hyprswhkd reload`)!
+            h.hyprswhkd_proc.terminate()
+            assert wait_until(lambda: h.hyprswhkd_proc.poll() is not None, timeout=3.0)
+            assert h.hyprswhkd_proc.returncode == 0
+            assert wait_until(lambda: h.hyprswhkd_status()["attached"] is False and h.hyprswhkd_status()["pid"] == 0)
+            h.tap_key(KEY_A, [KEY_LEFTMETA])
+            assert wait_until(lambda: "PRESS_A:" in h.read_events()), h.read_events()
+            reloads_before = h.hyprswhkd_status()["reloads"]
+            h.tap_key(KEY_X, [KEY_LEFTMETA])
+            assert wait_until(lambda: h.hyprswhkd_status()["reloads"] > reloads_before), h.hyprswhkd_status()
+            print("[PASS] 16. Detached fallback omits HYPRSWHKD_PID (never compositor PID) and runs hyprctl_fast_path")
+
+            # 17. Re-attach companion proxy (standalone mode), then clean PLUGIN_EXIT unload -> exit 0 with zero crash
+            reattach_log = open(h.tmpdir / "hyprswhkd-reattach.log", "wb")
+            h.log_files.append(reattach_log)
+            h.hyprswhkd_proc = subprocess.Popen(
+                [str(h.hyprswhkd_bin), "-t", "1", "-a", "Escape", "-m", "-1", "-c", str(h.main_rc)],
+                env=h.env,
+                stdout=reattach_log,
+                stderr=subprocess.STDOUT,
+            )
+            assert wait_until(lambda: h.hyprswhkd_status().get("attached") is True and h.hyprswhkd_status().get("pid") == h.hyprswhkd_proc.pid, timeout=5.0)
             h.hyprctl("plugin", "unload", str(h.hyprswhkd_so))
             assert wait_until(lambda: h.hyprswhkd_proc.poll() is not None, timeout=3.0)
+            assert h.hyprswhkd_proc.returncode == 0, f"Expected clean exit 0 on shutdown, got {h.hyprswhkd_proc.returncode}"
             assert h.hypr_proc.poll() is None, "Hyprland crashed on hyprswhkd unload!"
-            print("[PASS] 14. Clean PLUGIN_EXIT unload + companion exit with zero compositor crash")
+            print("[PASS] 17. Re-attach + clean PLUGIN_EXIT unload + companion exit 0 with zero compositor crash")
 
-            print("\nHYPRSWHKD_HEADLESS_RUNTIME_SUITE: ALL 14 TESTS PASSED")
+            # 18. Live `nrs` plugin hot-swap (unload v1 -> load v2 .so path) with HYPRSWHKD_RECONNECT=1
+            #     + `hyprctl reload` reloading hyprswhkdrc while proxy stays attached (same PID, zero crash!)
+            hyprswhkd_so_v2 = h.tmpdir / "libhyprswhkd-v2.so"
+            shutil.copy2(h.hyprswhkd_so, hyprswhkd_so_v2)
+            h.hyprctl("plugin", "load", str(h.hyprswhkd_so))
+            assert wait_until(lambda: h.hyprswhkd_status().get("attached") is False, timeout=5.0)
+
+            reconnect_env = h.env.copy()
+            reconnect_env["HYPRSWHKD_RECONNECT"] = "1"
+            reconnect_log = open(h.tmpdir / "hyprswhkd-reconnect.log", "wb")
+            h.log_files.append(reconnect_log)
+            h.hyprswhkd_proc = subprocess.Popen(
+                [str(h.hyprswhkd_bin), "-t", "1", "-a", "Escape", "-m", "-1", "-c", str(h.main_rc)],
+                env=reconnect_env,
+                stdout=reconnect_log,
+                stderr=subprocess.STDOUT,
+            )
+            swap_pid = h.hyprswhkd_proc.pid
+            assert wait_until(lambda: h.hyprswhkd_status().get("attached") is True and h.hyprswhkd_status().get("pid") == swap_pid, timeout=5.0)
+
+            # Hot-swap plugin binary path live (simulating CPluginSystem::updateConfigPlugins during nrs).
+            h.hyprctl("plugin", "unload", str(h.hyprswhkd_so))
+            h.hyprctl("plugin", "load", str(hyprswhkd_so_v2))
+            assert h.hypr_proc.poll() is None, "Hyprland crashed during live plugin hot-swap!"
+            assert wait_until(lambda: h.hyprswhkd_status().get("attached") is True and h.hyprswhkd_status().get("pid") == swap_pid, timeout=5.0), h.hyprswhkd_status()
+
+            # Verify hotkeys work immediately on swapped plugin AND `hyprctl reload` reloads hyprswhkdrc while attached.
+            h.main_rc.write_text(h.main_rc.read_text() + f'\nsuper + alt + e\n    echo "HOTSWAP_RELOAD:$HYPRSWHKD_PID" >> "{h.events_log}"\n')
+            reloads_before = h.hyprswhkd_status()["reloads"]
+            h.hyprctl("reload")
+            assert wait_until(lambda: h.hyprswhkd_status()["reloads"] > reloads_before, timeout=5.0), h.hyprswhkd_status()
+            h.tap_key(KEY_E, [KEY_LEFTMETA, KEY_LEFTALT])
+            assert wait_until(lambda: f"HOTSWAP_RELOAD:{swap_pid}" in h.read_events(), timeout=5.0), h.read_events()
+
+            # Clean shutdown of swapped plugin + SIGTERM exit 0.
+            h.hyprctl("plugin", "unload", str(hyprswhkd_so_v2))
+            h.hyprswhkd_proc.terminate()
+            assert wait_until(lambda: h.hyprswhkd_proc.poll() is not None, timeout=3.0)
+            assert h.hyprswhkd_proc.returncode == 0
+            assert h.hypr_proc.poll() is None, "Hyprland crashed on v2 hyprswhkd unload!"
+            print("[PASS] 18. Live nrs plugin hot-swap (v1 -> v2 .so) auto-reattaches same PID + hyprctl reload refreshes hyprswhkdrc with zero crash")
+
+            print("\nHYPRSWHKD_HEADLESS_RUNTIME_SUITE: ALL 18 TESTS PASSED")
         finally:
             h.stop()
     finally:

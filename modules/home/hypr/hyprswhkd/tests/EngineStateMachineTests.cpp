@@ -191,6 +191,114 @@ super + o ; e
         CHECK(r.command.has_value() && r.command->command == "vol-up");
     }
 
+    void testAuditFixesChainCorruptionLockEscReplayAndProgressCap() {
+        const auto xkb = CXkbKeymapLookup::createFromRuleNames("us", "", "");
+
+        // C1: Prefix chain `~super + a ; b` followed by leaf `super + a` must NOT corrupt chain state
+        // or leak `~` replay onto `super + a` or hijack plain `b`.
+        {
+            CHyprswhkdEngine eng = buildEngine(R"(
+~super + a ; b
+    echo chain-ab
+
+super + a
+    echo leaf-a
+
+b
+    echo plain-b
+)",
+                                               xkb);
+
+            auto r = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_a, .modfield = kMod4}, false);
+            CHECK(r.command.has_value() && r.command->command == "echo leaf-a");
+            CHECK(!r.replayEvent && r.swallowEvent); // Replay must NOT leak from skipped prefix chord!
+            CHECK(!eng.isChained());
+
+            // Pressing plain `b` MUST fire `echo plain-b`, never hijacked by `echo chain-ab`!
+            r = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_b, .modfield = kModNone}, false);
+            CHECK(r.command.has_value() && r.command->command == "echo plain-b");
+        }
+
+        // H1 + Lockscreen privilege escalation: modified `super + XF86AudioMute` blocked while locked;
+        // unmodified cycling + `@` release-only allowlisted keys work cleanly.
+        {
+            EngineConfig ecfg;
+            ecfg.lockedKeysyms = {XKB_KEY_XF86AudioMute, XKB_KEY_XF86AudioPlay};
+            CHyprswhkdEngine eng = buildEngine(R"(
+super + XF86AudioMute
+    echo priv-esc
+
+XF86AudioMute
+    mute {on,off}
+
+@XF86AudioPlay
+    echo play-release
+)",
+                                               xkb, ecfg);
+
+            auto r = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_XF86AudioMute, .modfield = kMod4}, true);
+            CHECK(!r.grabbedByEngine && !r.command.has_value());
+
+            auto m1 = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_XF86AudioMute, .modfield = kModNone}, true);
+            auto m2 = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_XF86AudioMute, .modfield = kModNone}, true);
+            CHECK(m1.command && m1.command->command == "mute on");
+            CHECK(m2.command && m2.command->command == "mute off");
+
+            auto pPress = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_XF86AudioPlay, .modfield = kModNone}, true);
+            CHECK(pPress.grabbedByEngine && pPress.swallowEvent && !pPress.command.has_value());
+            auto pRel = eng.processInput(InputEvent{.eventType = EventType::KeyRelease, .keysym = XKB_KEY_XF86AudioPlay, .modfield = kModNone}, true);
+            CHECK(pRel.command && pRel.command->command == "echo play-release");
+        }
+
+        // H2: `~@f` inside active chain replays Press consistently instead of swallowing Press.
+        {
+            CHyprswhkdEngine eng = buildEngine("super + o ; ~@f\n    echo rel-replay\n", xkb);
+            (void)eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_o, .modfield = kMod4}, false);
+            CHECK(eng.isChained());
+            auto rPress = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_f, .modfield = kModNone}, false);
+            CHECK(rPress.grabbedByEngine && rPress.replayEvent && !rPress.swallowEvent && !rPress.command.has_value());
+            auto rRel = eng.processInput(InputEvent{.eventType = EventType::KeyRelease, .keysym = XKB_KEY_f, .modfield = kModNone}, false);
+            CHECK(rRel.command && rRel.command->command == "echo rel-replay" && rRel.replayEvent);
+        }
+
+        // H3 + H4: `m_progress` stays <= 768 bytes in long locked chains, and `loadHotkeys` emits `EEnd chain`.
+        {
+            CHyprswhkdEngine eng = buildEngine("super + r : h\n    echo step\n", xkb);
+            (void)eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_r, .modfield = kMod4}, false);
+            for (int i = 0; i < 600; ++i)
+                (void)eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_h, .modfield = kModNone}, false);
+            CHECK(eng.progress().size() <= 768);
+
+            std::vector<StatusEvent> reloadEvs;
+            eng.loadHotkeys({}, xkb, &reloadEvs);
+            CHECK(reloadEvs.size() == 1 && reloadEvs[0].formatLine() == "EEnd chain\n");
+        }
+
+        // M2 + M8 + wouldSwallowWheel
+        {
+            EngineConfig ecfg;
+            ecfg.abortKeysym = XKB_KEY_NoSymbol; // Must fall back to Escape!
+            CHyprswhkdEngine eng = buildEngine(R"(
+any + ctrl + a
+    echo any-ctrl-a
+
+super + button4
+    echo wheel-up
+)",
+                                               xkb, ecfg);
+
+            auto bareA = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_a, .modfield = kModNone}, false);
+            CHECK(!bareA.command.has_value());
+            auto ctrlShiftA = eng.processInput(InputEvent{.eventType = EventType::KeyPress, .keysym = XKB_KEY_a, .modfield = kModControl | kModShift}, false);
+            CHECK(ctrlShiftA.command && ctrlShiftA.command->command == "echo any-ctrl-a");
+
+            CHECK(eng.wouldSwallowWheel(4, kMod4 | kMod2, false)); // NumLock ignored!
+            CHECK(!eng.wouldSwallowWheel(4, kMod4, true));         // Session locked -> never swallow!
+            eng.setGrabbed(false);
+            CHECK(!eng.wouldSwallowWheel(4, kMod4, false));        // Ungrabbed -> never swallow!
+        }
+    }
+
 } // namespace
 
 int main() {
@@ -198,6 +306,7 @@ int main() {
     testChainsLockedChainsAbortTimeoutAndFallback();
     testSequenceCycling();
     testGrabToggleAndSessionLockGating();
+    testAuditFixesChainCorruptionLockEscReplayAndProgressCap();
     std::cout << "EngineStateMachineTests: ALL PASS\n";
     return 0;
 }

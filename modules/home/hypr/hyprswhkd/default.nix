@@ -31,6 +31,7 @@ hyprland.stdenv.mkDerivation (
         ./tests/EngineStateMachineTests.cpp
         ./tests/XkbAndButtonTests.cpp
         ./tests/RunnerAndProtocolTests.cpp
+        ./tests/ProxyCliTests.cpp
       ];
     };
 
@@ -60,17 +61,21 @@ hyprland.stdenv.mkDerivation (
       export XKB_CONFIG_ROOT="${xkeyboard_config}/share/X11/xkb"
       ${lib.optionalString enableSanitizers ''
         export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1
+        # LeakSanitizer ptrace is blocked inside Linux Nix build sandboxes.
         export ASAN_OPTIONS=detect_leaks=0
       ''}
       ctest --output-on-failure -j "$NIX_BUILD_CORES"
       runHook postCheck
     '';
 
-    meta = {
-      description = "1-1 baskerville/sxhkd v0.6.3 parity Hyprland 0.57 C++23 plugin and unprivileged companion hyprswhkd CLI/signal proxy";
-      mainProgram = "hyprswhkd";
-      platforms = hyprland.meta.platforms or ["x86_64-linux"];
-    };
+    meta =
+      {
+        description = "1-1 baskerville/sxhkd v0.6.3 parity Hyprland 0.57 C++23 plugin and unprivileged companion hyprswhkd CLI/signal proxy";
+        platforms = hyprland.meta.platforms or ["x86_64-linux"];
+      }
+      // lib.optionalAttrs buildProxy {
+        mainProgram = "hyprswhkd";
+      };
   }
   // lib.optionalAttrs (!buildPlugin && !buildProxy) {
     installPhase = ''

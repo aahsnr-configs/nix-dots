@@ -27,6 +27,9 @@ set(HYPRSWHKD_WARNINGS
     -Wnon-virtual-dtor
     -Woverloaded-virtual
     -Wnull-dereference
+    -Wformat=2
+    -Wimplicit-fallthrough
+    -Wundef
 )
 
 set(HYPRSWHKD_CORE_SOURCES
@@ -110,8 +113,20 @@ if(HYPRSWHKD_BUILD_PROXY)
     target_compile_definitions(hyprswhkd_cli PRIVATE
         HYPRSWHKD_VERSION="${PROJECT_VERSION}"
     )
-    target_compile_options(hyprswhkd_cli PRIVATE ${HYPRSWHKD_WARNINGS})
-    target_link_libraries(hyprswhkd_cli PRIVATE hyprswhkd_core)
+    if(HYPRSWHKD_ENABLE_SANITIZERS)
+        target_compile_options(hyprswhkd_cli PRIVATE
+            ${HYPRSWHKD_WARNINGS}
+            -Werror
+            -fsanitize=address,undefined
+            -fno-omit-frame-pointer
+            -fno-sanitize-recover=all
+        )
+        target_link_options(hyprswhkd_cli PRIVATE -fsanitize=address,undefined)
+        target_link_libraries(hyprswhkd_cli PRIVATE ${HYPRSWHKD_TEST_CORE_TARGET})
+    else()
+        target_compile_options(hyprswhkd_cli PRIVATE ${HYPRSWHKD_WARNINGS} -Werror)
+        target_link_libraries(hyprswhkd_cli PRIVATE hyprswhkd_core)
+    endif()
     install(TARGETS hyprswhkd_cli RUNTIME DESTINATION bin)
 endif()
 
@@ -135,4 +150,11 @@ if(BUILD_TESTING)
     hyprswhkd_add_unit_test(engine_state_tests engine_state_tests tests/EngineStateMachineTests.cpp)
     hyprswhkd_add_unit_test(xkb_button_tests xkb_button_tests tests/XkbAndButtonTests.cpp)
     hyprswhkd_add_unit_test(runner_protocol_tests runner_protocol_tests tests/RunnerAndProtocolTests.cpp)
+
+    if(HYPRSWHKD_BUILD_PROXY)
+        hyprswhkd_add_unit_test(proxy_cli_tests proxy_cli_tests tests/ProxyCliTests.cpp)
+        target_compile_definitions(proxy_cli_tests PRIVATE
+            HYPRSWHKD_CLI_BIN="$<TARGET_FILE:hyprswhkd_cli>"
+        )
+    endif()
 endif()
