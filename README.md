@@ -11,7 +11,7 @@ My NixOS and Home Manager flake for two `x86_64-linux` machines (`aevora` and `z
 
 ## What I run
 
-- **Desktop:** Hyprland (`papyrus` unified C++ plugin providing 2D scrolling, `papyrus-tree` hy3-parity recursive tree/tab/overview, and Niri-inspired `leftscroll`, plus `pyprland`) with Noctalia Shell v5, Noctalia Greeter, and Luciole (all tracking upstream git/cachix builds). Frosted glass blur across bar, dock, panels, lockscreen, and greeter; Stylix (`velvet-chrome`) for colors and `JetBrainsMono Nerd Font` across Noctalia.
+- **Desktop:** Hyprland (`papyrus` unified C++ plugin providing 2D scrolling, `papyrus-tree` hy3-parity recursive tree/tab/overview, and Niri-inspired `leftscroll`; `hyprswhkd` 1-1 `baskerville/sxhkd` v0.6.3 parity plugin + unprivileged companion `hyprswhkd` CLI/signal proxy; plus `pyprland`) with Noctalia Shell v5, Noctalia Greeter, and Luciole (all tracking upstream git/cachix builds). Frosted glass blur across bar, dock, panels, lockscreen, and greeter; Stylix (`velvet-chrome`) for colors and `JetBrainsMono Nerd Font` across Noctalia.
 - **System & storage:** `nix-cachyos-kernel` LTO (`x86_64-v3`), Disko-managed LUKS2/LVM/Btrfs with ephemeral `tmpfs` root via `preservation`, plus Snapper and `beesd`.
 - **Security:** Enforcing AppArmor (`<abi/5.0>`), NixPak for GUI apps, Bubblewrap wrappers for CLI tools, `auditd`, `nftables` + DoT, ClamAV, and `agenix` for secrets.
 - **Dev & VM tools:** `emacs-igc-pgtk` (with `emacs-jupyter`), Nixvim, VS Code, CTAN-pinned TeX Live, Antigravity + OpenCode + pinned skills, QEMU/KVM, and rootless Podman/Distrobox. VirtualBox is left off by default to avoid local rebuilds.
@@ -175,6 +175,7 @@ Checks and maintenance apps (from `~/Git/configs/nix-dots`, or replace `.` with 
 nix flake check --no-build --no-write-lock-file
 nix build --no-link --no-write-lock-file .#checks.x86_64-linux.shell-scripts
 nix run .#test-papyrus-visual
+nix run .#test-hyprswhkd-runtime
 nix run .#closure-audit -- --host zephyrus
 nix run .#update-upstream-packages -- --status
 nix run .#update-texlive-packages -- --check

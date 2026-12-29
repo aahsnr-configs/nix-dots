@@ -186,12 +186,16 @@
       io.stderr:write("HYPRLAND_LUA_ERROR: expected >0 hl.config() calls in hyprland.lua\n")
       os.exit(1)
     end
-    if counts.plugins ~= 1 then
-      io.stderr:write("HYPRLAND_LUA_ERROR: expected exactly 1 hl.plugin.load() call (unified papyrus), got " .. tostring(counts.plugins) .. "\n")
+    if counts.plugins ~= 2 then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected exactly 2 hl.plugin.load() calls (papyrus + hyprswhkd), got " .. tostring(counts.plugins) .. "\n")
       os.exit(1)
     end
     if type(plugin_configs["papyrus"]) ~= "table" or type(plugin_configs["papyrus"].leftscroll) ~= "table" then
       io.stderr:write("HYPRLAND_LUA_ERROR: expected unified plugin.papyrus config table with nested leftscroll block\n")
+      os.exit(1)
+    end
+    if type(plugin_configs["hyprswhkd"]) ~= "table" or plugin_configs["hyprswhkd"].enabled ~= true or plugin_configs["hyprswhkd"].abort_keysym ~= "Escape" then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected plugin.hyprswhkd config table with enabled=true and abort_keysym='Escape'\n")
       os.exit(1)
     end
     if plugin_configs["leftscroll"] ~= nil then

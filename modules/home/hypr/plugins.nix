@@ -90,6 +90,17 @@
         fallback_gaps = 4;
       };
     };
+    hyprswhkd = {
+      enabled = true;
+      config_path = "${config.xdg.configHome}/hyprswhkd/hyprswhkdrc";
+      timeout = 3;
+      abort_keysym = "Escape";
+      mapping_count = -1;
+      locked_keysyms = "XF86AudioRaiseVolume,XF86AudioLowerVolume,XF86AudioMute,XF86AudioMicMute,XF86MonBrightnessUp,XF86MonBrightnessDown";
+      hyprctl_fast_path = true;
+      scroll_event_delay_ms = 120;
+      notifications = true;
+    };
   };
   applyPluginSettings = name: settings: ''
     if hl.plugin.${name} ~= nil then
@@ -99,10 +110,16 @@
   papyrusPkg = pkgs.callPackage ./papyrus {
     hyprland = inputs.hyprland.packages.${system}.hyprland;
   };
+  hyprswhkdPkg = pkgs.callPackage ./hyprswhkd {
+    hyprland = inputs.hyprland.packages.${system}.hyprland;
+  };
 in {
   wayland.windowManager.hyprland = {
+    # Load `papyrus` BEFORE `hyprswhkd` so Papyrus modal overlays (jump labels, workspace grid, tab bars)
+    # cancel targeted events before hyprswhkd matching runs.
     plugins = [
       papyrusPkg
+      hyprswhkdPkg
     ];
     settings = {
       # Home Manager loads the plugins before evaluating Lua locals.

@@ -11,7 +11,7 @@ NixOS + Home Manager flake (`x86_64-linux`) for hosts `aevora` and `zephyrus` (s
 - `modules/system/` — Shared NixOS modules (`modules/system/default.nix` is the active import list).
 - `modules/home/` — Shared Home Manager modules (`modules/home/default.nix` is the active import list).
 - `modules/home/scripts/` — Custom CLI scripts: Bash (`git-setup` in `bash/`, via `pkgs.writeShellApplication`) and Python 3 (`python/*.py`, compiled + wrapped with runtime CLI deps in `default.nix`).
-- `nix/` — Host factory (`nix/lib/`), pure Nix checks (`nix/checks/{contracts,artifacts}/`, 26 fast + 3 heavy checks), and closure cache audit (`nix/cache/`).
+- `nix/` — Host factory (`nix/lib/`), pure Nix checks (`nix/checks/{contracts,artifacts}/`, 29 fast + 3 heavy checks), and closure cache audit (`nix/cache/`).
 - `pkgs/` & `overlays/` — Upstream package override manifest (`pkgs/manifest.nix`), lockfile (`pkgs/lock.json`), library/updater (`pkgs/{lib.nix,update.py}`), and `overlays/default.nix`.
 - `README.md` — Fresh install, first-boot setup, rebuild, checks, and `agenix` reinstallation guide for `nix-dots`.
 - `tests/` — Focused legacy eval/parser test suites (`agent-home-modules.nix`, `apparmor-profiles.nix`, `gaming.nix`, `security-hardening.nix`).
@@ -46,7 +46,7 @@ Global approved skills are managed declaratively in `modules/home/skills/approve
 ## Validation
 
 Run focused local checks on changed files (leave full host builds to live-ISO / VirtualBox testing):
-- **Flake & pure checks**: `nix flake check --no-build --no-write-lock-file` and `nix build --no-link --no-write-lock-file .#checks.x86_64-linux.<check>` (26 fast + 3 heavy checks in `nix/checks/default.nix`; never build full host toplevel derivations locally).
+- **Flake & pure checks**: `nix flake check --no-build --no-write-lock-file` and `nix build --no-link --no-write-lock-file .#checks.x86_64-linux.<check>` (29 fast + 3 heavy checks in `nix/checks/default.nix`; never build full host toplevel derivations locally).
 - **No local config-validator builds**: Do not run `nix build` on Home Manager config-file validator derivations (such as `noctalia/config.toml` or `luciole/config.toml` `checkConfig` derivations that pull large runtime closures); run only the format check (`alejandra --check`) and pure `--no-build` / `nix eval` checks.
 - **Nix syntax & eval**: `nix-instantiate --parse <file>` and scoped `nix eval --no-write-lock-file` where feasible.
 - **Formatting & linting**: Format only changed Nix files with `alejandra`; run `statix` and `deadnix` when available (ignore Statix's `{...}:` → `_:` warning).

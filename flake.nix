@@ -222,7 +222,11 @@
     papyrusPkg = pkgs.callPackage ./modules/home/hypr/papyrus {
       hyprland = hyprlandPkg;
     };
+    hyprswhkdPkg = pkgs.callPackage ./modules/home/hypr/hyprswhkd {
+      hyprland = hyprlandPkg;
+    };
     papyrusVisualTestsDir = ./modules/home/hypr/papyrus/tests;
+    hyprswhkdTestsDir = ./modules/home/hypr/hyprswhkd/tests;
     testPapyrusVisual = pkgs.writeShellApplication {
       name = "test-papyrus-visual";
       runtimeInputs = with pkgs; [
@@ -245,6 +249,29 @@
         export PAPYRUS_MAGICK_BIN="${pkgs.imagemagick}/bin/magick"
         export PKG_CONFIG_PATH="${pkgs.wayland.dev}/lib/pkgconfig:${pkgs.libdrm.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
         exec python3 "${papyrusVisualTestsDir}/run_headless_visual_tests.py" "$@"
+      '';
+    };
+    testHyprswhkdRuntime = pkgs.writeShellApplication {
+      name = "test-hyprswhkd-runtime";
+      runtimeInputs = with pkgs; [
+        gcc
+        pkg-config
+        python3
+        wayland-scanner
+      ];
+      text = ''
+        export HYPRSWHKD_SO="${hyprswhkdPkg}/lib/libhyprswhkd.so"
+        export HYPRSWHKD_BIN="${hyprswhkdPkg}/bin/hyprswhkd"
+        export PAPYRUS_SO="${papyrusPkg}/lib/libpapyrus.so"
+        export HYPRSWHKD_HYPRLAND_BIN="${hyprlandPkg}/bin/Hyprland"
+        export HYPRSWHKD_HYPRCTL_BIN="${hyprlandPkg}/bin/hyprctl"
+        export HYPRSWHKD_WAYLAND_PROTOCOLS_DIR="${pkgs.wayland-protocols}/share/wayland-protocols"
+        export HYPRSWHKD_WAYLAND_SCANNER_BIN="${pkgs.wayland-scanner}/bin/wayland-scanner"
+        export HYPRSWHKD_GCC_BIN="${pkgs.gcc}/bin/gcc"
+        export HYPRSWHKD_PKG_CONFIG_BIN="${pkgs.pkg-config}/bin/pkg-config"
+        export XKB_CONFIG_ROOT="${pkgs.xkeyboard_config}/share/X11/xkb"
+        export PKG_CONFIG_PATH="${pkgs.wayland.dev}/lib/pkgconfig:${pkgs.libdrm.dev}/lib/pkgconfig:${pkgs.libxkbcommon.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+        exec python3 "${hyprswhkdTestsDir}/run_headless_runtime_tests.py" "$@"
       '';
     };
   in {
@@ -305,6 +332,11 @@
           type = "app";
           program = "${testPapyrusVisual}/bin/test-papyrus-visual";
           meta.description = "Run the DRM-backed headless Wayland visual and runtime test suite for the Papyrus Hyprland plugin";
+        };
+        test-hyprswhkd-runtime = {
+          type = "app";
+          program = "${testHyprswhkdRuntime}/bin/test-hyprswhkd-runtime";
+          meta.description = "Run the isolated headless Wayland end-to-end runtime test suite for hyprswhkd and companion hyprswhkd CLI";
         };
       };
   };

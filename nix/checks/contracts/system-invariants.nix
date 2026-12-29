@@ -119,6 +119,12 @@
       && !(zephyrusHm.programs.noctalia.settings.shell ? launch_apps_custom_command)
       && (aevoraHm.systemd.user.services ? pyprland)
       && (zephyrusHm.systemd.user.services ? pyprland)
+      && (aevoraHm.systemd.user.services ? hyprswhkd)
+      && (zephyrusHm.systemd.user.services ? hyprswhkd)
+      && (aevoraHm.xdg.configFile ? "hyprswhkd/hyprswhkdrc")
+      && (zephyrusHm.xdg.configFile ? "hyprswhkd/hyprswhkdrc")
+      && lib.any (p: lib.hasPrefix "hyprswhkd" (p.name or "")) aevoraHm.home.packages
+      && lib.any (p: lib.hasPrefix "hyprswhkd" (p.name or "")) zephyrusHm.home.packages
       && aevoraHm.services.udiskie.enable == true
       && zephyrusHm.services.udiskie.enable == true
       && aevoraHm.services.network-manager-applet.enable == true

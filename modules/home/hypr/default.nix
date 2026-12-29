@@ -19,6 +19,7 @@ in {
     ./pyprland.nix
     ./rules.nix
     ./settings.nix
+    ./hyprswhkd.nix
     ./unified-dispatch.nix
     ./workspaces.nix
   ];
