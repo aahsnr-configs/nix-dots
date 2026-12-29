@@ -1,7 +1,7 @@
 # Pillar 2: Hyprland Lua syntax (`luac -p`) + Mock `hl.*` Lua VM Runtime Verifier.
 # Executes both aevora's and zephyrus's real generated `hyprland.lua` inside a sandboxed
-# Lua runtime to catch nil-derefs, bad helper calls, broken plugin config blocks (`papyrus` + `papyrus-tree`),
-# duplicate keybinds, and native `papyrus` bind/dispatch wiring in <1 second.
+# Lua runtime to catch nil-derefs, bad helper calls, broken plugin config blocks (`papyrus` + `papyrus-tree` + `leftscroll`),
+# duplicate keybinds, and native plugin bind/dispatch wiring in <1 second.
 {
   pkgs,
   aevoraHm,
@@ -31,10 +31,12 @@
     }
     local seen_binds = {}
     local bind_callbacks = {}
+    local bind_exec_cmds = {}
     local duplicate_binds = {}
     local current_submap = nil
     local registered_layouts = {}
     local layout_msgs = {}
+    local plugin_configs = {}
 
     local allowed_hl_roots = {
       animation = true,
@@ -102,11 +104,16 @@
               seen_binds[scoped_key] = (seen_binds[scoped_key] or 0) + 1
               if type(args[2]) == "function" then
                 bind_callbacks[scoped_key] = args[2]
+              elseif type(args[2]) == "table" and type(args[2].__exec_cmd) == "string" then
+                bind_exec_cmds[scoped_key] = args[2].__exec_cmd
               end
               if seen_binds[scoped_key] == 2 then
                 table.insert(duplicate_binds, scoped_key)
               end
             end
+          elseif path == "hl.dsp.exec_cmd" then
+            counts.other = counts.other + 1
+            return { __exec_cmd = tostring(args[1] or "") }
           elseif path == "hl.dsp.layout" then
             table.insert(layout_msgs, tostring(args[1] or ""))
             counts.other = counts.other + 1
@@ -119,6 +126,11 @@
             counts.plugins = counts.plugins + 1
           elseif path == "hl.config" then
             counts.configs = counts.configs + 1
+            if type(args[1]) == "table" and type(args[1].plugin) == "table" then
+              for k, v in pairs(args[1].plugin) do
+                plugin_configs[k] = v
+              end
+            end
           elseif path == "hl.env" then
             counts.envs = counts.envs + 1
           elseif path == "hl.monitor" then
@@ -164,8 +176,16 @@
       io.stderr:write("HYPRLAND_LUA_ERROR: expected >0 hl.config() calls in hyprland.lua\n")
       os.exit(1)
     end
-    if counts.plugins < 1 then
-      io.stderr:write("HYPRLAND_LUA_ERROR: expected >=1 hl.plugin.load() call (papyrus)\n")
+    if counts.plugins ~= 1 then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected exactly 1 hl.plugin.load() call (unified papyrus), got " .. tostring(counts.plugins) .. "\n")
+      os.exit(1)
+    end
+    if type(plugin_configs["papyrus"]) ~= "table" or type(plugin_configs["papyrus"].leftscroll) ~= "table" then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected unified plugin.papyrus config table with nested leftscroll block\n")
+      os.exit(1)
+    end
+    if plugin_configs["leftscroll"] ~= nil then
+      io.stderr:write("HYPRLAND_LUA_ERROR: unexpected top-level plugin.leftscroll config block (must be nested under plugin.papyrus.leftscroll)\n")
       os.exit(1)
     end
 
@@ -174,19 +194,45 @@
       os.exit(1)
     end
 
-    local function assert_near(actual, expected, eps, label)
-      if math.abs((actual or -999999) - expected) > (eps or 1.5) then
-        io.stderr:write(string.format(
-          "HYPRLAND_LUA_ASSERT_FAIL (%s): expected %.3f, got %s\n",
-          label, expected, tostring(actual)
-        ))
+    -- Verify Hyprland app binds use runapp (`--slice=app.slice --`), while Noctalia binds stay direct IPC.
+    for _, k in ipairs({
+      "SUPER + Return",
+      "guiapps::B",
+      "guiapps::F",
+      "guiapps::E",
+      "tuiapps::Y",
+      "tuiapps::B",
+      "tuiapps::E",
+      "tuiapps::H",
+    }) do
+      local cmd = bind_exec_cmds[k] or ""
+      if not cmd:find("runapp --slice=app.slice -- ", 1, true) then
+        io.stderr:write("HYPRLAND_LUA_ERROR: expected runapp launch for bind '" .. k .. "', got: " .. cmd .. "\n")
         os.exit(1)
       end
     end
+    for _, k in ipairs({
+      "SUPER + D",
+      "SUPER + X",
+      "noctalia_launchers::V",
+      "noctalia_launchers::W",
+      "noctalia_core::C",
+      "noctalia_misc::K",
+    }) do
+      local cmd = bind_exec_cmds[k] or ""
+      if not cmd:find("noctalia msg", 1, true) or cmd:find("runapp", 1, true) then
+        io.stderr:write("HYPRLAND_LUA_ERROR: expected direct Noctalia IPC (no runapp) for bind '" .. k .. "', got: " .. cmd .. "\n")
+        os.exit(1)
+      end
+    end
+    if not (bind_exec_cmds["noctalia_launchers::period"] or ""):find("hypr-command-launcher", 1, true) then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected hypr-command-launcher on noctalia_launchers::period\n")
+      os.exit(1)
+    end
 
-    -- Verify lua:leftscroll fallback stays intact AND no duplicate Lua papyrus layout exists.
-    if not registered_layouts["leftscroll"] then
-      io.stderr:write("HYPRLAND_LUA_ERROR: expected lua:leftscroll fallback layout to be registered\n")
+    -- Verify no stale Lua layouts remain registered (both papyrus and leftscroll are native C++ plugins).
+    if registered_layouts["leftscroll"] ~= nil then
+      io.stderr:write("HYPRLAND_LUA_ERROR: unexpected lua:leftscroll layout (leftscroll must be a native C++ plugin layout only)\n")
       os.exit(1)
     end
     if registered_layouts["papyrus"] ~= nil then
@@ -194,30 +240,7 @@
       os.exit(1)
     end
 
-    -- 1. leftscroll fallback sanity check
-    do
-      local leftscrollLayout = registered_layouts["leftscroll"]
-      local placed = {}
-      local targets = {}
-      for _, id in ipairs({ 101, 102 }) do
-        local win = {
-          stable_id = id,
-          address = "0x" .. tostring(id),
-          active = (id == 101),
-          workspace = { id = 10, visible = true, tiled_layout = "lua:leftscroll" },
-        }
-        table.insert(targets, {
-          window = win,
-          place = function(_, box) placed[id] = box end,
-        })
-      end
-      leftscrollLayout.recalculate({ area = { x = 0, y = 0, w = 1920, h = 1080 }, targets = targets })
-      assert_near(placed[101].x, 0, 1.0, "leftscroll col1 x")
-      assert_near(placed[101].w, 768, 1.0, "leftscroll col1 w")
-      assert_near(placed[102].x, 768, 1.0, "leftscroll col2 x")
-    end
-
-    -- 2. End-to-end native `papyrus` plugin & layoutmsg bind wiring verification
+    -- End-to-end native `papyrus` / `papyrus-tree` / `leftscroll` plugin & layoutmsg bind wiring verification
     do
       local plugin_calls = {}
       rawset(_G.hl, "plugin", {
@@ -377,18 +400,34 @@
         os.exit(1)
       end
 
-      -- Verify `lua:leftscroll` workspace (WS 10) dispatch independently.
+      -- Verify native `leftscroll` workspace (WS 10) dispatch & GPU overview/scale wiring independently.
+      plugin_calls = {}
       layout_msgs = {}
       rawset(_G.hl, "get_active_special_workspace", function() return nil end)
-      rawset(_G.hl, "get_active_workspace", function() return { id = 10, tiled_layout = "lua:leftscroll" } end)
+      rawset(_G.hl, "get_active_workspace", function() return { id = 10, tiled_layout = "leftscroll" } end)
       bind_callbacks["SUPER + left"]()
+      bind_callbacks["SUPER + SHIFT + left"]()
+      bind_callbacks["SUPER + SHIFT + up"]()
+      bind_callbacks["SUPER + CTRL + left"]()
       bind_callbacks["SUPER + C"]()
+      bind_callbacks["SUPER + SHIFT + C"]()
+      bind_callbacks["SUPER + R"]()
+      bind_callbacks["SUPER + ALT + R"]()
       bind_callbacks["SUPER + comma"]()
       bind_callbacks["SUPER + period"]()
+      bind_callbacks["SUPER + Tab"]()
+      bind_callbacks["SUPER + SHIFT + comma"]()
       local lm_ls = table.concat(layout_msgs, ",")
-      for _, tok in ipairs({ "focus l", "consume_or_expel", "consume", "expel" }) do
+      local pc_ls = table.concat(plugin_calls, ",")
+      for _, tok in ipairs({ "focus l", "movecol l", "movewin u", "resize -0.05", "consume_or_expel", "center", "resize +conf", "resize -conf", "consume", "expel" }) do
         if not lm_ls:find(tok, 1, true) then
-          io.stderr:write("HYPRLAND_LUA_ERROR: expected lua:leftscroll layoutmsg '" .. tok .. "' in: " .. lm_ls .. "\n")
+          io.stderr:write("HYPRLAND_LUA_ERROR: expected leftscroll layoutmsg '" .. tok .. "' in: " .. lm_ls .. "\n")
+          os.exit(1)
+        end
+      end
+      for _, tok in ipairs({ "overview:toggle", "scale:incr:-0.05" }) do
+        if not pc_ls:find(tok, 1, true) then
+          io.stderr:write("HYPRLAND_LUA_ERROR: expected leftscroll plugin call '" .. tok .. "' in: " .. pc_ls .. "\n")
           os.exit(1)
         end
       end

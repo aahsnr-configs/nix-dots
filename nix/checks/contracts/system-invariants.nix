@@ -104,6 +104,47 @@
       > 1;
     zephyrusXdgUserDirsClean = !(lib.hasInfix "XDG_XDG_" zephyrusHm.xdg.configFile."user-dirs.dirs".text);
     zephyrusNoOpencodeTuiWarning = !(lib.any (lib.hasInfix "programs.opencode.tui") zephyrusHm.warnings);
+    noStylixRiverWarning =
+      !(lib.any (lib.hasInfix "stylix.targets.river.enable") aevoraHm.warnings)
+      && !(lib.any (lib.hasInfix "stylix.targets.river.enable") zephyrusHm.warnings);
+    desktopSystemdOptionAAndRunapp =
+      aevoraHm.wayland.windowManager.hyprland.systemd.enable
+      == true
+      && zephyrusHm.wayland.windowManager.hyprland.systemd.enable == true
+      && aevoraHm.programs.noctalia.systemd.enable == true
+      && zephyrusHm.programs.noctalia.systemd.enable == true
+      && (aevoraHm.programs.noctalia.settings.shell.launch_apps_as_systemd_services or false) == true
+      && (zephyrusHm.programs.noctalia.settings.shell.launch_apps_as_systemd_services or false) == true
+      && !(aevoraHm.programs.noctalia.settings.shell ? launch_apps_custom_command)
+      && !(zephyrusHm.programs.noctalia.settings.shell ? launch_apps_custom_command)
+      && (aevoraHm.systemd.user.services ? pyprland)
+      && (zephyrusHm.systemd.user.services ? pyprland)
+      && aevoraHm.services.udiskie.enable == true
+      && zephyrusHm.services.udiskie.enable == true
+      && aevoraHm.services.network-manager-applet.enable == true
+      && zephyrusHm.services.network-manager-applet.enable == true
+      && lib.any (p: lib.hasPrefix "runapp" (p.name or "")) aevoraHm.home.packages
+      && lib.any (p: lib.hasPrefix "runapp" (p.name or "")) zephyrusHm.home.packages
+      && builtins.length (lib.splitString "hypr-sync-session-env" (
+        builtins.unsafeDiscardStringContext aevoraHm.xdg.configFile."hypr/hyprland.lua".text
+      ))
+      > 1
+      && builtins.length (lib.splitString "hypr-sync-session-env" (
+        builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hypr/hyprland.lua".text
+      ))
+      > 1
+      && builtins.length (lib.splitString "runapp --slice=app.slice -- " (
+        builtins.unsafeDiscardStringContext aevoraHm.xdg.configFile."hypr/hyprland.lua".text
+      ))
+      > 1
+      && builtins.length (lib.splitString "runapp --slice=app.slice -- " (
+        builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hypr/hyprland.lua".text
+      ))
+      > 1;
+    aevoraZshRebuildAliasScoped =
+      (aevoraHm.programs.zsh.shellAliases.nrs or "")
+      == "nixos-rebuild switch --sudo --flake ~/nix-dots#aevora"
+      && !(zephyrusHm.programs.zsh.shellAliases ? nrs);
     dotNameserversHaveSni = aevora.networking.nameservers != [] && builtins.all (lib.hasInfix "#") aevora.networking.nameservers;
     dotRoutingDomainGlobal = aevora.services.resolved.settings.Resolve.Domains == ["~."];
     resolvedDnssecUpstreamValidated = aevora.services.resolved.settings.Resolve.DNSSEC == "false";
@@ -179,9 +220,25 @@
     noDeadCudaKey =
       !(lib.any (lib.hasPrefix "cuda-maintainers.cachix.org-1:") aevoraKeys)
       && !(lib.any (lib.hasPrefix "cuda-maintainers.cachix.org-1:") zephyrusKeys);
+    cacheNixosPrioritized =
+      builtins.elem "https://cache.nixos.org?priority=35" aevoraSubs
+      && builtins.elem "https://cache.nixos.org?priority=35" zephyrusSubs;
+    noDuplicateDeterminateCache =
+      !(builtins.elem "https://install.determinate.systems" aevoraSubs)
+      && !(builtins.elem "https://install.determinate.systems" zephyrusSubs);
+    nixNetworkResilience =
+      aevora.nix.settings.connect-timeout
+      == 5
+      && aevora.nix.settings.stalled-download-timeout == 60
+      && aevora.nix.settings.filetransfer-retry-attempts == 3
+      && aevora.nix.settings.fallback == true
+      && zephyrus.nix.settings.connect-timeout == 5
+      && zephyrus.nix.settings.stalled-download-timeout == 60
+      && zephyrus.nix.settings.filetransfer-retry-attempts == 3
+      && zephyrus.nix.settings.fallback == true;
     lantianCachePresent =
-      builtins.elem "https://cache.lantian.pub/lantian" aevoraSubs
-      && builtins.elem "https://cache.lantian.pub/lantian" zephyrusSubs;
+      builtins.elem "https://cache.lantian.pub/lantian?priority=60" aevoraSubs
+      && builtins.elem "https://cache.lantian.pub/lantian?priority=60" zephyrusSubs;
     substitutersDeduplicated =
       builtins.length aevoraSubs
       == builtins.length (lib.unique aevoraSubs)
