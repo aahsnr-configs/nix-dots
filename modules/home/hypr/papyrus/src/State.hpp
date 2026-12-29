@@ -306,6 +306,18 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         Vector2D        lastPos   = {0.0, 0.0};
     };
 
+    struct SVerticalScrollState {
+        bool                                  active      = false;
+        bool                                  held        = false;
+        int                                   dir         = 0; // -1 = Up, +1 = Down
+        uint32_t                              heldKeycode = 0;
+        PHLWORKSPACEREF                       ws;
+        MONITORID                             monitorId   = MONITOR_INVALID;
+        double                                velocityPx  = 0.0; // signed px/sec
+        double                                remTargetPx = 0.0; // remaining smooth tap glide distance
+        std::chrono::steady_clock::time_point lastTick{};
+    };
+
     struct SClickTracker {
         PHLWINDOWREF                          lastWindow;
         std::chrono::steady_clock::time_point lastClickTime{};
@@ -339,6 +351,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         SP<Config::Values::CBoolValue>   alignResetAuto;
         SP<Config::Values::CBoolValue>   cycleSizeWrap;
         SP<Config::Values::CBoolValue>   wrapFocus;
+        SP<Config::Values::CFloatValue>  verticalScrollStep;
+        SP<Config::Values::CFloatValue>  verticalScrollSpeed;
         SP<Config::Values::CBoolValue>   notifications;
         SP<Config::Values::CFloatValue>  padding;
         SP<Config::Values::CBoolValue>   exitOnClick;
@@ -435,6 +449,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         SWorkspaceGridState                                  grid;
         SJumpState                                           jump;
         SPanDragState                                        pan;
+        SVerticalScrollState                                 vscroll;
+        std::string                                          activeSubmap;
         SClickTracker                                        clickTracker;
         std::unordered_set<uint32_t>                         swallowedButtons;
         std::unordered_map<uint32_t, SForwardedButtonOwner>  forwardedButtonOwners;
@@ -473,6 +489,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         CFunctionHook* hkDamageSurface                    = nullptr;
         CFunctionHook* hkMatchesPendingResize             = nullptr;
         CFunctionHook* hkDrawTransformedWindow            = nullptr;
+        CFunctionHook* hkRenderRectWithBlur               = nullptr;
+        CFunctionHook* hkRenderTextureWithBlur            = nullptr;
 
         // Event bus listeners.
         CHyprSignalListener onRenderPreChecks;
@@ -481,6 +499,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         CHyprSignalListener onMouseButton;
         CHyprSignalListener onMouseAxis;
         CHyprSignalListener onKeyboardKey;
+        CHyprSignalListener onSubmap;
         CHyprSignalListener onWindowActive;
         CHyprSignalListener onWindowDestroy;
         CHyprSignalListener onWindowClose;
@@ -554,6 +573,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     void                         releaseGridFramebuffers();
     void                         releaseAllForwardedButtons();
     void                         resetPanState();
+    void                         resetVerticalScrollState();
+    void                         triggerSmoothVerticalScrollStep(const PHLWORKSPACE& ws, bool down, bool visibleOnly = false);
     bool                         isWindowInActiveTrail(uint64_t sid);
     void                         warpCursorToPoint(const Vector2D& target, bool force = false);
     void                         warpCursorToWindow(const PHLWINDOW& w, bool force = false);

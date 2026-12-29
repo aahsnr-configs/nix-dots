@@ -531,6 +531,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             c.cycleSizeWrap = g_state.cfg.cycleSizeWrap->value();
         if (g_state.cfg.wrapFocus)
             c.wrapFocus = g_state.cfg.wrapFocus->value();
+        if (g_state.cfg.verticalScrollStep)
+            c.verticalScrollStep = std::clamp(sc<double>(g_state.cfg.verticalScrollStep->value()), 0.05, 1.0);
+        if (g_state.cfg.verticalScrollSpeed)
+            c.verticalScrollSpeed = std::clamp(sc<double>(g_state.cfg.verticalScrollSpeed->value()), 0.15, 3.0);
 
         // Integrated hy3 tree, tab bar & autotile config
         if (g_state.cfg.nodeCollapsePolicy) {
@@ -756,6 +760,59 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         g_state.pan.ws.reset();
     }
 
+    void resetVerticalScrollState() {
+        g_state.vscroll = {};
+    }
+
+    void triggerSmoothVerticalScrollStep(const PHLWORKSPACE& ws, bool down, bool visibleOnly) {
+        (void)visibleOnly;
+        auto* algo = findAlgoForWorkspace(ws);
+        if (!algo || algo->model().isTreeMode() || algo->model().transposed)
+            return;
+
+        const SRect area = algo->workAreaRect();
+        if (area.h <= 1.0)
+            return;
+
+        if (!algo->model().hasScrollableVerticalStack(area.h)) {
+            algo->applyVerticalScrollDelta(down ? 1.0 : -1.0, /*allowWrap=*/true, /*instantWarp=*/false);
+            return;
+        }
+
+        const auto [curOff, maxOffY] = algo->model().activeVerticalScrollBounds(area.h);
+        if ((down && curOff >= maxOffY - 1.0) || (!down && curOff <= 1.0)) {
+            resetVerticalScrollState();
+            algo->applyVerticalScrollDelta(down ? 1.0 : -1.0, /*allowWrap=*/true, /*instantWarp=*/false);
+            return;
+        }
+
+        const double stepFrac = g_state.cfg.verticalScrollStep ? std::clamp(sc<double>(g_state.cfg.verticalScrollStep->value()), 0.05, 1.0) : 0.25;
+        const double stepPx   = std::max(24.0, area.h * stepFrac);
+        const auto   mon      = ws ? (ws->m_monitor.lock() ? ws->m_monitor.lock() : activeMonitor()) : activeMonitor();
+
+        static auto PANIMENABLED = CConfigValue<Config::INTEGER>("animations:enabled");
+        if (!mon || (PANIMENABLED.good() && *PANIMENABLED == 0)) {
+            resetVerticalScrollState();
+            algo->applyVerticalScrollDelta(down ? stepPx : -stepPx, /*allowWrap=*/true, /*instantWarp=*/true);
+            return;
+        }
+
+        const int dir = down ? 1 : -1;
+        auto&     vs  = g_state.vscroll;
+        if (!vs.active || vs.ws.lock() != ws || vs.dir != dir) {
+            vs.velocityPx  = 0.0;
+            vs.remTargetPx = 0.0;
+            vs.lastTick    = {};
+        }
+        vs.active    = true;
+        vs.held      = false;
+        vs.dir       = dir;
+        vs.ws        = ws;
+        vs.monitorId = mon->m_id;
+        vs.remTargetPx += sc<double>(dir) * stepPx;
+        mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CLIENT_UNKNOWN);
+    }
+
     // --- Integrated hy3 commands ---
     bool cmdMakeGroup(const std::string& layout, bool toggle, eEphemeralArg ephArg, CPapyrusAlgorithm* targetAlgo) {
         if (!targetAlgo && isFocusedWindowFloating())
@@ -878,7 +935,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         const auto activeW = Desktop::focusState()->window();
         if (!activeW || !activeW->mapped())
             return;
-        if (activeW->isFloating() || activeW->onSpecialWorkspace() || Fullscreen::controller()->isFullscreen(activeW)) {
+        if (activeW->isFloating() || windowOnSpecialWorkspace(activeW) || Fullscreen::controller()->isFullscreen(activeW)) {
             activeW->sendClose();
             return;
         }
@@ -911,7 +968,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return false;
 
         std::vector<PHLWINDOW> candidates;
-        if (activeW->isFloating() || activeW->onSpecialWorkspace() || Fullscreen::controller()->isFullscreen(activeW)) {
+        if (activeW->isFloating() || windowOnSpecialWorkspace(activeW) || Fullscreen::controller()->isFullscreen(activeW)) {
             candidates.push_back(activeW);
         } else if (auto* algo = findAlgoForWorkspace(originWs)) {
             for (uint64_t sid : algo->model().collectActiveNodeWindows()) {
@@ -1079,6 +1136,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         releaseAllForwardedButtons();
         resetPanState();
+        resetVerticalScrollState();
         g_state.clickTracker = {};
 
         // Cleanly dismiss opposing jump mode unless cmdJump itself is auto-opening overview right now.
@@ -1126,6 +1184,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         releaseAllForwardedButtons();
         resetPanState();
+        resetVerticalScrollState();
         g_state.clickTracker = {};
 
         // Cleanly dismiss opposing jump mode unless cmdJump itself is auto-opening grid right now.
@@ -1411,6 +1470,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         Papyrus::g_state.onMonitorRemoved.reset();
         Papyrus::g_state.onMonitorDestroy.reset();
         Papyrus::g_state.onConfigReloaded.reset();
+        Papyrus::g_state.onSubmap.reset();
 
         if (hooksInput)
             Papyrus::removeInputHooks();
@@ -1437,23 +1497,25 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     cfg.defaultHeight     = makeShared<Config::Values::CFloatValue>("plugin:papyrus:default_height", "Default stacked vertical height fraction", 1.0f, Config::Values::SFloatValueOptions{.min = 0.15f, .max = 1.0f});
     cfg.widths            = makeShared<Config::Values::CStringValue>("plugin:papyrus:widths", "CSV column width presets", "0.333,0.43,0.5,0.667,0.8,1.0");
     cfg.heights           = makeShared<Config::Values::CStringValue>("plugin:papyrus:heights", "CSV vertical window height presets", "0.333,0.5,0.667,0.8,1.0");
-    cfg.centerHorizIfFits = makeShared<Config::Values::CBoolValue>("plugin:papyrus:center_horizontal_if_fits", "Center horizontal strip when it fits in viewport", true);
-    cfg.centerVertIfFits  = makeShared<Config::Values::CBoolValue>("plugin:papyrus:center_vertical_if_fits", "Center vertical strip when it fits in viewport", true);
-    cfg.maximizeIfSingle  = makeShared<Config::Values::CBoolValue>("plugin:papyrus:maximize_if_single", "Maximize solo window to 1.0 width", false);
-    cfg.alignResetAuto    = makeShared<Config::Values::CBoolValue>("plugin:papyrus:align_reset_auto", "Reset sticky alignment on focus change", true);
-    cfg.cycleSizeWrap     = makeShared<Config::Values::CBoolValue>("plugin:papyrus:cycle_size_wrap", "Wrap cycle_size across preset ends", true);
-    cfg.wrapFocus         = makeShared<Config::Values::CBoolValue>("plugin:papyrus:wrap_focus", "Wrap focus across strip ends", false);
+    cfg.centerHorizIfFits  = makeShared<Config::Values::CBoolValue>("plugin:papyrus:center_horizontal_if_fits", "Center horizontal strip when it fits in viewport", false);
+    cfg.centerVertIfFits   = makeShared<Config::Values::CBoolValue>("plugin:papyrus:center_vertical_if_fits", "Center vertical strip when it fits in viewport", false);
+    cfg.maximizeIfSingle   = makeShared<Config::Values::CBoolValue>("plugin:papyrus:maximize_if_single", "Maximize solo window to 1.0 width", false);
+    cfg.alignResetAuto     = makeShared<Config::Values::CBoolValue>("plugin:papyrus:align_reset_auto", "Reset sticky alignment on focus change", true);
+    cfg.cycleSizeWrap      = makeShared<Config::Values::CBoolValue>("plugin:papyrus:cycle_size_wrap", "Wrap cycle_size across preset ends", true);
+    cfg.wrapFocus          = makeShared<Config::Values::CBoolValue>("plugin:papyrus:wrap_focus", "Wrap focus across strip ends", false);
+    cfg.verticalScrollStep  = makeShared<Config::Values::CFloatValue>("plugin:papyrus:vertical_scroll_step", "Vertical stack smooth glide step fraction of viewport height", 0.25f, Config::Values::SFloatValueOptions{.min = 0.05f, .max = 1.0f});
+    cfg.verticalScrollSpeed = makeShared<Config::Values::CFloatValue>("plugin:papyrus:vertical_scroll_speed", "Continuous vertical stack hold scroll speed (viewport heights per second)", 0.85f, Config::Values::SFloatValueOptions{.min = 0.15f, .max = 3.0f});
     cfg.notifications     = makeShared<Config::Values::CBoolValue>("plugin:papyrus:notifications", "Show concise HUD notifications", true);
     cfg.padding           = makeShared<Config::Values::CFloatValue>("plugin:papyrus:padding", "Overview outer padding fraction", 0.04f, Config::Values::SFloatValueOptions{.min = 0.0f, .max = 0.25f});
     cfg.exitOnClick       = makeShared<Config::Values::CBoolValue>("plugin:papyrus:exit_on_click", "Exit overview immediately on single click", false);
     cfg.animSpeed         = makeShared<Config::Values::CFloatValue>("plugin:papyrus:anim_speed", "Overview zoom animation speed (higher = snappier)", 24.0f, Config::Values::SFloatValueOptions{.min = 2.0f, .max = 100.0f});
-    cfg.showIndicators    = makeShared<Config::Values::CBoolValue>("plugin:papyrus:show_indicators", "Render insertion edge bar, selection highlight, and trailmark dots", true);
+    cfg.showIndicators    = makeShared<Config::Values::CBoolValue>("plugin:papyrus:show_indicators", "Render top indicator bar, selection highlight, and trailmark dots", true);
     cfg.jumpKeys          = makeShared<Config::Values::CStringValue>("plugin:papyrus:jump_labels_keys", "Alphabet for on-canvas jump labels", "asdfghjklqwertyuiopzxcvbnm");
     cfg.jumpFont          = makeShared<Config::Values::CStringValue>("plugin:papyrus:jump_font", "Font family for jump badges and workspace headers", "Sans");
     cfg.jumpBgColor       = makeShared<Config::Values::CColorValue>("plugin:papyrus:jump_bg_color", "Jump badge background ARGB color", 0xEE181926);
     cfg.jumpFgColor       = makeShared<Config::Values::CColorValue>("plugin:papyrus:jump_fg_color", "Jump badge text ARGB color", 0xFFCAD3F5);
     cfg.jumpBorderColor   = makeShared<Config::Values::CColorValue>("plugin:papyrus:jump_border_color", "Jump badge border ARGB color", 0xFF8AADF4);
-    cfg.indicatorColor    = makeShared<Config::Values::CColorValue>("plugin:papyrus:indicator_color", "Insertion edge indicator ARGB color", 0xEE8AADF4);
+    cfg.indicatorColor    = makeShared<Config::Values::CColorValue>("plugin:papyrus:indicator_color", "Top indicator bar ARGB color", 0xEE8AADF4);
     cfg.selectionColor    = makeShared<Config::Values::CColorValue>("plugin:papyrus:selection_color", "Selected window border highlight ARGB color", 0xFFC6A0F6);
     cfg.trailmarkColor    = makeShared<Config::Values::CColorValue>("plugin:papyrus:trailmark_color", "Trailmark corner dot ARGB color", 0xFFA6DA95);
 
@@ -1526,6 +1588,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     regCfg(cfg.alignResetAuto);
     regCfg(cfg.cycleSizeWrap);
     regCfg(cfg.wrapFocus);
+    regCfg(cfg.verticalScrollStep);
+    regCfg(cfg.verticalScrollSpeed);
     regCfg(cfg.notifications);
     regCfg(cfg.padding);
     regCfg(cfg.exitOnClick);
@@ -1625,6 +1689,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     }
 
     // Lifecycle & focus listeners.
+    Papyrus::g_state.onSubmap = Event::bus()->m_events.keybinds.submap.listen([](const std::string& submap) {
+        Papyrus::g_state.activeSubmap = submap;
+        if (!submap.empty())
+            Papyrus::resetVerticalScrollState();
+    });
+
     Papyrus::g_state.onWindowActive = Event::bus()->m_events.window.active.listen([](PHLWINDOW w, Desktop::eFocusReason reason) {
         if (!w || !w->mapped())
             return;
@@ -1662,6 +1732,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             Papyrus::g_state.windowScales.erase(sid);
             Papyrus::g_state.managedHiddenWindows.erase(sid);
             Papyrus::g_state.workflow.onWindowDestroyed(sid);
+            if (Papyrus::g_state.vscroll.active && Papyrus::g_state.vscroll.ws.lock() == w->m_workspace)
+                Papyrus::resetVerticalScrollState();
         }
         Papyrus::pruneDeadWorkflowIds();
         if (Papyrus::g_state.grid.active) {
@@ -1686,6 +1758,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             }
             if (Papyrus::g_state.pan.active && Papyrus::hasWeakRef(Papyrus::g_state.pan.ws) && Papyrus::g_state.pan.ws == wsRef)
                 Papyrus::resetPanState();
+            if (Papyrus::g_state.vscroll.active && Papyrus::hasWeakRef(Papyrus::g_state.vscroll.ws) && Papyrus::g_state.vscroll.ws == wsRef)
+                Papyrus::resetVerticalScrollState();
         }
         if (Papyrus::g_state.grid.active) {
             Papyrus::markGridDirty(true);
@@ -1702,6 +1776,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             Papyrus::resetGridState(false);
         if (Papyrus::g_state.pan.active && Papyrus::g_state.pan.monitorId == mon->m_id)
             Papyrus::resetPanState();
+        if (Papyrus::g_state.vscroll.active && Papyrus::g_state.vscroll.monitorId == mon->m_id)
+            Papyrus::resetVerticalScrollState();
         Papyrus::g_state.cleanupFrames.erase(mon->m_id);
         Papyrus::g_state.monitorDirty.erase(mon->m_id);
     };
@@ -1744,6 +1820,8 @@ APICALL EXPORT void PLUGIN_EXIT() {
     // 1. Release any held forwarded pointer buttons and cancel all interactive views/modes.
     Papyrus::releaseAllForwardedButtons();
     Papyrus::resetPanState();
+    Papyrus::resetVerticalScrollState();
+    Papyrus::g_state.activeSubmap.clear();
     Papyrus::cancelJump(false);
     Papyrus::resetGridState(false);
     Papyrus::g_state.workspaces.clear();
@@ -1761,6 +1839,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
     Papyrus::g_state.onMonitorRemoved.reset();
     Papyrus::g_state.onMonitorDestroy.reset();
     Papyrus::g_state.onConfigReloaded.reset();
+    Papyrus::g_state.onSubmap.reset();
     Papyrus::removeInputHooks();
     Papyrus::removeRenderHooks();
 

@@ -49,31 +49,33 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         eInsertPos insertPos             = eInsertPos::After;
         eFitPolicy fitPolicy             = eFitPolicy::NoFit;
         bool       focusOnOpen           = true;
-        bool       centerHoriz           = true;
-        bool       centerVert            = true;
+        bool       centerHoriz           = false;
+        bool       centerVert            = false;
         bool       centerHorizOverridden = false;
         bool       centerVertOverridden  = false;
     };
 
     struct SModelConfig {
-        double              defaultWidth      = 0.43;
-        double              defaultHeight     = 1.0;
-        double              minWidth          = 0.1;
-        double              maxWidth          = 1.0;
-        double              minHeight         = 0.15;
-        double              maxHeight         = 1.0;
-        double              sizeStep          = 0.05;
-        double              maxPinnedFrac     = 0.7;
-        double              fallbackGaps      = 4.0;
-        bool                centerHorizIfFits = true;
-        bool                centerVertIfFits  = true;
-        bool                maximizeIfSingle  = false;
-        bool                alignResetAuto    = true;
-        bool                cycleSizeWrap     = true;
-        bool                wrapFocus         = false;
-        size_t              focusRingLimit    = 32;
-        std::vector<double> widths            = {0.333, 0.43, 0.5, 0.667, 0.8, 1.0};
-        std::vector<double> heights           = {0.333, 0.5, 0.667, 0.8, 1.0};
+        double              defaultWidth       = 0.43;
+        double              defaultHeight      = 1.0;
+        double              minWidth           = 0.1;
+        double              maxWidth           = 1.0;
+        double              minHeight          = 0.15;
+        double              maxHeight          = 1.0;
+        double              sizeStep            = 0.05;
+        double              verticalScrollStep  = 0.25;
+        double              verticalScrollSpeed = 0.85;
+        double              maxPinnedFrac      = 0.7;
+        double              fallbackGaps       = 4.0;
+        bool                centerHorizIfFits  = false;
+        bool                centerVertIfFits   = false;
+        bool                maximizeIfSingle   = false;
+        bool                alignResetAuto     = true;
+        bool                cycleSizeWrap      = true;
+        bool                wrapFocus          = false;
+        size_t              focusRingLimit     = 32;
+        std::vector<double> widths             = {0.333, 0.43, 0.5, 0.667, 0.8, 1.0};
+        std::vector<double> heights            = {0.333, 0.5, 0.667, 0.8, 1.0};
         STreeConfig         tree;
     };
 
@@ -105,13 +107,21 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
     struct SStrip {
         std::vector<SWindowSlot> windows;
-        double                   width    = 0.43;
-        size_t                   focusIdx = 0;
-        double                   offsetY  = 0.0;
-        eAlign                   alignY   = eAlign::Auto;
-        ePin                     pin      = ePin::None;
+        double                   width         = 0.43;
+        size_t                   focusIdx      = 0;
+        double                   offsetY       = 0.0;
+        bool                     manualOffsetY = false;
+        eAlign                   alignY        = eAlign::Auto;
+        ePin                     pin           = ePin::None;
         std::optional<double>    savedToggleW;
         std::optional<SFitState> savedFitV;
+    };
+
+    struct SVerticalScrollResult {
+        bool                    movedCamera = false;
+        bool                    wrapped     = false;
+        bool                    hitEdge     = false;
+        std::optional<uint64_t> focusedId;
     };
 
     struct SSpaceSnapshot {
@@ -230,6 +240,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         SRect                                    predictNextSize(const SRect& workArea) const;
 
         std::optional<uint64_t>                  focusDir(const std::string& dir, bool visibleOnly = false);
+        bool                                     hasScrollableVerticalStack(double areaH) const;
+        bool                                     hasInnerVerticalSplitStep(bool down, bool visibleOnly = false) const;
+        std::pair<double, double>                activeVerticalScrollBounds(double areaH) const;
+        void                                     clearActiveManualOffsetY();
+        SVerticalScrollResult                    scrollVerticalDelta(double deltaPx, double areaH, bool allowWrap = false, bool visibleOnly = false);
+        SVerticalScrollResult                    scrollVerticalStep(bool down, double areaW, double areaH, bool visibleOnly = false);
+        std::optional<uint64_t>                  focusVerticalWrapped(bool down, bool visibleOnly = false);
         void                                     moveDir(const std::string& dir, bool nomode = false, bool once = false, bool visibleOnly = false);
         void                                     swapWindows(uint64_t a, uint64_t b);
         void                                     admit(int offset);

@@ -231,7 +231,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         recalculate();
     }
 
-    void CPapyrusAlgorithm::applyPlacements(bool syncTargets, bool buildTabBars) {
+    void CPapyrusAlgorithm::applyPlacements(bool syncTargets, bool buildTabBars, bool instantWarp) {
         ensureRegistered();
         if (syncTargets)
             syncTargetsFromSpace();
@@ -290,6 +290,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 };
 #endif
                 t->setPositionGlobal(tbox);
+                if (instantWarp && !m_model.isTreeMode()) {
+                    if (const auto loc = m_model.findWindow(sid); loc && loc->first == m_model.focusedStrip)
+                        t->warpPositionSize();
+                }
             }
         }
     }
@@ -403,6 +407,19 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         recalculate();
     }
 
+    SVerticalScrollResult CPapyrusAlgorithm::applyVerticalScrollDelta(double deltaPx, bool allowWrap, bool instantWarp) {
+        ensureRegistered();
+        const SRect area = workAreaRect();
+        const auto  res  = m_model.scrollVerticalDelta(deltaPx, area.h, allowWrap, false);
+        if (res.movedCamera || res.focusedId.has_value()) {
+            applyPlacements(false, true, instantWarp && !res.wrapped);
+            if (res.focusedId.has_value())
+                focusWindowById(*res.focusedId, false);
+            damageActiveMonitor();
+        }
+        return res;
+    }
+
     Config::ErrorResult CPapyrusAlgorithm::layoutMsg(const std::string_view& sv) {
         ensureRegistered();
         syncTargetsFromSpace();
@@ -464,6 +481,26 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     visibleOnly = true;
                 else if (toks[i] == "warp")
                     warp = true;
+            }
+            if (!m_model.isTreeMode() && !m_model.transposed && (dir == "u" || dir == "d")) {
+                if (isWorkspaceCameraHeld(ws)) {
+                    if (auto sid = m_model.focusVerticalWrapped(dir == "d", visibleOnly)) {
+                        applyPlacements(false, true);
+                        focusWindowById(*sid, warp);
+                        damageActiveMonitor();
+                    }
+                } else if (m_model.hasScrollableVerticalStack(area.h) && !m_model.hasInnerVerticalSplitStep(dir == "d", visibleOnly)) {
+                    triggerSmoothVerticalScrollStep(ws, dir == "d", visibleOnly);
+                } else {
+                    const auto res = m_model.scrollVerticalStep(dir == "d", area.w, area.h, visibleOnly);
+                    if (res.movedCamera || res.focusedId.has_value()) {
+                        applyPlacements(false, true);
+                        if (res.focusedId.has_value())
+                            focusWindowById(*res.focusedId, warp);
+                        damageActiveMonitor();
+                    }
+                }
+                return {};
             }
             if (auto sid = m_model.focusDir(dir, visibleOnly)) {
                 applyPlacements(false, true);

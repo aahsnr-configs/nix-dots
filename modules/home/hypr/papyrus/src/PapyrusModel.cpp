@@ -614,6 +614,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (st.windows.size() == 1) {
                 st.windows[0].height = 1.0;
                 st.offsetY           = 0.0;
+                st.manualOffsetY     = false;
             } else if (st.windows.size() > 1) {
                 std::vector<double> hs;
                 for (const auto& w : st.windows)
@@ -621,7 +622,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 const auto res = rescaleValues(hs, cfg.minHeight, cfg.maxHeight, equal);
                 for (size_t j = 0; j < st.windows.size(); ++j)
                     st.windows[j].height = res[j];
-                st.offsetY = 0.0;
+                st.offsetY       = 0.0;
+                st.manualOffsetY = false;
             }
         }
     }
@@ -679,6 +681,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             size_t pos = std::min(*forcedRow, st.windows.size());
             st.windows.insert(st.windows.begin() + static_cast<std::ptrdiff_t>(pos), SWindowSlot(id, clampVal(cfg.defaultHeight, cfg.minHeight, cfg.maxHeight), std::nullopt));
             st.savedFitV.reset();
+            st.manualOffsetY = false;
             if (mode.focusOnOpen) {
                 focusedStrip = *forcedStrip;
                 st.focusIdx  = pos;
@@ -698,7 +701,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             cur.windows.insert(cur.windows.begin() + static_cast<std::ptrdiff_t>(pos), SWindowSlot(id, clampVal(cfg.defaultHeight, cfg.minHeight, cfg.maxHeight), std::nullopt));
             cur.savedFitV.reset();
             if (mode.focusOnOpen) {
-                cur.focusIdx = pos;
+                cur.manualOffsetY = false;
+                cur.focusIdx      = pos;
                 if (cfg.alignResetAuto)
                     cur.alignY = eAlign::Auto;
             } else if (pos <= cur.focusIdx) {
@@ -763,6 +767,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         const size_t si   = loc->first;
         const size_t wi   = loc->second;
         auto&        st   = strips[si];
+        st.manualOffsetY  = false;
         auto&        slot = st.windows[wi];
         slot.tree.removeWindow(id, cfg.tree);
         slot.syncId();
@@ -924,7 +929,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 const double h = clampVal(1.0 / static_cast<double>(st.windows.size()), cfg.minHeight, cfg.maxHeight);
                 for (auto& sl : st.windows)
                     sl.height = h;
-                st.offsetY = 0.0;
+                st.offsetY       = 0.0;
+                st.manualOffsetY = false;
                 return true;
             }
             return false;
@@ -936,7 +942,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 const double h = clampVal(1.0 / static_cast<double>(st.windows.size()), cfg.minHeight, cfg.maxHeight);
                 for (auto& sl : st.windows)
                     sl.height = h;
-                st.offsetY = 0.0;
+                st.offsetY       = 0.0;
+                st.manualOffsetY = false;
             }
         }
         auto [first, after] = unpinnedBounds();
@@ -1133,7 +1140,21 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             st.focusIdx              = std::min(st.focusIdx, st.windows.size() - 1);
             const auto [tapeY, posY] = stripSecondaryMetrics(st, areaSec);
             const auto& focY         = posY[st.focusIdx];
-            st.offsetY               = solveCamera1D(st.offsetY, tapeY, areaSec, focY.pos, focY.span, st.alignY, mode.centerVert, locked, secGap);
+            if (tapeY <= areaSec + 1.0) {
+                st.manualOffsetY = false;
+                st.offsetY       = solveCamera1D(st.offsetY, tapeY, areaSec, focY.pos, focY.span, st.alignY, mode.centerVert, locked, secGap);
+            } else if (st.manualOffsetY && !locked) {
+                const double maxOffY = std::max(0.0, tapeY - areaSec);
+                st.offsetY           = clampVal(st.offsetY, 0.0, maxOffY);
+                const double visTop  = std::max(st.offsetY, focY.pos);
+                const double visBot  = std::min(st.offsetY + areaSec, focY.pos + focY.span);
+                if (visBot - visTop < 16.0) {
+                    st.manualOffsetY = false;
+                    st.offsetY       = solveCamera1D(st.offsetY, tapeY, areaSec, focY.pos, focY.span, st.alignY, mode.centerVert, false, secGap);
+                }
+            } else {
+                st.offsetY = solveCamera1D(st.offsetY, tapeY, areaSec, focY.pos, focY.span, st.alignY, mode.centerVert, locked, secGap);
+            }
         }
 
         const size_t totalVis = part.pinnedStart.size() + part.unpinned.size() + part.pinnedEnd.size();
@@ -1378,7 +1399,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                             oldT->clearRaisedFocus();
                         if (cfg.alignResetAuto)
                             st.alignY = eAlign::Auto;
-                        st.focusIdx = static_cast<size_t>(nxt);
+                        st.manualOffsetY = false;
+                        st.focusIdx      = static_cast<size_t>(nxt);
                         st.windows[st.focusIdx].tree.focusFromEntryEdge(dir);
                         st.windows[st.focusIdx].syncId();
                         moved = true;
@@ -1392,6 +1414,238 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         if (id)
             pushFocusRing(*id);
         return id;
+    }
+
+    std::optional<uint64_t> CPapyrusModel::focusVerticalWrapped(bool down, bool visibleOnly) {
+        if (isTreeMode() || strips.empty())
+            return std::nullopt;
+        const std::string dir         = down ? "d" : "u";
+        const auto        prevFocused = focusedWindowId();
+
+        if (CPapyrusTree* t = activeTree()) {
+            if (auto inner = t->moveFocus(dir, visibleOnly); inner.has_value()) {
+                syncActiveSlotId();
+                pushFocusRing(*inner);
+                return inner;
+            }
+        }
+
+        auto&     st = strips[std::min(focusedStrip, strips.size() - 1)];
+        const int n  = static_cast<int>(st.windows.size());
+        if (n <= 1)
+            return std::nullopt;
+
+        const int step = down ? 1 : -1;
+        const int nxt  = ((static_cast<int>(st.focusIdx) + step) % n + n) % n;
+        if (static_cast<size_t>(nxt) == st.focusIdx)
+            return std::nullopt;
+
+        if (CPapyrusTree* oldT = activeTree())
+            oldT->clearRaisedFocus();
+        if (cfg.alignResetAuto)
+            st.alignY = eAlign::Auto;
+        st.manualOffsetY = false;
+        st.focusIdx      = static_cast<size_t>(nxt);
+        st.windows[st.focusIdx].tree.focusFromEntryEdge(dir);
+        st.windows[st.focusIdx].syncId();
+        auto id = focusedWindowId();
+        if (id == prevFocused)
+            return std::nullopt;
+        if (id)
+            pushFocusRing(*id);
+        return id;
+    }
+
+    bool CPapyrusModel::hasScrollableVerticalStack(double areaH) const {
+        if (isTreeMode() || transposed || strips.empty() || areaH <= 1.0)
+            return false;
+        const auto& st = strips[std::min(focusedStrip, strips.size() - 1)];
+        if (st.windows.size() <= 1)
+            return false;
+        const auto [tapeY, _] = stripSecondaryMetrics(st, areaH);
+        return (tapeY - areaH) > 1.0;
+    }
+
+    bool CPapyrusModel::hasInnerVerticalSplitStep(bool down, bool visibleOnly) const {
+        const CPapyrusTree* t = activeTreeConst();
+        if (!t || t->isSingleBareWindow())
+            return false;
+        const SNode* cur = t->activeNode();
+        if (!cur)
+            return false;
+        (void)visibleOnly;
+        for (const SNode* p = cur->parent; p != nullptr; cur = p, p = p->parent) {
+            if (p->layout != eGroupLayout::SplitV || p->children.size() <= 1)
+                continue;
+            for (size_t i = 0; i < p->children.size(); ++i) {
+                if (p->children[i].get() == cur) {
+                    if (down ? (i + 1 < p->children.size()) : (i > 0))
+                        return true;
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+
+    std::pair<double, double> CPapyrusModel::activeVerticalScrollBounds(double areaH) const {
+        if (!hasScrollableVerticalStack(areaH))
+            return {0.0, 0.0};
+        const auto& st        = strips[std::min(focusedStrip, strips.size() - 1)];
+        const auto [tapeY, _] = stripSecondaryMetrics(st, areaH);
+        const double maxOffY  = std::max(0.0, tapeY - areaH);
+        return {clampVal(st.offsetY, 0.0, maxOffY), maxOffY};
+    }
+
+    void CPapyrusModel::clearActiveManualOffsetY() {
+        if (isTreeMode() || strips.empty())
+            return;
+        strips[std::min(focusedStrip, strips.size() - 1)].manualOffsetY = false;
+    }
+
+    SVerticalScrollResult CPapyrusModel::scrollVerticalDelta(double deltaPx, double areaH, bool allowWrap, bool visibleOnly) {
+        SVerticalScrollResult res;
+        if (isTreeMode() || transposed || strips.empty() || areaH <= 1.0 || std::abs(deltaPx) < 1e-6)
+            return res;
+
+        const bool        down        = (deltaPx > 0.0);
+        const std::string dir         = down ? "d" : "u";
+        const auto        prevFocused = focusedWindowId();
+
+        // Preserve inner Tree-in-Strip vertical navigation on discrete taps when an internal SplitV step exists.
+        if (allowWrap) {
+            if (CPapyrusTree* t = activeTree()) {
+                if (auto inner = t->moveFocus(dir, visibleOnly); inner.has_value()) {
+                    syncActiveSlotId();
+                    pushFocusRing(*inner);
+                    res.focusedId = inner;
+                    return res;
+                }
+            }
+        }
+
+        focusedStrip = std::min(focusedStrip, strips.size() - 1);
+        auto&        st = strips[focusedStrip];
+        const size_t n  = st.windows.size();
+        if (n <= 1)
+            return res;
+
+        st.focusIdx              = std::min(st.focusIdx, n - 1);
+        const size_t prevRow     = st.focusIdx;
+        const auto [tapeY, posY] = stripSecondaryMetrics(st, areaH);
+        const double maxOffY     = std::max(0.0, tapeY - areaH);
+
+        // If all vertical windows already fit inside the viewport, cycle focus directly with wrap on discrete presses.
+        if (maxOffY <= 1.0) {
+            if (!allowWrap)
+                return res;
+            st.manualOffsetY = false;
+            const int step   = down ? 1 : -1;
+            const int nxt    = ((static_cast<int>(st.focusIdx) + step) % static_cast<int>(n) + static_cast<int>(n)) % static_cast<int>(n);
+            if (static_cast<size_t>(nxt) != st.focusIdx) {
+                if (CPapyrusTree* oldT = activeTree())
+                    oldT->clearRaisedFocus();
+                if (cfg.alignResetAuto)
+                    st.alignY = eAlign::Auto;
+                st.focusIdx = static_cast<size_t>(nxt);
+                st.windows[st.focusIdx].tree.focusFromEntryEdge(dir);
+                st.windows[st.focusIdx].syncId();
+                res.movedCamera = true;
+                res.wrapped     = true;
+                auto id         = focusedWindowId();
+                if (id && id != prevFocused) {
+                    pushFocusRing(*id);
+                    res.focusedId = id;
+                }
+            }
+            return res;
+        }
+
+        // Scrollable vertical stack: continuous PDF-like scrolling with optional end-of-tape cycling.
+        const double curOff = clampVal(st.offsetY, 0.0, maxOffY);
+        size_t       newRow = st.focusIdx;
+
+        if (down && curOff >= maxOffY - 1.0) {
+            if (!allowWrap) {
+                st.offsetY = maxOffY;
+                res.hitEdge = true;
+                return res;
+            }
+            st.offsetY       = 0.0;
+            st.manualOffsetY = true;
+            newRow           = 0;
+            res.wrapped      = true;
+            res.movedCamera  = true;
+        } else if (!down && curOff <= 1.0) {
+            if (!allowWrap) {
+                st.offsetY  = 0.0;
+                res.hitEdge = true;
+                return res;
+            }
+            st.offsetY       = maxOffY;
+            st.manualOffsetY = true;
+            newRow           = n - 1;
+            res.wrapped      = true;
+            res.movedCamera  = true;
+        } else {
+            const double nextOff = clampVal(curOff + deltaPx, 0.0, maxOffY);
+            if (std::abs(nextOff - curOff) < 1e-6) {
+                res.hitEdge = true;
+                return res;
+            }
+            st.offsetY       = nextOff;
+            st.manualOffsetY = true;
+            res.movedCamera  = true;
+            if ((down && st.offsetY >= maxOffY - 1e-3) || (!down && st.offsetY <= 1e-3))
+                res.hitEdge = true;
+
+            if (st.offsetY <= 1.0) {
+                newRow = 0;
+            } else if (st.offsetY >= maxOffY - 1.0) {
+                newRow = n - 1;
+            } else {
+                // Proportional focal line sweeps monotonically across [0, tapeY] inside [offsetY, offsetY + areaH],
+                // matching the exact viewport midpoint for 2 equal windows while never skipping intermediate windows on shorter stacks.
+                const double focusY   = (st.offsetY / maxOffY) * tapeY;
+                double       bestDist = std::numeric_limits<double>::max();
+                for (const auto& p : posY) {
+                    const bool inside = down ? (focusY >= p.pos && focusY < p.pos + p.span) : (focusY > p.pos && focusY <= p.pos + p.span);
+                    if (inside) {
+                        newRow = p.idx;
+                        break;
+                    }
+                    const double dist = std::abs((p.pos + p.span * 0.5) - focusY);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        newRow   = p.idx;
+                    }
+                }
+            }
+        }
+
+        if (newRow != prevRow) {
+            if (CPapyrusTree* oldT = activeTree())
+                oldT->clearRaisedFocus();
+            if (cfg.alignResetAuto)
+                st.alignY = eAlign::Auto;
+            st.focusIdx = newRow;
+            st.windows[st.focusIdx].tree.focusFromEntryEdge(dir);
+            st.windows[st.focusIdx].syncId();
+            auto id = focusedWindowId();
+            if (id && id != prevFocused) {
+                pushFocusRing(*id);
+                res.focusedId = id;
+            }
+        }
+        return res;
+    }
+
+    SVerticalScrollResult CPapyrusModel::scrollVerticalStep(bool down, double areaW, double areaH, bool visibleOnly) {
+        (void)areaW;
+        if (areaH <= 1.0)
+            return {};
+        const double stepPx = std::max(24.0, areaH * std::clamp(cfg.verticalScrollStep, 0.05, 1.0));
+        return scrollVerticalDelta(down ? stepPx : -stepPx, areaH, /*allowWrap=*/true, visibleOnly);
     }
 
     void CPapyrusModel::moveDir(const std::string& dir, bool nomode, bool once, bool visibleOnly) {
@@ -1463,6 +1717,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                                                         SWindowSlot::fromNode(std::move(extracted), clampVal(cfg.defaultHeight, cfg.minHeight, cfg.maxHeight)));
                                 curStrip.focusIdx = dstRow;
                                 curStrip.savedFitV.reset();
+                                curStrip.manualOffsetY = false;
                                 invalidateIndex();
                                 applyAutoFitPolicy();
                                 return;
@@ -1509,7 +1764,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     strips[dstIdx].windows.push_back(std::move(slot));
                     strips[dstIdx].focusIdx = strips[dstIdx].windows.size() - 1;
                     strips[dstIdx].savedFitV.reset();
-                    focusedStrip = dstIdx;
+                    strips[dstIdx].manualOffsetY = false;
+                    focusedStrip                 = dstIdx;
                     savedFitH.reset();
                     invalidateIndex();
                     applyAutoFitPolicy();
@@ -1530,7 +1786,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (j < 0 || j >= static_cast<int>(st.windows.size()))
                 return;
             std::swap(st.windows[st.focusIdx], st.windows[j]);
-            st.focusIdx = static_cast<size_t>(j);
+            st.focusIdx      = static_cast<size_t>(j);
+            st.manualOffsetY = false;
             invalidateIndex();
         }
     }
@@ -1923,6 +2180,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         items.reserve(st.windows.size());
         for (size_t wi = 0; wi < st.windows.size(); ++wi)
             items.push_back({slotFitKey(st.windows[wi]), &st.windows[wi].height, posY[wi].pos, posY[wi].span});
+        st.manualOffsetY = false;
         return fitAxis(normSub, equal, areaSec, gaps, cfg.minHeight, cfg.maxHeight, items, st.focusIdx, st.savedFitV, st.offsetY, st.alignY);
     }
 
@@ -1931,7 +2189,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return;
         const bool verticalCmd = forceVertical || arg == "up" || arg == "down" || arg == "top" || arg == "bottom" || arg == "middle";
         if (verticalCmd) {
-            auto& st = strips[focusedStrip];
+            auto& st         = strips[focusedStrip];
+            st.manualOffsetY = false;
             if (arg == "up" || arg == "top" || arg == "beginning")
                 st.alignY = eAlign::Beginning;
             else if (arg == "down" || arg == "bottom" || arg == "end")
@@ -2017,8 +2276,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         alignX     = eAlign::Auto;
         offsetX    = 0.0;
         for (auto& st : strips) {
-            st.alignY  = eAlign::Auto;
-            st.offsetY = 0.0;
+            st.alignY        = eAlign::Auto;
+            st.offsetY       = 0.0;
+            st.manualOffsetY = false;
         }
     }
 

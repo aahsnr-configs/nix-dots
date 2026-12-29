@@ -14,12 +14,14 @@
       default_height = 1.0;
       widths = "0.333,0.43,0.5,0.667,0.8,1.0";
       heights = "0.333,0.5,0.667,0.8,1.0";
-      center_horizontal_if_fits = true;
-      center_vertical_if_fits = true;
+      center_horizontal_if_fits = false;
+      center_vertical_if_fits = false;
       maximize_if_single = false;
       align_reset_auto = true;
       cycle_size_wrap = true;
       wrap_focus = false;
+      vertical_scroll_step = 0.25;
+      vertical_scroll_speed = 0.85;
       notifications = true;
       padding = 0.04;
       exit_on_click = true;

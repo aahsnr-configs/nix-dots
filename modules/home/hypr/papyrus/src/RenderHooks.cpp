@@ -16,6 +16,12 @@
 #if __has_include(<hyprland/src/render/decorations/BorderGeometry.hpp>)
 #include <hyprland/src/render/decorations/BorderGeometry.hpp>
 #endif
+#if __has_include(<hyprland/src/render/OpenGL.hpp>)
+#include <hyprland/src/render/OpenGL.hpp>
+#define PAPYRUS_HAS_OPENGL_HEADER 1
+#else
+#define PAPYRUS_HAS_OPENGL_HEADER 0
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -43,6 +49,12 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         using OrigMatchesPendingResizeFn   = bool (*)(const Monitor::CMonitorWindowTransaction*, PHLWINDOW);
 #endif
         using OrigDrawTransformedWindowFn  = void (*)(Render::IElementRenderer*, Render::CRenderContext&, WP<CTransformedWindowPassElement>, const CRegion&);
+#if PAPYRUS_HAS_OPENGL_HEADER
+        using OrigRenderRectWithBlurFn     = void (*)(Render::GL::CHyprOpenGLImpl*, Render::CRenderContext&, const CBox&, const CHyprColor&,
+                                                      const Render::GL::CHyprOpenGLImpl::SRectRenderData&);
+        using OrigRenderTextureWithBlurFn  = void (*)(Render::GL::CHyprOpenGLImpl*, Render::CRenderContext&, SP<Render::ITexture>, const CBox&,
+                                                      const Render::GL::CHyprOpenGLImpl::STextureRenderData&);
+#endif
 
         // Compile-time ABI signature guards against Hyprland headers.
         static_assert(std::is_same_v<decltype(&Layout::CWindowTarget::sendWindowSize), void (Layout::CWindowTarget::*)(bool)>);
@@ -450,7 +462,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
         }
 
-        // Visual indicators: insertion-direction edge bar, selection highlight, trailmark corner dot, and pinned tab-bar z-order recovery.
+        // Visual indicators: top active-window indicator bar, selection highlight, trailmark corner dot, and pinned tab-bar z-order recovery.
         void renderVisualIndicators(Render::CRenderContext& ctx, const PHLMONITOR& mon) {
             if (!mon || SessionLock::mgr()->isSessionLocked())
                 return;
@@ -510,30 +522,18 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             const CHyprColor selCol = g_state.cfg.selectionColor ? CHyprColor(sc<uint64_t>(g_state.cfg.selectionColor->value())) : CHyprColor(0.78f, 0.58f, 0.96f, 0.95f);
             const CHyprColor mrkCol = g_state.cfg.trailmarkColor ? CHyprColor(sc<uint64_t>(g_state.cfg.trailmarkColor->value())) : CHyprColor(0.65f, 0.85f, 0.58f, 0.95f);
 
-            // 1. Insertion-direction edge bar (scrolling mode) & raised-group highlight frame (both scrolling and papyrus-tree).
+            // 1. Active-window top indicator bar (scrolling mode) & raised-group highlight frame (both scrolling and papyrus-tree).
             if (auto* algo = findAlgoForWorkspace(ws)) {
                 if (!algo->model().isTreeMode()) {
                     const auto activeW = Desktop::focusState()->window();
                     if (activeW && !activeW->isFloating() && isWindowInWorkspace(activeW, ws)) {
                         const float winAlpha = std::clamp(activeW->presentation().alphaTotal(), 0.0f, 1.0f) * wsAlpha;
                         if (winAlpha > 0.05f) {
-                            const CBox   b          = projectBoxPx(activeW);
-                            const double thickness  = std::max(2.5, 4.0 * monScale * std::max(0.5, wsScale));
-                            const double inset      = std::min(b.width, b.height) * 0.18;
-                            const auto&  m          = algo->model();
-                            const bool   vertical   = m.transposed ? !m.mode.insertVertical : m.mode.insertVertical;
-                            const bool   beforeEdge = (m.mode.insertPos == eInsertPos::Before || m.mode.insertPos == eInsertPos::Beg);
-
-                            CBox bar;
-                            if (vertical) {
-                                const double barW = std::max(12.0, b.width - 2.0 * inset);
-                                const double y    = beforeEdge ? (b.y + 2.0) : (b.y + b.height - thickness - 2.0);
-                                bar               = {b.x + (b.width - barW) * 0.5, y, barW, thickness};
-                            } else {
-                                const double barH = std::max(12.0, b.height - 2.0 * inset);
-                                const double x    = beforeEdge ? (b.x + 2.0) : (b.x + b.width - thickness - 2.0);
-                                bar               = {x, b.y + (b.height - barH) * 0.5, thickness, barH};
-                            }
+                            const CBox   b         = projectBoxPx(activeW);
+                            const double thickness = std::max(2.5, 4.0 * monScale * std::max(0.5, wsScale));
+                            const double inset     = std::min(b.width, b.height) * 0.18;
+                            const double barW      = std::max(12.0, b.width - 2.0 * inset);
+                            const CBox   bar       = {b.x + (b.width - barW) * 0.5, b.y + 2.0, barW, thickness};
                             drawClippedRoundedRectPx(ctx, bar, indCol.modifyA(indCol.a * winAlpha), sc<float>(thickness * 0.5), tiledOccludersPx);
                         }
                     }
@@ -630,20 +630,22 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
         }
 
-        void sanitizeTransformedSubPass(Render::CRenderPass& subPass) {
-            // Drop shadows use unscaled range and call disableScissor(); pre-blur, backdrop scopes, and renderer hints
-            // are unsafe or unused while snapshot-rendering scaled previews.
+        void sanitizeTransformedSubPass(Render::CRenderPass& subPass, bool isGridSnapshot) {
+            // Drop shadows use unscaled range and call disableScissor(); pre-blur and renderer hints
+            // are unsafe while rendering scaled previews. Keep CBackdropScopePassElement in Mode B
+            // (single-workspace Overview) so live-blurred floating windows capture clean backdrops.
             subPass.removeAllOfType("CShadowPassElement");
             subPass.removeAllOfType("CPreBlurElement");
-            subPass.removeAllOfType("CBackdropScopePassElement");
+            if (isGridSnapshot)
+                subPass.removeAllOfType("CBackdropScopePassElement");
             subPass.removeAllOfType("CRendererHintsPassElement");
         }
 
         // Custom EK_CUSTOM pass element for Mode B (Single-Workspace 2D Overview / scale_workspace).
         class CPapyrusOverviewPassElement : public IPassElement {
           public:
-            CPapyrusOverviewPassElement(UP<Render::CRenderPass>&& subPass, Render::SRenderModifData modif) :
-                m_subPass(std::move(subPass)), m_modif(std::move(modif)) {}
+            CPapyrusOverviewPassElement(UP<Render::CRenderPass>&& subPass, Render::SRenderModifData modif, float scale, Vector2D translatePx) :
+                m_subPass(std::move(subPass)), m_modif(std::move(modif)), m_scale(scale), m_translatePx(translatePx) {}
 
             std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
                 const auto mon = ctx.m_data.pMonitor.lock();
@@ -651,28 +653,45 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     return {};
 
                 const CRegion fullDamage{0.0, 0.0, std::ceil(mon->m_transformedSize.x), std::ceil(mon->m_transformedSize.y)};
-                const auto    dataGuard = ctx.saveDrawState();
-                const bool    prevOv    = g_state.inOverviewPass;
-                g_state.inOverviewPass  = true;
+                // Inverse-map monitor bounds through (scale, translate) so ElementRenderer's
+                // `renderModif.applyToRegion(texDamage)` covers the entire physical output —
+                // including off-screen strip windows zoomed into view with backdrop blur.
+                const double invScale = 1.0 / std::max(0.05, sc<double>(m_scale));
+                const double x0       = std::floor((0.0 - m_translatePx.x) * invScale) - 4.0;
+                const double y0       = std::floor((0.0 - m_translatePx.y) * invScale) - 4.0;
+                const double x1       = std::ceil((mon->m_transformedSize.x - m_translatePx.x) * invScale) + 4.0;
+                const double y1       = std::ceil((mon->m_transformedSize.y - m_translatePx.y) * invScale) + 4.0;
+                const CRegion subDamage{CBox{x0, y0, std::max(1.0, x1 - x0), std::max(1.0, y1 - y0)}};
+
+                const auto dataGuard   = ctx.saveDrawState();
+                const bool prevOv      = g_state.inOverviewPass;
+                g_state.inOverviewPass = true;
                 Render::CScopeGuard flagGuard([prevOv] { g_state.inOverviewPass = prevOv; });
 
                 ctx.m_data.surface.reset();
                 ctx.m_data.clipBox                    = {};
-                ctx.m_data.damage                     = fullDamage;
+                ctx.m_data.damage                     = subDamage;
                 ctx.m_data.finalDamage                = fullDamage;
                 ctx.m_data.renderModif                = m_modif;
                 ctx.m_data.noSimplify                 = true;
                 ctx.m_data.renderingTransformedSource = true;
 
-                m_subPass->render(ctx, fullDamage);
+                m_subPass->render(ctx, subDamage);
                 return {};
             }
 
-            bool needsLiveBlur(Render::CRenderContext&) override {
-                return false;
+            bool needsLiveBlur(Render::CRenderContext& ctx) override {
+                return m_subPass && m_subPass->needsLiveBlur(ctx);
             }
-            bool needsPrecomputeBlur(Render::CRenderContext&) override {
-                return false;
+            bool needsPrecomputeBlur(Render::CRenderContext& ctx) override {
+                return m_subPass && m_subPass->needsPrecomputeBlur(ctx);
+            }
+            std::optional<CBox> boundingBox(Render::CRenderContext& ctx) override {
+                if (const auto mon = ctx.m_data.pMonitor.lock()) {
+                    const double s = std::max(0.5, sc<double>(mon->m_scale));
+                    return CBox{{}, mon->m_transformedSize / s};
+                }
+                return std::nullopt;
             }
             const char* passName() override {
                 return "CPapyrusOverviewPassElement";
@@ -693,6 +712,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
           private:
             UP<Render::CRenderPass>  m_subPass;
             Render::SRenderModifData m_modif;
+            float                    m_scale = 1.0f;
+            Vector2D                 m_translatePx;
         };
 
         // Custom EK_CUSTOM pass element for Mode A (Multi-Workspace Grid).
@@ -983,7 +1004,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                             origNormal(thisptr, ctx, wsMon, ws, time, Render::eSceneMode::WORKSPACE_WINDOWS);
                         }
                     }
-                    sanitizeTransformedSubPass(*tileSubPass);
+                    sanitizeTransformedSubPass(*tileSubPass, /*isGridSnapshot=*/true);
                 }
 
                 pass.add(makeUnique<CPapyrusGridTilePassElement>(i, tile.workspace, std::move(tileSubPass), drawContentPx, srcContentPx, fbW, fbH, fbTileScale,
@@ -1054,31 +1075,31 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return;
             }
 
-            const double             monScale = std::max(0.5, sc<double>(pMonitor->m_scale));
-            auto&                    pass     = Render::IHyprRenderer::currentPass(ctx);
+            const double             monScale    = std::max(0.5, sc<double>(pMonitor->m_scale));
+            const Vector2D           translatePx = {st.curTranslate.x * monScale, st.curTranslate.y * monScale};
+            auto&                    pass        = Render::IHyprRenderer::currentPass(ctx);
             Render::SRenderModifData modif;
             modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_SCALE, st.curScale);
-            modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_TRANSLATE, Vector2D{st.curTranslate.x * monScale, st.curTranslate.y * monScale});
+            modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_TRANSLATE, translatePx);
 
             auto subPass = makeUnique<Render::CRenderPass>();
             {
-                auto       redirect     = Render::IHyprRenderer::redirectPass(ctx, subPass.get());
-                const bool prevSnapshot = ctx.m_renderingSnapshot;
-                ctx.m_renderingSnapshot = true;
+                // Keep `ctx.m_renderingSnapshot` false in Mode B so Hyprland preserves window blur
+                // (kitty/translucent surfaces) inside single-workspace overview.
+                auto redirect             = Render::IHyprRenderer::redirectPass(ctx, subPass.get());
                 g_state.inOverviewPass    = true;
                 g_state.overviewWorkspace = pWorkspace;
-                Render::CScopeGuard guard([&ctx, prevSnapshot] {
-                    ctx.m_renderingSnapshot = prevSnapshot;
-                    g_state.inOverviewPass  = false;
+                Render::CScopeGuard guard([] {
+                    g_state.inOverviewPass = false;
                     g_state.overviewWorkspace.reset();
                 });
 
                 renderWorkspaceTabBars(ctx, pMonitor, pWorkspace, false);
                 orig(thisptr, ctx, pMonitor, pWorkspace, time, mode);
             }
-            sanitizeTransformedSubPass(*subPass);
+            sanitizeTransformedSubPass(*subPass, /*isGridSnapshot=*/false);
 
-            pass.add(makeUnique<CPapyrusOverviewPassElement>(std::move(subPass), std::move(modif)));
+            pass.add(makeUnique<CPapyrusOverviewPassElement>(std::move(subPass), std::move(modif), st.curScale, translatePx));
         }
 
         // Hook 1a: Workspace windows rendering (normal workspaces)
@@ -1270,10 +1291,193 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             auto orig = g_state.hkDrawTransformedWindow ? rc<OrigDrawTransformedWindowFn>(g_state.hkDrawTransformedWindow->m_original) : nullptr;
             if (g_state.inOverviewPass || g_state.inGridSubpass) {
                 if (auto elem = element.lock(); elem && elem->m_data.pass)
-                    sanitizeTransformedSubPass(*elem->m_data.pass);
+                    sanitizeTransformedSubPass(*elem->m_data.pass, /*isGridSnapshot=*/g_state.inGridSubpass);
             }
             if (orig)
                 orig(thisptr, ctx, element, damage);
+        }
+
+#if PAPYRUS_HAS_OPENGL_HEADER
+        // Hook 9a: Preserve aligned backdrop blur for wlSurface()->small() windows (e.g. Kitty) in Overview mode.
+        // Hyprland's Renderer.cpp routes small blurred windows through CRectPassElement -> renderRectWithBlurInternal,
+        // which otherwise clears renderModif and samples/draws blurredBG at untransformed 1.0x box coordinates.
+        void hkRenderRectWithBlurInternal(Render::GL::CHyprOpenGLImpl* thisptr, Render::CRenderContext& ctx, const CBox& box, const CHyprColor& col,
+                                          const Render::GL::CHyprOpenGLImpl::SRectRenderData& data) {
+            auto orig = g_state.hkRenderRectWithBlur ? rc<OrigRenderRectWithBlurFn>(g_state.hkRenderRectWithBlur->m_original) : nullptr;
+            if (!orig)
+                return;
+            if (!g_state.inOverviewPass || !ctx.m_data.renderModif.enabled) {
+                orig(thisptr, ctx, box, col, data);
+                return;
+            }
+
+            CBox transformedBox = box;
+            ctx.m_data.renderModif.applyToBox(transformedBox);
+            if (transformedBox.width <= 0.0 || transformedBox.height <= 0.0)
+                return;
+
+            auto modifiedData = data;
+            if (modifiedData.blurPatternBox.has_value())
+                ctx.m_data.renderModif.applyToBox(*modifiedData.blurPatternBox);
+
+            CRegion screenDamage = ctx.m_data.finalDamage;
+            if (ctx.m_data.clipBox.width != 0 && ctx.m_data.clipBox.height != 0)
+                screenDamage.intersect(CBox{ctx.m_data.clipBox.x, ctx.m_data.clipBox.y, ctx.m_data.clipBox.width, ctx.m_data.clipBox.height});
+            if (data.damage)
+                modifiedData.damage = &screenDamage;
+
+            const bool    prevModifEnabled = ctx.m_data.renderModif.enabled;
+            const CRegion prevDamage       = ctx.m_data.damage;
+            ctx.m_data.renderModif.enabled = false;
+            ctx.m_data.damage              = screenDamage;
+            Render::CScopeGuard guard([&ctx, prevModifEnabled, &prevDamage] {
+                ctx.m_data.renderModif.enabled = prevModifEnabled;
+                ctx.m_data.damage              = prevDamage;
+            });
+
+            orig(thisptr, ctx, transformedBox, col, modifiedData);
+        }
+
+        // Hook 9b: Preserve aligned backdrop blur for full-fit translucent surfaces in Overview mode.
+        // Hyprland's renderTextureWithBlurInternal disables renderModif under new_optimizations, computes backdrop UVs
+        // from untransformed box coordinates, and passes untransformed ctx.m_data.damage into the stencil pass.
+        void hkRenderTextureWithBlurInternal(Render::GL::CHyprOpenGLImpl* thisptr, Render::CRenderContext& ctx, SP<Render::ITexture> tex, const CBox& box,
+                                             const Render::GL::CHyprOpenGLImpl::STextureRenderData& data) {
+            auto orig = g_state.hkRenderTextureWithBlur ? rc<OrigRenderTextureWithBlurFn>(g_state.hkRenderTextureWithBlur->m_original) : nullptr;
+            if (!orig)
+                return;
+            if (!g_state.inOverviewPass || !ctx.m_data.renderModif.enabled) {
+                orig(thisptr, ctx, std::move(tex), box, data);
+                return;
+            }
+
+            CBox transformedBox = box;
+            ctx.m_data.renderModif.applyToBox(transformedBox);
+            if (transformedBox.width <= 0.0 || transformedBox.height <= 0.0)
+                return;
+
+            auto modifiedData = data;
+            if (modifiedData.motionBlur.enabled) {
+                ctx.m_data.renderModif.applyToBox(modifiedData.motionBlur.previous);
+                ctx.m_data.renderModif.applyToBox(modifiedData.motionBlur.current);
+            }
+
+            const bool    prevModifEnabled = ctx.m_data.renderModif.enabled;
+            const CRegion prevDamage       = ctx.m_data.damage;
+            ctx.m_data.renderModif.enabled = false;
+            ctx.m_data.damage              = data.damage ? *data.damage : ctx.m_data.finalDamage;
+            Render::CScopeGuard guard([&ctx, prevModifEnabled, &prevDamage] {
+                ctx.m_data.renderModif.enabled = prevModifEnabled;
+                ctx.m_data.damage              = prevDamage;
+            });
+
+            orig(thisptr, ctx, std::move(tex), transformedBox, modifiedData);
+        }
+#endif
+
+        bool stepVerticalScroll(const PHLMONITOR& mon) {
+            auto& vs = g_state.vscroll;
+            if (!vs.active || !mon || vs.monitorId != mon->m_id)
+                return false;
+
+            const auto ws = vs.ws.lock();
+            if (!ws || mon->m_activeWorkspace != ws || mon->m_activeSpecialWorkspace || isMonitorInSpecialView(mon) || presentedFullscreenWindow(ws)) {
+                resetVerticalScrollState();
+                return false;
+            }
+
+            auto* algo = findAlgoForWorkspace(ws);
+            if (!algo || algo->model().isTreeMode() || algo->model().transposed) {
+                resetVerticalScrollState();
+                return false;
+            }
+
+            const SRect area = algo->workAreaRect();
+            if (area.h <= 1.0 || !algo->model().hasScrollableVerticalStack(area.h)) {
+                resetVerticalScrollState();
+                return false;
+            }
+
+            const auto   now = std::chrono::steady_clock::now();
+            const double dt  = (vs.lastTick.time_since_epoch().count() == 0)
+                ? (1.0 / std::max(30.0, sc<double>(mon->m_refreshRate)))
+                : std::clamp(std::chrono::duration<double>(now - vs.lastTick).count(), 0.001, 0.05);
+            vs.lastTick      = now;
+
+            const double speedFrac = g_state.cfg.verticalScrollSpeed ? std::clamp(sc<double>(g_state.cfg.verticalScrollSpeed->value()), 0.15, 3.0) : 0.85;
+
+            if (!compositorAnimationsEnabled()) {
+                if (std::abs(vs.remTargetPx) > 0.5) {
+                    algo->applyVerticalScrollDelta(vs.remTargetPx, /*allowWrap=*/false, /*instantWarp=*/true);
+                    vs.remTargetPx = 0.0;
+                }
+                if (!vs.held) {
+                    resetVerticalScrollState();
+                    return false;
+                }
+                const double deltaPx = sc<double>(vs.dir) * speedFrac * area.h * dt;
+                const auto   res     = algo->applyVerticalScrollDelta(deltaPx, /*allowWrap=*/false, /*instantWarp=*/true);
+                if (res.hitEdge) {
+                    vs.velocityPx  = 0.0;
+                    vs.remTargetPx = 0.0;
+                    return false;
+                }
+                mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CLIENT_UNKNOWN);
+                return true;
+            }
+
+            const double targetSpeed = sc<double>(vs.dir) * speedFrac * area.h;
+            double       deltaPx     = 0.0;
+
+            if (vs.held) {
+                const double alpha = 1.0 - std::exp(-dt / 0.070);
+                vs.velocityPx += (targetSpeed - vs.velocityPx) * alpha;
+                deltaPx = vs.velocityPx * dt;
+
+                if (vs.remTargetPx != 0.0 && ((vs.remTargetPx > 0.0) == (deltaPx > 0.0))) {
+                    if (std::abs(deltaPx) >= std::abs(vs.remTargetPx))
+                        vs.remTargetPx = 0.0;
+                    else
+                        vs.remTargetPx -= deltaPx;
+                }
+            } else {
+                if (std::abs(vs.remTargetPx) > 0.5) {
+                    const double frac = 1.0 - std::exp(-dt / 0.045);
+                    deltaPx           = vs.remTargetPx * frac;
+                    if (std::abs(deltaPx) < 0.75)
+                        deltaPx = std::copysign(std::min(std::abs(vs.remTargetPx), 0.75), vs.remTargetPx);
+                    vs.remTargetPx -= deltaPx;
+                    vs.velocityPx = deltaPx / dt;
+                    if (std::abs(vs.remTargetPx) <= 0.5) {
+                        deltaPx += vs.remTargetPx;
+                        vs.remTargetPx = 0.0;
+                        vs.velocityPx  = 0.0;
+                    }
+                } else if (std::abs(vs.velocityPx) > 12.0) {
+                    vs.velocityPx *= std::exp(-dt / 0.040);
+                    deltaPx = vs.velocityPx * dt;
+                } else {
+                    resetVerticalScrollState();
+                    return false;
+                }
+            }
+
+            const auto res = algo->applyVerticalScrollDelta(deltaPx, /*allowWrap=*/false, /*instantWarp=*/true);
+            if (res.hitEdge) {
+                vs.velocityPx  = 0.0;
+                vs.remTargetPx = 0.0;
+                if (!vs.held)
+                    resetVerticalScrollState();
+                return false;
+            }
+
+            if (!vs.held && std::abs(vs.remTargetPx) <= 0.5 && std::abs(vs.velocityPx) <= 12.0) {
+                resetVerticalScrollState();
+                return false;
+            }
+
+            mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CLIENT_UNKNOWN);
+            return true;
         }
 
         bool stepOverviewAnimation(const PHLMONITOR& mon) {
@@ -1433,6 +1637,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return;
 
             const bool animating = stepOverviewAnimation(mon);
+            (void)stepVerticalScroll(mon);
 
             bool dirty = false;
             if (auto dit = g_state.monitorDirty.find(mon->m_id); dit != g_state.monitorDirty.end() && dit->second) {
@@ -2005,7 +2210,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 demangled.contains("[clone ");
         };
 
-        auto findExactHook = [&](const std::string& query, const std::string& desc, const auto& pred) -> void* {
+        auto findExactHook = [&](const std::string& query, const std::string& desc, const auto& pred, bool required = true) -> void* {
             const auto                  allMatches = HyprlandAPI::findFunctionsByName(g_state.handle, query);
             std::vector<SFunctionMatch> filtered;
             for (const auto& m : allMatches) {
@@ -2015,9 +2220,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     filtered.push_back(m);
             }
             if (filtered.size() != 1) {
-                hyprLogger()->log(Log::ERR, "papyrus", "[papyrus] Failed exact hook lookup for '{}' (query='{}'): expected 1 match, found {}", desc, query, filtered.size());
-                for (const auto& m : filtered)
-                    hyprLogger()->log(Log::ERR, "papyrus", "  candidate: {}", m.demangled);
+                if (required) {
+                    hyprLogger()->log(Log::ERR, "papyrus", "[papyrus] Failed exact hook lookup for '{}' (query='{}'): expected 1 match, found {}", desc, query, filtered.size());
+                    for (const auto& m : filtered)
+                        hyprLogger()->log(Log::ERR, "papyrus", "  candidate: {}", m.demangled);
+                } else {
+                    hyprLogger()->log(Log::WARN, "papyrus", "[papyrus] Optional hook lookup for '{}' (query='{}') found {} match(es); skipping", desc, query, filtered.size());
+                }
                 return nullptr;
             }
             return filtered.front().address;
@@ -2117,6 +2326,35 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return false;
         }
 
+#if PAPYRUS_HAS_OPENGL_HEADER
+        if (void* addrRectBlur = findExactHook(
+                "renderRectWithBlurInternal", "Render::GL::CHyprOpenGLImpl::renderRectWithBlurInternal",
+                [](const std::string& d) {
+                    return d == "Render::GL::CHyprOpenGLImpl::renderRectWithBlurInternal("
+                                "Render::CRenderContext&, Hyprutils::Math::CBox const&, CHyprColor const&, "
+                                "Render::GL::CHyprOpenGLImpl::SRectRenderData const&)";
+                },
+                /*required=*/false)) {
+            if (!attachHook(g_state.hkRenderRectWithBlur, addrRectBlur, rc<void*>(&hkRenderRectWithBlurInternal), "renderRectWithBlurInternal")) {
+                removeRenderHooks();
+                return false;
+            }
+        }
+        if (void* addrTexBlur = findExactHook(
+                "renderTextureWithBlurInternal", "Render::GL::CHyprOpenGLImpl::renderTextureWithBlurInternal",
+                [](const std::string& d) {
+                    return d == "Render::GL::CHyprOpenGLImpl::renderTextureWithBlurInternal("
+                                "Render::CRenderContext&, Hyprutils::Memory::CSharedPointer<Render::ITexture>, "
+                                "Hyprutils::Math::CBox const&, Render::GL::CHyprOpenGLImpl::STextureRenderData const&)";
+                },
+                /*required=*/false)) {
+            if (!attachHook(g_state.hkRenderTextureWithBlur, addrTexBlur, rc<void*>(&hkRenderTextureWithBlurInternal), "renderTextureWithBlurInternal")) {
+                removeRenderHooks();
+                return false;
+            }
+        }
+#endif
+
         g_state.onRenderPreChecks = Event::bus()->m_events.render.preChecks.listen(onRenderPreChecksEvent);
         g_state.onRenderStage     = Event::bus()->m_events.render.stage.listen(onRenderStageEvent);
         return true;
@@ -2143,6 +2381,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 h = nullptr;
             }
         };
+        unhook(g_state.hkRenderTextureWithBlur);
+        unhook(g_state.hkRenderRectWithBlur);
         unhook(g_state.hkDrawTransformedWindow);
         unhook(g_state.hkMatchesPendingResize);
         unhook(g_state.hkDamageSurface);

@@ -50,9 +50,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         void         refreshConfig();
         void         syncFromSpace();
         void         onWindowFocused(const PHLWINDOW& w, Desktop::eFocusReason reason = Desktop::FOCUS_REASON_UNKNOWN);
-        void         panBy(double dx, double dy);
-        void         finishPanSnap();
-        SRect        workAreaRect() const;
+        void                  panBy(double dx, double dy);
+        void                  finishPanSnap();
+        SVerticalScrollResult applyVerticalScrollDelta(double deltaPx, bool allowWrap, bool instantWarp);
+        SRect                 workAreaRect() const;
         void         unhideAllManagedWindows();
         void         focusWindowById(uint64_t sid, bool warp = false);
         void         killSubtreeByWindowId(uint64_t sid);
@@ -75,7 +76,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         double              currentGaps() const;
         uint64_t            targetId(const SP<Layout::ITarget>& t) const;
         void                syncTargetsFromSpace();
-        void                applyPlacements(bool syncTargets, bool buildTabBars);
+        void                applyPlacements(bool syncTargets, bool buildTabBars, bool instantWarp = false);
     };
 
     // Distinct concrete subclass so HyprlandAPI::addTiledAlgo registers a unique std::type_info for `papyrus-tree`.

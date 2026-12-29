@@ -205,6 +205,27 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return sc<bool>(Input::mgr()->getModsFromAllKBs() & Input::HL_MODIFIER_META);
         }
 
+        bool isSuperKeysym(xkb_keysym_t sym) {
+            return sym == XKB_KEY_Super_L || sym == XKB_KEY_Super_R || sym == XKB_KEY_Meta_L || sym == XKB_KEY_Meta_R;
+        }
+
+        bool isWindowOnRegularWorkspace(const PHLWINDOW& w, const PHLWORKSPACE& ws) {
+            if (!w || !ws || !w->mapped() || w->isHidden())
+                return false;
+            if (w->m_state & Desktop::View::WINDOW_STATE_PINNED)
+                return false;
+            if (windowOnSpecialWorkspace(w) || ws->type() == Workspace::eWorkspaceType::SPECIAL)
+                return false;
+            return windowPresentationWorkspace(w) == ws;
+        }
+
+        CBox windowGoalBoxGlobal(const PHLWINDOW& w) {
+            const Vector2D goalSz = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+            if (goalSz.x > 1.0 && goalSz.y > 1.0)
+                return {w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL), goalSz};
+            return {w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)};
+        }
+
         uint32_t steadyNowMs() {
             return sc<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
         }
@@ -451,8 +472,16 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         void onMouseMoveEvent(Vector2D mousePos, Event::SCallbackInfo& info) {
             if (SessionLock::mgr()->isSessionLocked()) {
                 releaseAllForwardedButtons();
+                resetVerticalScrollState();
                 if (g_state.pan.active)
                     finishActivePan();
+                return;
+            }
+
+            // Suppress accidental FFM hover steals while actively holding Super+Up/Down vertical PDF scroll.
+            if (g_state.vscroll.active && g_state.vscroll.held) {
+                scheduleCursorFrame(monitorAtPoint(mousePos));
+                info.cancelled = true;
                 return;
             }
 
@@ -556,22 +585,27 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 if (Desktop::focusState()->monitor() != mon)
                     Desktop::focusState()->rawMonitorFocus(mon);
 
-                const auto&    st       = it->second;
-                const Vector2D localMon = mousePos - mon->m_position;
-                const Vector2D worldPos = mon->m_position + (localMon - st.curTranslate) / sc<double>(st.curScale);
-
-                if (auto w = hitTestWorkspaceWindow(ws, mon, worldPos, /*includePinned=*/false)) {
-                    deliverSurfaceMotion(w, worldPos, steadyNowMs());
-
-                    static auto PFOLLOWMOUSE = CConfigValue<Config::INTEGER>("input:follow_mouse");
-                    // Guard Overview FFM with st.overview so exit-animation sweeps do not steal focus.
-                    if (st.overview && PFOLLOWMOUSE.good() && *PFOLLOWMOUSE == 1 && Desktop::focusState()->window() != w && canFocusWindowFFM(w)) {
-                        Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_FFM);
-                        markMonitorDirty(mon->m_id);
-                        Monitor::Damage::monitor(mon);
-                    }
-                } else {
+                const auto& st = it->second;
+                if (st.animExiting) {
+                    // Avoid spurious pointer-enter events on unrelated windows sweeping past the cursor during Overview exit.
                     clearStaleAppCursor();
+                } else {
+                    const Vector2D localMon = mousePos - mon->m_position;
+                    const Vector2D worldPos = mon->m_position + (localMon - st.curTranslate) / sc<double>(st.curScale);
+
+                    if (auto w = hitTestWorkspaceWindow(ws, mon, worldPos, /*includePinned=*/false)) {
+                        deliverSurfaceMotion(w, worldPos, steadyNowMs());
+
+                        static auto PFOLLOWMOUSE = CConfigValue<Config::INTEGER>("input:follow_mouse");
+                        // Guard Overview FFM with st.overview so exit-animation sweeps do not steal focus.
+                        if (st.overview && PFOLLOWMOUSE.good() && *PFOLLOWMOUSE == 1 && Desktop::focusState()->window() != w && canFocusWindowFFM(w)) {
+                            Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_FFM);
+                            markMonitorDirty(mon->m_id);
+                            Monitor::Damage::monitor(mon);
+                        }
+                    } else {
+                        clearStaleAppCursor();
+                    }
                 }
                 scheduleCursorFrame(mon);
                 info.cancelled = true;
@@ -985,6 +1019,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         void onKeyboardKeyEvent(Input::SKeyEvent e, Event::SCallbackInfo& info) {
             if (SessionLock::mgr()->isSessionLocked()) {
+                resetVerticalScrollState();
                 if (g_state.jump.active)
                     cancelJump(false);
                 g_state.jump.swallowedKeys.clear();
@@ -992,9 +1027,25 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
 
             if (!g_state.jump.active) {
-                if (e.state == WL_KEYBOARD_KEY_STATE_RELEASED && g_state.jump.swallowedKeys.erase(e.keycode) > 0) {
-                    info.cancelled = true;
-                    return;
+                if (e.state == WL_KEYBOARD_KEY_STATE_RELEASED) {
+                    if (g_state.vscroll.held) {
+                        bool releasedHold = false;
+                        if (e.keycode == g_state.vscroll.heldKeycode) {
+                            g_state.vscroll.held        = false;
+                            g_state.vscroll.heldKeycode = 0;
+                            releasedHold                = true;
+                        } else if (isSuperKeysym(resolveKeysymForKeycode(e.keycode, /*withAsciiFallback=*/false))) {
+                            // Never swallow Super release so XKB modifier state stays valid; simply end continuous hold.
+                            g_state.vscroll.held = false;
+                            releasedHold         = true;
+                        }
+                        if (releasedHold && std::abs(g_state.vscroll.remTargetPx) <= 0.5 && std::abs(g_state.vscroll.velocityPx) <= 12.0)
+                            resetVerticalScrollState();
+                    }
+                    if (g_state.jump.swallowedKeys.erase(e.keycode) > 0) {
+                        info.cancelled = true;
+                        return;
+                    }
                 }
                 if (g_state.grid.active && e.state == WL_KEYBOARD_KEY_STATE_PRESSED) {
                     const xkb_keysym_t sym = resolveKeysymForKeycode(e.keycode, /*withAsciiFallback=*/false);
@@ -1026,6 +1077,125 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                             }
                         }
                         return;
+                    }
+                }
+                if (!g_state.grid.active && g_state.activeSubmap.empty() && e.state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+                    const auto mon = Desktop::focusState()->monitor();
+                    const auto ws  = mon ? mon->m_activeWorkspace : nullptr;
+                    if (mon && ws && ws->type() != Workspace::eWorkspaceType::SPECIAL && !mon->m_activeSpecialWorkspace) {
+                        const auto mods      = Input::mgr()->getModsFromAllKBs();
+                        const bool hasAnyMod = sc<bool>(mods & (Input::HL_MODIFIER_SHIFT | Input::HL_MODIFIER_CTRL | Input::HL_MODIFIER_ALT | Input::HL_MODIFIER_META));
+
+                        // Single-workspace Overview keyboard confirmation (Enter) & exit (Escape).
+                        if (auto it = g_state.workspaces.find(wsKey(ws)); it != g_state.workspaces.end() && it->second.overview) {
+                            if (!hasAnyMod) {
+                                const xkb_keysym_t sym = resolveKeysymForKeycode(e.keycode, /*withAsciiFallback=*/false);
+                                if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) {
+                                    g_state.jump.swallowedKeys.insert(e.keycode);
+                                    info.cancelled = true;
+
+                                    PHLWINDOW targetWin = Desktop::focusState()->window();
+                                    if (!targetWin || !targetWin->mapped() || !isWindowOnRegularWorkspace(targetWin, ws)) {
+                                        targetWin = nullptr;
+                                        if (auto* algo = findAlgoForWorkspace(ws)) {
+                                            if (const auto fid = algo->model().focusedWindowId())
+                                                targetWin = findWindowByStableId(*fid);
+                                        } else if (auto* ls = findLeftscrollForWorkspace(ws)) {
+                                            if (const auto fid = ls->model().focusedWindowId())
+                                                targetWin = findWindowByStableId(*fid);
+                                        }
+                                    }
+
+                                    // Sync layout model & unhide target BEFORE cmdOverview("off") so frame 0 of the exit
+                                    // animation scrolls the camera directly to targetWin's exact 1.0x goal box.
+                                    if (targetWin && targetWin->mapped()) {
+                                        setWindowManagedHidden(targetWin, false);
+                                        if (!targetWin->isFloating()) {
+                                            if (auto* algo = findAlgoForWorkspace(ws)) {
+                                                algo->model().focusWindow(targetWin->metadata().stableID());
+                                                algo->model().clearActiveManualOffsetY();
+                                            } else if (auto* ls = findLeftscrollForWorkspace(ws)) {
+                                                ls->model().focusWindow(targetWin->metadata().stableID());
+                                            }
+                                        }
+                                    }
+
+                                    cmdOverview("off", mon);
+
+                                    if (targetWin && targetWin->mapped() && isWindowOnRegularWorkspace(targetWin, ws)) {
+                                        Desktop::focusState()->fullWindowFocus(targetWin, Desktop::FOCUS_REASON_KEYBIND);
+                                        const CBox workBox = mon->logicalBoxMinusReserved();
+                                        const CBox goalBox = windowGoalBoxGlobal(targetWin);
+                                        const CBox visBox  = goalBox.intersection(workBox);
+                                        const CBox warpBox = (visBox.width > 4.0 && visBox.height > 4.0) ? visBox : workBox;
+                                        warpCursorToPoint(warpBox.pos() + warpBox.size() * 0.5, false);
+                                    }
+                                    markMonitorDirty(mon->m_id);
+                                    Monitor::Damage::monitor(mon);
+                                    return;
+                                }
+                                if (sym == XKB_KEY_Escape || e.keycode == kEvdevKeyEsc) {
+                                    g_state.jump.swallowedKeys.insert(e.keycode);
+                                    info.cancelled = true;
+                                    cmdOverview("off", mon);
+                                    return;
+                                }
+                            }
+                            return;
+                        }
+
+                        // Continuous vsync-locked PDF-style vertical scrolling on Super+Up / Super+Down (strictly vertical stacks in `papyrus` scrolling mode).
+                        const bool superOnly = sc<bool>(mods & Input::HL_MODIFIER_META) &&
+                            !sc<bool>(mods & (Input::HL_MODIFIER_SHIFT | Input::HL_MODIFIER_CTRL | Input::HL_MODIFIER_ALT));
+                        if (superOnly && !isMonitorInSpecialView(mon) && !presentedFullscreenWindow(ws)) {
+                            const xkb_keysym_t sym = resolveKeysymForKeycode(e.keycode, /*withAsciiFallback=*/false);
+                            if (sym == XKB_KEY_Up || sym == XKB_KEY_Down) {
+                                const auto activeW     = Desktop::focusState()->window();
+                                const bool activeFloat = activeW && activeW->isFloating() && activeW->m_workspace == ws;
+                                auto*      algo        = findAlgoForWorkspace(ws);
+                                if (!activeFloat && algo && !algo->model().isTreeMode() && !algo->model().transposed) {
+                                    if (activeW && !activeW->isFloating() && activeW->m_workspace == ws) {
+                                        const uint64_t sid = activeW->metadata().stableID();
+                                        if (algo->model().focusedWindowId() != sid)
+                                            algo->model().focusWindow(sid);
+                                    }
+                                    const bool  down = (sym == XKB_KEY_Down);
+                                    const SRect area = algo->workAreaRect();
+                                    if (area.h > 1.0 && algo->model().hasScrollableVerticalStack(area.h) && !algo->model().hasInnerVerticalSplitStep(down, false)) {
+                                        g_state.jump.swallowedKeys.insert(e.keycode);
+                                        info.cancelled = true;
+
+                                        const auto [curOff, maxOffY] = algo->model().activeVerticalScrollBounds(area.h);
+                                        if ((down && curOff >= maxOffY - 1.0) || (!down && curOff <= 1.0)) {
+                                            resetVerticalScrollState();
+                                            algo->applyVerticalScrollDelta(down ? 1.0 : -1.0, /*allowWrap=*/true, /*instantWarp=*/false);
+                                            return;
+                                        }
+
+                                        const int    dir      = down ? 1 : -1;
+                                        const double stepFrac = g_state.cfg.verticalScrollStep
+                                            ? std::clamp(sc<double>(g_state.cfg.verticalScrollStep->value()), 0.05, 1.0)
+                                            : 0.25;
+                                        const double stepPx   = std::max(24.0, area.h * stepFrac);
+                                        auto&        vs       = g_state.vscroll;
+                                        if (!vs.active || vs.ws.lock() != ws || vs.dir != dir) {
+                                            vs.velocityPx  = 0.0;
+                                            vs.remTargetPx = 0.0;
+                                            vs.lastTick    = {};
+                                        }
+                                        vs.active      = true;
+                                        vs.held        = true;
+                                        vs.dir         = dir;
+                                        vs.heldKeycode = e.keycode;
+                                        vs.ws          = ws;
+                                        vs.monitorId   = mon->m_id;
+                                        vs.remTargetPx += sc<double>(dir) * stepPx;
+                                        mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CLIENT_UNKNOWN);
+                                        return;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 return;
@@ -1246,6 +1416,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         g_state.tabScrollGroupId = 0;
         g_wheelState             = {};
         resetPanState();
+        resetVerticalScrollState();
     }
 
 } // namespace Papyrus

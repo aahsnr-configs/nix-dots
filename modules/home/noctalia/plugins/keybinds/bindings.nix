@@ -41,8 +41,8 @@ in {
       bindings = [
         (hypr ["Super" "Left"] "Focus window left")
         (hypr ["Super" "Right"] "Focus window right")
-        (hypr ["Super" "Up"] "Focus window up")
-        (hypr ["Super" "Down"] "Focus window down")
+        (hypr ["Super" "Up"] "Scroll / focus window up")
+        (hypr ["Super" "Down"] "Scroll / focus window down")
         (hypr ["Super" "Shift" "Left"] "Move window left")
         (hypr ["Super" "Shift" "Right"] "Move window right")
         (hypr ["Super" "Shift" "Up"] "Move window up")
