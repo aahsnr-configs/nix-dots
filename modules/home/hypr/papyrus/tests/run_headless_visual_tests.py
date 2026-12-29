@@ -205,8 +205,10 @@ if hl.plugin.papyrus ~= nil then
         default_height = 1.0,
         widths = "0.333,0.43,0.5,0.667,0.8,1.0",
         heights = "0.333,0.5,0.667,0.8,1.0",
-        center_horizontal_if_fits = true,
-        center_vertical_if_fits = true,
+        center_horizontal_if_fits = false,
+        center_vertical_if_fits = false,
+        vertical_scroll_step = 0.25,
+        vertical_scroll_speed = 0.85,
         padding = 0.04,
         exit_on_click = false,
         anim_speed = 40.0,
@@ -561,6 +563,7 @@ hl.animation({ leaf = "fade", enabled = true, speed = 1.5, bezier = "snappy" })
         pattern: str = "solid",
         app_id: str | None = None,
         spawn_child_title: str | None = None,
+        shrink_px: int = 0,
     ) -> subprocess.Popen:
         cmd = [str(client_bin), title, argb_hex, "640", "480"]
         if size_file is not None:
@@ -571,6 +574,8 @@ hl.animation({ leaf = "fade", enabled = true, speed = 1.5, bezier = "snappy" })
             cmd.extend(["--app-id", app_id])
         if spawn_child_title is not None:
             cmd.extend(["--spawn-child-title", spawn_child_title])
+        if shrink_px > 0:
+            cmd.extend(["--shrink-px", str(shrink_px)])
         p = subprocess.Popen(cmd, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.clients.append(p)
         mapped = self.wait_for_client(title, timeout=5.0)
@@ -749,9 +754,14 @@ def run_suite(plugin_so: Path, out_dir: Path, scale: float, tag: str, enable_ani
             active_ws = hl.hyprctl_json("activeworkspace")
             check(active_ws.get("id") == 1, f"HEADLESS-1 starts on WS 1 (got ws={active_ws.get('id')})")
 
-            # --- Scenario 1: Simultaneous 2D strip on WS 1 (3 horiz cols + 1 off-screen vert row + 1 translucent blurred col) ---
+            # --- Scenario 1: Simultaneous 2D strip on WS 1 (left-aligned solo start + 3 horiz cols + 1 off-screen vert row + 1 translucent blurred col) ---
             w1_size_file = build_dir / f"{tag}_w1_size.txt"
             hl.spawn_client(client_bin, "W1_RED", "0xFFDD2222", size_file=w1_size_file)
+            solo_clients = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            check(
+                solo_clients["W1_RED"]["at"][0] <= 12,
+                f"1st window opens flush on left-most side (at={solo_clients['W1_RED']['at']})",
+            )
             hl.spawn_client(client_bin, "W2_GREEN", "0xFF22DD22")
             hl.eval('hl.dispatch(hl.dsp.layout("set_mode v after"))')
             hl.spawn_client(client_bin, "W3_YELLOW", "0xFFEECC22")
@@ -823,6 +833,55 @@ def run_suite(plugin_so: Path, out_dir: Path, scale: float, tag: str, enable_ani
                 magenta_after == 0 and abs(blue_after - blue_base) <= max(200, int(blue_base * 0.05)),
                 f"Overview exit restores 1.0x cleanly with zero ghost pixels (magenta={magenta_after}, blue={blue_after} vs base={blue_base})",
             )
+
+            # --- Scenario 2b: Kitty-like small() translucent surface Overview blur (renderRectWithBlurInternal) + vertical PDF partial scroll ---
+            hl.eval('hl.dispatch(hl.dsp.layout("focus r"))')
+            hl.wait_for_active_window("W3_YELLOW")
+            # Wrap from bottom of W3_YELLOW to top of W2_GREEN, then verify partial vertical PDF step does NOT snap whole W3_YELLOW into view.
+            hl.eval('hl.dispatch(hl.dsp.layout("focus d"))')
+            hl.wait_for_active_window("W2_GREEN")
+            hl.eval('hl.dispatch(hl.dsp.layout("focus d"))')
+            time.sleep(0.25 if enable_animations else 0.08)
+            vclients = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            check(
+                vclients["W2_GREEN"]["at"][1] < -100 and vclients["W3_YELLOW"]["at"][1] > 200,
+                f"Vertical PDF scroll moves partially without whole-window snap (W2.y={vclients['W2_GREEN']['at'][1]}, W3.y={vclients['W3_YELLOW']['at'][1]})",
+            )
+            hl.eval('hl.dispatch(hl.dsp.layout("focus first"))')
+            hl.wait_for_active_window("W1_RED")
+
+            # Spawn a temporary small()-surface translucent client (simulating Kitty's cell-snapped buffer) on WS 3
+            # and verify Overview renders BOTH its body and blurred small() backdrop strictly inside the Overview card border.
+            hl.focus_workspace(3)
+            kitty_sim = hl.spawn_client(client_bin, "W_KITTY_SMALL_BLUR", "0xA03399EE", shrink_px=12)
+            hl.eval('hl.plugin.papyrus.overview("on")')
+            hl.wait_overview_settled(expected_overview=True)
+            w, h, kb_raw, _ = hl.capture_rgba(f"{tag}_02b_kitty_small_overview_blur")
+            bd_x0, bd_y0, bd_x1, bd_y1, bd_hits = color_bbox(kb_raw, w, h, (255, 255, 255), tol=12)
+            kb_x0, kb_y0, kb_x1, kb_y1, kb_hits = color_bbox(kb_raw, w, h, (39, 104, 160), tol=20)
+            bm_x0, bm_y0, bm_x1, bm_y1, bm_hits = color_bbox(kb_raw, w, h, (20, 22, 29), tol=3)
+            blur_aligned = (
+                bd_hits > 200
+                and bm_hits > 500
+                and bm_x0 >= bd_x0 - 4
+                and bm_y0 >= bd_y0 - 4
+                and bm_x1 <= bd_x1 + 4
+                and bm_y1 <= bd_y1 + 4
+            )
+            check(
+                kb_hits > 20000 and blur_aligned,
+                f"Overview renders Kitty-like small() translucent blurred window aligned inside card (body={kb_hits}, blur_margin={bm_hits}, blur_bbox=({bm_x0},{bm_y0})-({bm_x1},{bm_y1}), border_bbox=({bd_x0},{bd_y0})-({bd_x1},{bd_y1}))",
+            )
+            hl.eval('hl.plugin.papyrus.overview("off")')
+            hl.wait_overview_settled(expected_overview=False)
+            kitty_sim.terminate()
+            try:
+                kitty_sim.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                kitty_sim.kill()
+            wait_until(lambda: not any(c.get("title") == "W_KITTY_SMALL_BLUR" for c in hl.hyprctl_json("clients")), timeout=3.0)
+            hl.focus_workspace(1)
+            hl.wait_for_active_window("W1_RED")
 
             # --- Scenario 3: Incremental scale_workspace ---
             hl.eval('hl.plugin.papyrus.scale("exact", 0.6)')

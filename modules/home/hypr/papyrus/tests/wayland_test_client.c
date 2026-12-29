@@ -41,6 +41,7 @@ typedef struct {
     int                   height;
     int                   pending_w;
     int                   pending_h;
+    int                   shrink_px;
     uint32_t              argb;
     RenderPattern         pattern;
     const char*           title;
@@ -202,9 +203,9 @@ static void xdg_surface_configure(void* data, struct xdg_surface* xdg_surface, u
     AppState* app = (AppState*)data;
     xdg_surface_ack_configure(xdg_surface, serial);
     if (app->pending_w > 0)
-        app->width = app->pending_w;
+        app->width = (app->pending_w > app->shrink_px + 32) ? (app->pending_w - app->shrink_px) : app->pending_w;
     if (app->pending_h > 0)
-        app->height = app->pending_h;
+        app->height = (app->pending_h > app->shrink_px + 32) ? (app->pending_h - app->shrink_px) : app->pending_h;
     write_size_file_atomic(app->size_file, app->width, app->height);
     render_frame(app);
     if (app->spawn_child_title && app->spawn_child_title[0] && app->child_pid == 0 && app->self_exe) {
@@ -273,6 +274,7 @@ int main(int argc, char** argv) {
     RenderPattern pattern           = PATTERN_SOLID;
     const char*   app_id            = "papyrus-test";
     const char*   spawn_child_title = NULL;
+    int           shrink_px         = 0;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--pattern") == 0 && i + 1 < argc) {
@@ -289,13 +291,17 @@ int main(int argc, char** argv) {
             app_id = argv[++i];
         } else if (strcmp(argv[i], "--spawn-child-title") == 0 && i + 1 < argc) {
             spawn_child_title = argv[++i];
+        } else if (strcmp(argv[i], "--shrink-px") == 0 && i + 1 < argc) {
+            shrink_px = atoi(argv[++i]);
+            if (shrink_px < 0)
+                shrink_px = 0;
         } else if (pos_count < 5) {
             pos_args[pos_count++] = argv[i];
         }
     }
 
     if (pos_count < 2) {
-        fprintf(stderr, "Usage: %s <title> <0xAARRGGBB> [w] [h] [size_file] [--pattern solid|quadrants] [--app-id id] [--spawn-child-title title]\n", argv[0]);
+        fprintf(stderr, "Usage: %s <title> <0xAARRGGBB> [w] [h] [size_file] [--pattern solid|quadrants] [--app-id id] [--spawn-child-title title] [--shrink-px N]\n", argv[0]);
         return 2;
     }
 
@@ -314,6 +320,7 @@ int main(int argc, char** argv) {
     app.argb              = (uint32_t)strtoul(pos_args[1], NULL, 0);
     app.width             = (pos_count > 2) ? atoi(pos_args[2]) : 640;
     app.height            = (pos_count > 3) ? atoi(pos_args[3]) : 480;
+    app.shrink_px         = shrink_px;
     app.size_file         = (pos_count > 4) ? pos_args[4] : NULL;
     app.pattern           = pattern;
     app.self_exe          = argv[0];

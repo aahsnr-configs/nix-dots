@@ -43,14 +43,25 @@ namespace {
     };
 
     void runOriginalSuites(std::vector<SSuite>& suites) {
-        // 1. Solo 0.43 strip centered horizontally
-        suites.push_back({"01_solo_center", [] {
+        // 1. Solo 0.43 strip left-aligned by default; subsequent windows open to the right; explicit center_horiz still centers
+        suites.push_back({"01_solo_left_default_and_explicit_center", [] {
             CPapyrusModel m;
             m.insertWindow(1);
             auto p = m.computePlacements(kArea, 4.0);
-            CHECK_NEAR(p[1].x, 547.2, 1.0, "solo center x");
+            CHECK_NEAR(p[1].x, 0.0, 1.0, "solo default left-aligned x");
             CHECK_NEAR(p[1].w, 825.6, 1.0, "solo width 0.43");
             CHECK_NEAR(p[1].h, 1080.0, 1.0, "solo height 1.0");
+
+            m.insertWindow(2);
+            auto p2 = m.computePlacements(kArea, 4.0);
+            CHECK_NEAR(p2[1].x, 0.0, 1.0, "win1 stays flush left when win2 opens");
+            CHECK_NEAR(p2[2].x, 825.6, 1.0, "win2 opens directly to the right of win1");
+
+            CPapyrusModel mc;
+            CHECK(mc.setMode("center_horiz"), "explicit set_mode center_horiz");
+            mc.insertWindow(1);
+            auto pc = mc.computePlacements(kArea, 4.0);
+            CHECK_NEAR(pc[1].x, 547.2, 1.0, "explicit center_horiz centers solo window");
         }});
 
         // 2. Simultaneous 2D strips via set_mode v / h
@@ -1197,6 +1208,152 @@ namespace {
 
             auto s3 = m.focusRingStep("prev");
             CHECK(s3 == std::optional<uint64_t>(3), "3rd prev wraps -> 3");
+        }});
+
+        // 56. Vertical-only PDF-like incremental scroll + center-driven focus + end-of-tape cycling (horizontal unaffected)
+        suites.push_back({"56_vertical_pdf_scroll_and_wrap", [] {
+            CPapyrusModel m;
+            m.insertWindow(1);
+            m.setMode("v after");
+            m.insertWindow(2); // Col 0 now has 2 full-height (1.0) windows: tapeY = 2160, maxOffY = 1080, focused = 2
+            auto p0 = m.computePlacements(kArea, 4.0);
+            CHECK_NEAR(p0[2].y, 0.0, 1.0, "initial focused win2 at y=0 (offsetY=1080)");
+            CHECK_NEAR(m.strips[0].offsetY, 1080.0, 1.0, "initial offsetY at bottom (1080)");
+
+            // Pressing Down at the very bottom wraps cleanly to top of win1 (offsetY=0, focus=1)
+            auto rWrapDown = m.scrollVerticalStep(true, kArea.w, kArea.h);
+            CHECK(rWrapDown.movedCamera && rWrapDown.focusedId == std::optional<uint64_t>(1), "Down at bottom wraps to win1");
+            auto pTop = m.computePlacements(kArea, 4.0);
+            CHECK_NEAR(pTop[1].y, 0.0, 1.0, "after wrap to top, win1 at y=0");
+            CHECK_NEAR(pTop[2].y, 1080.0, 1.0, "after wrap to top, win2 below at y=1080");
+
+            // Step 1 Down (25% = 270px): partial scroll, focus stays on win1 (center 810 < 1080), camera does NOT snap back
+            auto r1 = m.scrollVerticalStep(true, kArea.w, kArea.h);
+            CHECK(r1.movedCamera && !r1.focusedId.has_value(), "1st partial Down keeps focus on win1");
+            auto p1 = m.computePlacements(kArea, 4.0);
+            CHECK_NEAR(m.strips[0].offsetY, 270.0, 1.0, "offsetY held at 270px (no full-window snap)");
+            CHECK_NEAR(p1[1].y, -270.0, 1.0, "win1 scrolled partially up (-270)");
+            CHECK_NEAR(p1[2].y, 810.0, 1.0, "win2 partially revealed at bottom (810)");
+
+            // Step 2 Down (50% = 540px): viewCenter = 1080 -> crosses into win2; focus shifts to win2 WITHOUT snapping to 1080!
+            auto r2 = m.scrollVerticalStep(true, kArea.w, kArea.h);
+            CHECK(r2.movedCamera && r2.focusedId == std::optional<uint64_t>(2), "2nd partial Down transfers focus to win2");
+            auto p2 = m.computePlacements(kArea, 4.0);
+            CHECK_NEAR(m.strips[0].offsetY, 540.0, 1.0, "offsetY stays at 540px even after focus transfers to win2");
+            CHECK_NEAR(p2[1].y, -540.0, 1.0, "win1 upper half still visible");
+            CHECK_NEAR(p2[2].y, 540.0, 1.0, "win2 lower half visible (not snapped to y=0)");
+
+            // Step 3 (810px) and Step 4 (1080px = maxOffY)
+            auto r3 = m.scrollVerticalStep(true, kArea.w, kArea.h);
+            CHECK(r3.movedCamera && !r3.focusedId.has_value(), "3rd partial Down keeps focus on win2");
+            CHECK_NEAR(m.strips[0].offsetY, 810.0, 1.0, "offsetY at 810px");
+            auto r4 = m.scrollVerticalStep(true, kArea.w, kArea.h);
+            CHECK(r4.movedCamera, "4th partial Down reaches maxOffY=1080");
+            CHECK_NEAR(m.strips[0].offsetY, 1080.0, 1.0, "offsetY at bottom 1080px");
+
+            // Up from top wraps to bottom of last window (win2)
+            m.scrollVerticalStep(true, kArea.w, kArea.h); // wraps to top (0)
+            CHECK_NEAR(m.strips[0].offsetY, 0.0, 1.0, "wrapped to top");
+            auto rWrapUp = m.scrollVerticalStep(false, kArea.w, kArea.h);
+            CHECK(rWrapUp.movedCamera && rWrapUp.focusedId == std::optional<uint64_t>(2), "Up at top wraps to bottom (win2)");
+            CHECK_NEAR(m.strips[0].offsetY, 1080.0, 1.0, "wrapped Up lands at maxOffY=1080");
+
+            // Continuous micro-delta glide (simulating 60Hz vsync hold): clamps at edge when allowWrap=false,
+            // and crosses the 1080.0 midpoint symmetrically in both Down and Up directions.
+            CHECK(m.hasScrollableVerticalStack(kArea.h), "2-window full-height vertical stack is scrollable");
+            m.strips[0].offsetY       = 0.0;
+            m.strips[0].focusIdx      = 0;
+            m.strips[0].manualOffsetY = true;
+            auto bTop                 = m.activeVerticalScrollBounds(kArea.h);
+            CHECK_NEAR(bTop.first, 0.0, 0.5, "bounds curOff at top");
+            CHECK_NEAR(bTop.second, 1080.0, 0.5, "bounds maxOffY");
+
+            auto clampTop = m.scrollVerticalDelta(-18.0, kArea.h, /*allowWrap=*/false);
+            CHECK(clampTop.hitEdge && !clampTop.wrapped && !clampTop.movedCamera, "held Up clamps at top edge without runaway wrap");
+            CHECK_NEAR(m.strips[0].offsetY, 0.0, 0.5, "offsetY stays clamped at 0");
+
+            // Glide smoothly down across the exact midpoint (offsetY = 540 => viewCtrY = 1080 -> win2)
+            auto downMid = m.scrollVerticalDelta(540.0, kArea.h, /*allowWrap=*/false);
+            CHECK(downMid.movedCamera && !downMid.wrapped && downMid.focusedId == std::optional<uint64_t>(2),
+                  "Down glide transfers focus to win2 at exact midpoint (viewCtrY=1080)");
+            // Tiny 1px glide back up: viewCtrY = 1079 -> transfers focus symmetrically back to win1!
+            auto upMid = m.scrollVerticalDelta(-1.0, kArea.h, /*allowWrap=*/false);
+            CHECK(upMid.movedCamera && !upMid.wrapped && upMid.focusedId == std::optional<uint64_t>(1),
+                  "Up glide transfers focus symmetrically back to win1 across midpoint");
+            // Glide back to exact midpoint going Up from below (offsetY = 541 -> 540, viewCtrY = 1080 -> win1 on Up!)
+            m.scrollVerticalDelta(2.0, kArea.h, /*allowWrap=*/false); // offsetY = 541, focus = 2
+            CHECK(m.focusedWindowId() == std::optional<uint64_t>(2), "below midpoint focuses win2");
+            auto upExactSeam = m.scrollVerticalDelta(-1.0, kArea.h, /*allowWrap=*/false); // offsetY = 540, viewCtrY = 1080
+            CHECK(upExactSeam.focusedId == std::optional<uint64_t>(1), "Up crossing exact seam (viewCtrY=1080) focuses win1 symmetrically");
+
+            // Clamp at bottom during continuous hold
+            auto toBot    = m.scrollVerticalDelta(2000.0, kArea.h, /*allowWrap=*/false);
+            CHECK(toBot.hitEdge && !toBot.wrapped, "continuous Down clamps at bottom");
+            auto clampBot = m.scrollVerticalDelta(18.0, kArea.h, /*allowWrap=*/false);
+            CHECK(clampBot.hitEdge && !clampBot.wrapped && !clampBot.movedCamera, "held Down at bottom clamps without runaway wrap");
+
+            // Explicit clearActiveManualOffsetY resets sticky partial offset (used by Overview Enter)
+            m.clearActiveManualOffsetY();
+            CHECK(!m.strips[0].manualOffsetY, "clearActiveManualOffsetY clears manualOffsetY flag");
+
+            // Multi-window shorter vertical stack (3 x 0.4 height = 1296px, maxOffY = 216px): proportional focal line visits win1 -> win2 -> win3 without skipping win2.
+            CPapyrusModel ms;
+            ms.insertWindow(10);
+            ms.setMode("v after");
+            ms.insertWindow(11);
+            ms.insertWindow(12);
+            for (auto& sl : ms.strips[0].windows)
+                sl.height = 0.4;
+            ms.strips[0].offsetY       = 0.0;
+            ms.strips[0].focusIdx      = 0;
+            ms.strips[0].manualOffsetY = true;
+            auto midStep               = ms.scrollVerticalDelta(108.0, kArea.h, /*allowWrap=*/false);
+            CHECK(midStep.focusedId == std::optional<uint64_t>(11), "short 3-window stack focuses intermediate win11 at mid-scroll");
+            auto endStep               = ms.scrollVerticalDelta(108.0, kArea.h, /*allowWrap=*/false);
+            CHECK(endStep.focusedId == std::optional<uint64_t>(12) && endStep.hitEdge, "short 3-window stack reaches win12 at bottom");
+
+            // Horizontal focus STILL does NOT wrap (wrapFocus = false)
+            m.setMode("h after");
+            m.insertWindow(3); // Strip 1 (focused)
+            CHECK(!m.focusDir("r").has_value(), "Horizontal focus right does not wrap at end");
+            CHECK(m.focusDir("l") == std::optional<uint64_t>(2), "Horizontal focus left moves to Strip 0");
+            CHECK(!m.focusDir("l").has_value(), "Horizontal focus left does not wrap at start");
+        }});
+
+        // 57. Vertical cycling when all vertical windows fit on screen + off-screen focusWindow clears manualOffsetY + focusVerticalWrapped
+        suites.push_back({"57_vertical_fit_cycle_and_overview_wrap", [] {
+            CPapyrusModel m;
+            m.insertWindow(1);
+            m.setMode("v after");
+            m.insertWindow(2);
+            m.fitSize(false, "all", true, kArea.w, kArea.h, 4.0); // 2 x 0.5 height -> fits completely (maxOffY == 0)
+            m.computePlacements(kArea, 4.0);
+            CHECK(m.focusedWindowId() == std::optional<uint64_t>(2), "win2 initially focused");
+
+            auto r1 = m.scrollVerticalStep(true, kArea.w, kArea.h);
+            CHECK(r1.focusedId == std::optional<uint64_t>(1), "fitting vertical stack wraps Down 2 -> 1");
+            auto r2 = m.scrollVerticalStep(false, kArea.w, kArea.h);
+            CHECK(r2.focusedId == std::optional<uint64_t>(2), "fitting vertical stack wraps Up 1 -> 2");
+
+            // Overview discrete wrap helper
+            auto ov1 = m.focusVerticalWrapped(true);
+            CHECK(ov1 == std::optional<uint64_t>(1), "focusVerticalWrapped Down wraps 2 -> 1");
+            auto ov2 = m.focusVerticalWrapped(false);
+            CHECK(ov2 == std::optional<uint64_t>(2), "focusVerticalWrapped Up wraps 1 -> 2");
+
+            // Jumping to a completely off-screen window clears manualOffsetY and snaps it into view
+            CPapyrusModel m3;
+            m3.insertWindow(1);
+            m3.setMode("v after");
+            m3.insertWindow(2);
+            m3.insertWindow(3);
+            m3.computePlacements(kArea, 4.0);
+            m3.scrollVerticalStep(true, kArea.w, kArea.h); // wrap to top (offsetY=0, win1 visible, win3 at y=2160 off-screen)
+            CHECK(m3.strips[0].manualOffsetY, "manualOffsetY active after scroll");
+            m3.focusWindow(3); // simulate jump label to completely off-screen win3
+            auto p3 = m3.computePlacements(kArea, 4.0);
+            CHECK(!m3.strips[0].manualOffsetY, "off-screen focusWindow clears manualOffsetY");
+            CHECK_NEAR(p3[3].y, 0.0, 1.0, "jumped win3 brought into view");
         }});
     }
 } // namespace
