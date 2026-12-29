@@ -110,7 +110,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
 
             if (auto targetW = findWindowByStableId(*nextSid)) {
-                const auto targetWs = targetW->m_workspace ? targetW->m_workspace : targetW->presentation().workspace();
+                const auto targetWs = targetW->m_workspace ? targetW->m_workspace : windowPresentationWorkspace(targetW);
                 if (targetWs) {
                     if (auto mon = targetWs->m_monitor.lock()) {
                         if (Desktop::focusState()->monitor() != mon)
@@ -166,7 +166,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             for (const auto& w : Desktop::windowState()->windows()) {
                 if (!w || !w->mapped())
                     continue;
-                const auto winWs = w->m_workspace ? w->m_workspace : w->presentation().workspace();
+                const auto winWs = w->m_workspace ? w->m_workspace : windowPresentationWorkspace(w);
                 if (winWs != ws)
                     continue;
                 const uint64_t sid = w->metadata().stableID();

@@ -27,21 +27,42 @@
 #include <hyprland/src/desktop/state/GlobalWindowController.hpp>
 #include <hyprland/src/desktop/state/ViewState.hpp>
 #include <hyprland/src/desktop/state/ViewHitTester.hpp>
+#if __has_include(<hyprland/src/fullscreen/FullscreenController.hpp>)
 #include <hyprland/src/fullscreen/FullscreenController.hpp>
+#else
+#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
+#endif
+#if __has_include(<hyprland/src/sessionLock/SessionLockManager.hpp>)
 #include <hyprland/src/sessionLock/SessionLockManager.hpp>
+#else
+#include <hyprland/src/managers/SessionLockManager.hpp>
+#endif
 #include <hyprland/src/config/shared/complex/ComplexDataTypes.hpp>
 #include <hyprland/src/config/shared/workspace/WorkspaceRuleManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
+#if __has_include(<hyprland/src/output/Damage.hpp>)
 #include <hyprland/src/output/Damage.hpp>
+#define PAPYRUS_HAS_OUTPUT_DAMAGE 1
+#else
+#define PAPYRUS_HAS_OUTPUT_DAMAGE 0
+#endif
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/state/workspace/State.hpp>
 #include <hyprland/src/state/workspace/Resolver.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 #include <hyprland/src/debug/log/Logger.hpp>
+#if __has_include(<hyprland/src/input/InputManager.hpp>)
 #include <hyprland/src/input/InputManager.hpp>
+#else
+#include <hyprland/src/managers/input/InputManager.hpp>
+#endif
 #include <hyprland/src/pointer/PointerController.hpp>
 #include <hyprland/src/pointer/PointerManager.hpp>
+#if __has_include(<hyprland/src/seat/SeatManager.hpp>)
 #include <hyprland/src/seat/SeatManager.hpp>
+#else
+#include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/config/values/types/BoolValue.hpp>
 #include <hyprland/src/config/values/types/ColorValue.hpp>
@@ -61,7 +82,140 @@
 #include <unordered_set>
 #include <vector>
 
+#if __has_include(<hyprland/src/eventLoop/EventLoopManager.hpp>)
+#define PAPYRUS_NEW_API 1
+#else
+#define PAPYRUS_NEW_API 0
+#include <hyprland/src/devices/IKeyboard.hpp>
+#include <hyprland/src/devices/IPointer.hpp>
+namespace Input {
+    using SKeyEvent           = IKeyboard::SKeyEvent;
+    using SPointerButtonEvent = IPointer::SButtonEvent;
+    using SPointerAxisEvent   = IPointer::SAxisEvent;
+    inline auto& mgr() {
+        return g_pInputManager;
+    }
+}
+namespace Layout {
+    inline auto& mgr() {
+        return g_layoutManager;
+    }
+}
+namespace Seat {
+    inline auto& mgr() {
+        return g_pSeatManager;
+    }
+}
+namespace SessionLock {
+    inline auto& mgr() {
+        return g_pSessionLockManager;
+    }
+}
+namespace Math {
+    inline int SCornerRadii(float r) {
+        return static_cast<int>(std::lround(r));
+    }
+}
+namespace Render {
+    inline auto& renderer() {
+        return g_pHyprRenderer;
+    }
+    inline int borderSizeInPixels(int logicalBorder, float monScale) {
+        return std::max(0, static_cast<int>(std::lround(static_cast<double>(logicalBorder) * static_cast<double>(monScale))));
+    }
+}
+#endif
+
+#if !PAPYRUS_HAS_OUTPUT_DAMAGE
+namespace Monitor::Damage {
+    inline void monitor(PHLMONITOR m) {
+        if (g_pHyprRenderer)
+            g_pHyprRenderer->damageMonitor(m);
+    }
+    inline void window(PHLWINDOW w, bool forceFull = false) {
+        if (g_pHyprRenderer)
+            g_pHyprRenderer->damageWindow(w, forceFull);
+    }
+}
+#endif
+
 namespace __attribute__((visibility("hidden"))) Papyrus {
+
+    inline auto& hyprLogger() {
+#if PAPYRUS_NEW_API
+        return Log::logger();
+#else
+        return Log::logger;
+#endif
+    }
+
+    inline PHLWORKSPACE windowPresentationWorkspace(const PHLWINDOW& w) {
+        if (!w)
+            return nullptr;
+#if PAPYRUS_NEW_API
+        return w->presentation().workspace();
+#else
+        return w->m_workspace;
+#endif
+    }
+
+    inline bool windowOnSpecialWorkspace(const PHLWINDOW& w) {
+        if (!w)
+            return false;
+#if PAPYRUS_NEW_API
+        return w->presentation().onSpecialWorkspace();
+#else
+        return w->onSpecialWorkspace();
+#endif
+    }
+
+    inline bool windowShouldRenderOverFullscreen(const PHLWINDOW& w) {
+        if (!w)
+            return false;
+#if PAPYRUS_NEW_API
+        return w->presentation().shouldRenderOverFullscreen();
+#else
+        return w->shouldRenderOverFullscreen();
+#endif
+    }
+
+    inline double windowBorderExtent(const PHLWINDOW& w) {
+        if (!w)
+            return 0.0;
+#if PAPYRUS_NEW_API
+        return w->presentation().borderExtent();
+#else
+        return static_cast<double>(w->presentation().borderSize());
+#endif
+    }
+
+    inline PHLWINDOW presentedFullscreenWindow(const PHLWORKSPACE& ws) {
+        if (!Fullscreen::controller())
+            return nullptr;
+#if PAPYRUS_NEW_API
+        return Fullscreen::controller()->getPresentedFullscreenWindow(ws);
+#else
+        return Fullscreen::controller()->getFullscreenWindow(ws);
+#endif
+    }
+
+    inline Fullscreen::SFullscreenMode presentedFullscreenModes(const PHLWORKSPACE& ws) {
+        if (!Fullscreen::controller())
+            return {};
+#if PAPYRUS_NEW_API
+        return Fullscreen::controller()->getPresentedFullscreenModes(ws);
+#else
+        return Fullscreen::controller()->getFullscreenModes(ws);
+#endif
+    }
+
+    inline auto& seatState() {
+#if PAPYRUS_NEW_API
+        return Seat::mgr()->state();
+#else
+        return Seat::mgr()->m_state;
+#endif
+    }
 
     class CPapyrusAlgorithm;
     class CLeftscrollAlgorithm;

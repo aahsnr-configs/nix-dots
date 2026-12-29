@@ -17,17 +17,88 @@
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#if __has_include(<hyprland/src/eventLoop/EventLoopManager.hpp>)
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#else
+#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#endif
+#if __has_include(<hyprland/src/eventLoop/EventLoopTimer.hpp>)
 #include <hyprland/src/eventLoop/EventLoopTimer.hpp>
+#else
+#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#endif
+#if __has_include(<hyprland/src/input/InputManager.hpp>)
 #include <hyprland/src/input/InputManager.hpp>
+#else
+#include <hyprland/src/managers/input/InputManager.hpp>
+#endif
 #include <hyprland/src/ipc/s1/S1.hpp>
+#if __has_include(<hyprland/src/keybinds/MouseBindMode.hpp>)
 #include <hyprland/src/keybinds/MouseBindMode.hpp>
+#endif
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/supplementary/DragController.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
+#if __has_include(<hyprland/src/seat/SeatManager.hpp>)
 #include <hyprland/src/seat/SeatManager.hpp>
+#else
+#include <hyprland/src/managers/SeatManager.hpp>
+#endif
+#if __has_include(<hyprland/src/sessionLock/SessionLockManager.hpp>)
 #include <hyprland/src/sessionLock/SessionLockManager.hpp>
+#else
+#include <hyprland/src/managers/SessionLockManager.hpp>
+#endif
 #include <hyprutils/utils/ScopeGuard.hpp>
+
+#if __has_include(<hyprland/src/eventLoop/EventLoopManager.hpp>)
+#define HYPRSWHKD_NEW_API 1
+#else
+#define HYPRSWHKD_NEW_API 0
+#include <hyprland/src/devices/IPointer.hpp>
+namespace Core {
+    inline auto& compositor() {
+        return g_pCompositor;
+    }
+}
+namespace EventLoop {
+    using CEventLoopTimer = ::CEventLoopTimer;
+    inline auto& mgr() {
+        return g_pEventLoopManager;
+    }
+}
+namespace Input {
+    using SKeyEvent           = IKeyboard::SKeyEvent;
+    using SPointerButtonEvent = IPointer::SButtonEvent;
+    using SPointerAxisEvent   = IPointer::SAxisEvent;
+    inline auto& mgr() {
+        return g_pInputManager;
+    }
+}
+namespace Layout {
+    inline auto& mgr() {
+        return g_layoutManager;
+    }
+}
+namespace Seat {
+    inline auto& mgr() {
+        return g_pSeatManager;
+    }
+}
+namespace SessionLock {
+    inline auto& mgr() {
+        return g_pSessionLockManager;
+    }
+}
+#endif
+
+static inline auto& hyprLogger() {
+#if HYPRSWHKD_NEW_API
+    return Log::logger();
+#else
+    return Log::logger;
+#endif
+}
 
 #include <wayland-server.h>
 
@@ -264,13 +335,13 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
 
             const int fd = open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
             if (fd < 0) {
-                Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Couldn't open status fifo '{}': {}", path, strerror(errno));
+                hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Couldn't open status fifo '{}': {}", path, strerror(errno));
                 return;
             }
 
             struct stat st{};
             if (fstat(fd, &st) != 0 || !S_ISFIFO(st.st_mode) || st.st_uid != geteuid()) {
-                Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Rejecting status_fifo '{}': not a user-owned FIFO", path);
+                hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Rejecting status_fifo '{}': not a user-owned FIFO", path);
                 close(fd);
                 return;
             }
@@ -438,7 +509,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
                 if (parseKeysymName(name, sym))
                     out.insert(sym);
                 else
-                    Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Ignoring unknown locked_keysyms entry '{}'", name);
+                    hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Ignoring unknown locked_keysyms entry '{}'", name);
             }
             return out;
         }
@@ -498,7 +569,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
                                 case FastPathKind::Dispatch: out = HyprlandAPI::invokeHyprctlCommand("dispatch", p.payload); break;
                             }
                             if (!out.empty() && out != "ok" && out != "grabbed" && out != "ungrabbed" && out[0] != '{' && out[0] != '[')
-                                Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] fast-path hyprctl returned: {}", out);
+                                hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] fast-path hyprctl returned: {}", out);
                         });
                         *seqBox = seq;
                         g_state.pendingDoLaterSeqs.insert(seq);
@@ -512,7 +583,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
                 Proto::ExecPayload ep{.seq = seq, .command = cmd.command, .sync = cmd.sync};
                 if (cmd.sync && g_state.proxy.syncInFlight) {
                     if (g_state.proxy.pendingSyncToProxy.size() >= kMaxPendingSyncToProxy) {
-                        Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Sync proxy queue full; dropping command");
+                        hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Sync proxy queue full; dropping command");
                         return;
                     }
                     g_state.proxy.pendingSyncToProxy.push_back(std::move(ep));
@@ -661,7 +732,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
 
             xkb_keysym_t abortSym = kEscapeKeysym;
             if (!abortName.empty() && !parseKeysymName(abortName, abortSym)) {
-                Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Invalid abort_keysym '{}', using Escape", abortName);
+                hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Invalid abort_keysym '{}', using Escape", abortName);
                 abortSym = kEscapeKeysym;
             }
             ecfg.abortKeysym = abortSym;
@@ -669,7 +740,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
             g_state.runner.setShell(shellPath);
             if (!g_state.proxy.attached) {
                 if (!g_state.runner.setRedirFile(redirPath))
-                    Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Failed to open redir_file '{}'", redirPath);
+                    hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Failed to open redir_file '{}'", redirPath);
             } else {
                 g_state.runner.closeRedirFile();
             }
@@ -686,12 +757,12 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
             for (const auto& d : pr.diagnostics) {
                 if (d.severity == Diagnostic::Severity::Warning) {
                     ++warnings;
-                    Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] {}:{}: {}", d.file, d.line, d.message);
+                    hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] {}:{}: {}", d.file, d.line, d.message);
                 } else {
                     ++errors;
                     if (firstErr.empty())
                         firstErr = std::format("{}:{}: {}", d.file, d.line, d.message);
-                    Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] {}:{}: {}", d.file, d.line, d.message);
+                    hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] {}:{}: {}", d.file, d.line, d.message);
                 }
             }
 
@@ -711,7 +782,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
             if (!fromProxy)
                 g_state.engine.setGrabbed(enabled);
 
-            Log::logger()->log(Log::INFO, "hyprswhkd", "[hyprswhkd] Loaded {} hotkeys from '{}' (+{} extra, {} warnings, {} errors)",
+            hyprLogger()->log(Log::INFO, "hyprswhkd", "[hyprswhkd] Loaded {} hotkeys from '{}' (+{} extra, {} warnings, {} errors)",
                                g_state.engine.hotkeys().size(), mainCfg, extras.size(), warnings, errors);
 
             if (errors > 0 && !pr.fileOpenError) {
@@ -752,7 +823,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
             if (g_state.proxy.clientFd < 0 || !Proto::isValidEncodedLine(payload))
                 return false;
             if (g_state.proxy.writeBuf.size() + payload.size() > kMaxProxyWriteBufBytes) {
-                Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Proxy outbound buffer overflow; disconnecting");
+                hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Proxy outbound buffer overflow; disconnecting");
                 return false;
             }
             g_state.proxy.writeBuf.append(payload);
@@ -795,7 +866,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
             g_state.proxy.pendingSyncToProxy.clear();
 
             if (wasAttached && reloadDefaults && g_state.handle) {
-                Log::logger()->log(Log::INFO, "hyprswhkd", "[hyprswhkd] Companion hyprswhkd detached; reverting to plugin config");
+                hyprLogger()->log(Log::INFO, "hyprswhkd", "[hyprswhkd] Companion hyprswhkd detached; reverting to plugin config");
                 reloadConfiguration(false);
             }
         }
@@ -892,7 +963,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
                     const ssize_t n = recv(g_state.proxy.clientFd, buf, sizeof(buf), MSG_DONTWAIT);
                     if (n > 0) {
                         if (g_state.proxy.readBuf.size() + static_cast<size_t>(n) > Proto::kMaxLineBytes * 4) {
-                            Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Proxy line buffer overflow; disconnecting");
+                            hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Proxy line buffer overflow; disconnecting");
                             detachProxy(true);
                             return 0;
                         }
@@ -975,7 +1046,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
                     std::string       rest = g_state.pendingProxy.readBuf.substr(nl + 1);
                     auto              msg  = Proto::decodeMessage(line);
                     if (!msg || msg->type != "attach" || !msg->attach.has_value()) {
-                        Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Dropping unattached client that did not send valid attach");
+                        hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Dropping unattached client that did not send valid attach");
                         closePendingProxy();
                         return 0;
                     }
@@ -1055,7 +1126,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
                 struct ucred cred{};
                 socklen_t    credLen = sizeof(cred);
                 if (getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &credLen) != 0 || cred.uid != geteuid() || cred.pid <= 0) {
-                    Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Rejected unauthorized socket client uid={} pid={}", cred.uid, cred.pid);
+                    hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Rejected unauthorized socket client uid={} pid={}", cred.uid, cred.pid);
                     close(cfd);
                     continue;
                 }
@@ -1089,18 +1160,18 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
         void setupSocketServer() {
             wl_event_loop* loop = getWlEventLoop();
             if (!loop) {
-                Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Wayland event loop unavailable; companion CLI disabled");
+                hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Wayland event loop unavailable; companion CLI disabled");
                 return;
             }
 
             auto pathOpt = Proto::resolveSocketPath();
             if (!pathOpt) {
-                Log::logger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Cannot resolve runtime socket path; companion CLI disabled");
+                hyprLogger()->log(Log::WARN, "hyprswhkd", "[hyprswhkd] Cannot resolve runtime socket path; companion CLI disabled");
                 return;
             }
             const std::string& path = *pathOpt;
             if (path.size() >= sizeof(sockaddr_un::sun_path)) {
-                Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Socket path too long: '{}'", path);
+                hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Socket path too long: '{}'", path);
                 return;
             }
 
@@ -1110,29 +1181,29 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
             struct stat       parentSt{};
             if (parentDir.empty() || stat(parentDir.c_str(), &parentSt) != 0 || !S_ISDIR(parentSt.st_mode) || parentSt.st_uid != geteuid() ||
                 (parentSt.st_mode & 0022u) != 0) {
-                Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Refusing to bind socket in insecure parent directory '{}'", parentDir);
+                hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Refusing to bind socket in insecure parent directory '{}'", parentDir);
                 return;
             }
 
             struct stat existingSt{};
             if (lstat(path.c_str(), &existingSt) == 0) {
                 if (!S_ISSOCK(existingSt.st_mode) || existingSt.st_uid != geteuid()) {
-                    Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Refusing to unlink non-socket or foreign path '{}'", path);
+                    hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Refusing to unlink non-socket or foreign path '{}'", path);
                     return;
                 }
                 if (isSocketLive(path)) {
-                    Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Socket '{}' is already served by a live process", path);
+                    hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Socket '{}' is already served by a live process", path);
                     return;
                 }
                 if (unlink(path.c_str()) != 0) {
-                    Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to remove stale socket '{}': {}", path, strerror(errno));
+                    hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to remove stale socket '{}': {}", path, strerror(errno));
                     return;
                 }
             }
 
             const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
             if (fd < 0) {
-                Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to create Unix socket: {}", strerror(errno));
+                hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to create Unix socket: {}", strerror(errno));
                 return;
             }
 
@@ -1141,7 +1212,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
             std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
 
             if (bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
-                Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to bind '{}': {}", path, strerror(errno));
+                hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to bind '{}': {}", path, strerror(errno));
                 close(fd);
                 return;
             }
@@ -1149,7 +1220,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
                 (void)chmod(path.c_str(), 0600);
 
             if (listen(fd, 4) != 0) {
-                Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to listen on '{}': {}", path, strerror(errno));
+                hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to listen on '{}': {}", path, strerror(errno));
                 close(fd);
                 unlink(path.c_str());
                 return;
@@ -1157,7 +1228,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
 
             wl_event_source* src = wl_event_loop_add_fd(loop, fd, WL_EVENT_READABLE, onListenFdEvent, nullptr);
             if (!src) {
-                Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to register Wayland event source for '{}'", path);
+                hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to register Wayland event source for '{}'", path);
                 close(fd);
                 unlink(path.c_str());
                 return;
@@ -1166,7 +1237,7 @@ namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin {
             g_state.listenFd     = fd;
             g_state.socketPath   = path;
             g_state.listenSource = src;
-            Log::logger()->log(Log::INFO, "hyprswhkd", "[hyprswhkd] Listening for companion hyprswhkd on '{}'", path);
+            hyprLogger()->log(Log::INFO, "hyprswhkd", "[hyprswhkd] Listening for companion hyprswhkd on '{}'", path);
         }
 
         void teardownSocketServer() {
@@ -1743,7 +1814,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     auto regCfg = [&](const auto& v) {
         if (!v || !HyprlandAPI::addConfigValueV2(handle, v)) {
-            Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to register config value '{}'", v ? v->name() : "<null>");
+            hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to register config value '{}'", v ? v->name() : "<null>");
             throw std::runtime_error("[hyprswhkd] Failed to register config value");
         }
     };
@@ -1782,7 +1853,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
                 stopRepeat();
                 return;
             }
+#if HYPRSWHKD_NEW_API
             if (Core::compositor() && !Core::compositor()->isSessionActive()) {
+#else
+            if (Core::compositor() && !Core::compositor()->m_sessionActive) {
+#endif
                 stopRepeat();
                 return;
             }
@@ -1917,7 +1992,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             },
         });
     if (!g_state.hyprctlCmd) {
-        Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to register hyprctl 'hyprswhkd' command");
+        hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to register hyprctl 'hyprswhkd' command");
         throw std::runtime_error("[hyprswhkd] Failed to register hyprctl command");
     }
 
@@ -1925,7 +2000,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     regLuaNames.reserve(kLuaFunctions.size());
     for (const auto& [name, fn] : kLuaFunctions) {
         if (!HyprlandAPI::addLuaFunction(handle, "hyprswhkd", name, fn)) {
-            Log::logger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to register Lua function 'hl.plugin.hyprswhkd.{}'", name);
+            hyprLogger()->log(Log::ERR, "hyprswhkd", "[hyprswhkd] Failed to register Lua function 'hl.plugin.hyprswhkd.{}'", name);
             throw std::runtime_error(std::format("[hyprswhkd] Failed to register Lua function '{}'", name));
         }
         regLuaNames.emplace_back(name);

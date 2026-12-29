@@ -100,11 +100,16 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         }
 
         void clearStaleAppCursor() {
-            if (Seat::mgr()->state().pointerFocus.lock())
+            if (seatState().pointerFocus.lock())
                 Seat::mgr()->setPointerFocus(nullptr, Vector2D{0.0, 0.0});
+#if PAPYRUS_NEW_API
             if (Pointer::Cursor::overrideController())
                 Pointer::Cursor::overrideController()->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
             Input::mgr()->resetEmptyFocusCursor();
+#else
+            if (Pointer::Cursor::overrideController)
+                Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
+#endif
         }
 
         bool hitsFloatingWindow(const PHLWORKSPACE& ws, const PHLMONITOR& mon, const Vector2D& worldGlobalPos, bool includePinned = true) {
@@ -117,9 +122,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 const bool isPinned    = sc<bool>(w->m_state & Desktop::View::WINDOW_STATE_PINNED);
                 const bool pinnedOnMon = includePinned && !isSpecial && isPinned && mon && (w->m_monitor.lock() == mon);
                 if (!pinnedOnMon) {
-                    if (w->presentation().onSpecialWorkspace() != isSpecial)
+                    if (windowOnSpecialWorkspace(w) != isSpecial)
                         continue;
-                    if (w->presentation().workspace() != ws)
+                    if (windowPresentationWorkspace(w) != ws)
                         continue;
                 }
                 const CBox b{w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)};
@@ -135,7 +140,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
             const auto& allWins   = Desktop::windowState()->windows();
             const auto  activeW   = Desktop::focusState()->window();
-            const auto  fsWin     = Fullscreen::controller()->getPresentedFullscreenWindow(ws);
+            const auto  fsWin     = presentedFullscreenWindow(ws);
             const bool  isSpecial = (ws->type() == Workspace::eWorkspaceType::SPECIAL);
 
             auto matchesGeometry = [&](const PHLWINDOW& w) -> bool {
@@ -150,13 +155,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 if (isPinned) {
                     if (!includePinned || isSpecial || !mon || w->m_monitor.lock() != mon)
                         return false;
-                    return !fsWin || w->presentation().shouldRenderOverFullscreen();
+                    return !fsWin || windowShouldRenderOverFullscreen(w);
                 }
-                if (w->presentation().onSpecialWorkspace() != isSpecial)
+                if (windowOnSpecialWorkspace(w) != isSpecial)
                     return false;
-                if (w->presentation().workspace() != ws)
+                if (windowPresentationWorkspace(w) != ws)
                     return false;
-                if (fsWin && w != fsWin && !(w->isFloating() && w->presentation().shouldRenderOverFullscreen()))
+                if (fsWin && w != fsWin && !(w->isFloating() && windowShouldRenderOverFullscreen(w)))
                     return false;
                 return true;
             };
@@ -229,7 +234,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         Vector2D mapScreenToWorldForWindow(const PHLWINDOW& w, const Vector2D& screenPos) {
             if (!w)
                 return screenPos;
-            const auto ws  = w->m_workspace ? w->m_workspace : w->presentation().workspace();
+            const auto ws  = w->m_workspace ? w->m_workspace : windowPresentationWorkspace(w);
             const auto mon = w->m_monitor.lock() ? w->m_monitor.lock() : (ws ? ws->m_monitor.lock() : nullptr);
             if (ws && mon && ws->type() != Workspace::eWorkspaceType::SPECIAL) {
                 if (auto it = g_state.workspaces.find(wsKey(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
@@ -491,7 +496,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         } else {
                             local = computeMainSurfaceLocal(w, worldPos);
                         }
-                        if (Seat::mgr()->state().pointerFocus.lock() != surf)
+                        if (seatState().pointerFocus.lock() != surf)
                             Seat::mgr()->setPointerFocus(surf, local);
                         Seat::mgr()->sendPointerMotion(steadyNowMs(), local);
                         Seat::mgr()->sendPointerFrame();
@@ -499,7 +504,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         const auto targetSurf = surf ? surf : w->resource();
                         if (targetSurf) {
                             const Vector2D local = computeMainSurfaceLocal(w, worldPos);
-                            if (Seat::mgr()->state().pointerFocus.lock() != targetSurf)
+                            if (seatState().pointerFocus.lock() != targetSurf)
                                 Seat::mgr()->setPointerFocus(targetSurf, local);
                             Seat::mgr()->sendPointerMotion(steadyNowMs(), local);
                             Seat::mgr()->sendPointerFrame();
@@ -629,7 +634,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                             surf = w->resource();
                     }
                     if (surf) {
-                        if (Seat::mgr()->state().pointerFocus.lock() != surf) {
+                        if (seatState().pointerFocus.lock() != surf) {
                             Vector2D local{0.0, 0.0};
                             if (auto w = owner.window.lock(); w && w->mapped())
                                 local = computeMainSurfaceLocal(w, mapScreenToWorldForWindow(w, mousePos));
@@ -656,7 +661,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 const auto mon = monitorAtPoint(mousePos);
                 const auto ws  = mon ? mon->m_activeWorkspace : nullptr;
                 if (mon && ws && !isMonitorInSpecialView(mon) && !mon->m_activeSpecialWorkspace && !hitsTopOrOverlayLayer(mon, mousePos) &&
-                    !Fullscreen::controller()->getPresentedFullscreenWindow(ws)) {
+                    !presentedFullscreenWindow(ws)) {
                     auto* const algo = findAlgoForWorkspace(ws);
                     auto* const ls   = findLeftscrollForWorkspace(ws);
                     if ((algo && !algo->model().isTreeMode()) || ls != nullptr) {
@@ -792,7 +797,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
                         Seat::mgr()->sendPointerButton(e.timeMs, e.button, e.state);
                         Seat::mgr()->sendPointerFrame();
-                        g_state.forwardedButtonOwners[e.button] = SForwardedButtonOwner{w, Seat::mgr()->state().pointerFocus};
+                        g_state.forwardedButtonOwners[e.button] = SForwardedButtonOwner{w, seatState().pointerFocus};
                         markMonitorDirty(mon->m_id);
                         Monitor::Damage::monitor(mon);
                     } else {
@@ -841,7 +846,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_CLICK_DOWN);
                     Seat::mgr()->sendPointerButton(e.timeMs, e.button, e.state);
                     Seat::mgr()->sendPointerFrame();
-                    g_state.forwardedButtonOwners[e.button] = SForwardedButtonOwner{w, Seat::mgr()->state().pointerFocus};
+                    g_state.forwardedButtonOwners[e.button] = SForwardedButtonOwner{w, seatState().pointerFocus};
                     info.cancelled                          = true;
                 }
             }
@@ -1170,7 +1175,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
             if (!surf)
                 continue;
-            if (Seat::mgr()->state().pointerFocus.lock() != surf)
+            if (seatState().pointerFocus.lock() != surf)
                 Seat::mgr()->setPointerFocus(surf, Vector2D{0.0, 0.0});
             Seat::mgr()->sendPointerButton(nowMs, btn, WL_POINTER_BUTTON_STATE_RELEASED);
             Seat::mgr()->sendPointerFrame();
@@ -1181,7 +1186,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     std::optional<STabHitResult> hitTestWorkspaceTabBar(const PHLWORKSPACE& ws, const Vector2D& worldGlobalPos) {
         if (!ws)
             return std::nullopt;
-        if (Fullscreen::controller()->getPresentedFullscreenWindow(ws))
+        if (presentedFullscreenWindow(ws))
             return std::nullopt;
         auto* algo = findAlgoForWorkspace(ws);
         if (!algo)

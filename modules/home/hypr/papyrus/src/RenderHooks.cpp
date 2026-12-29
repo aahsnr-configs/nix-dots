@@ -1,9 +1,21 @@
 #include "PapyrusLayout.hpp"
 
+#if __has_include(<hyprland/src/output/MonitorWindowTransaction.hpp>)
 #include <hyprland/src/output/MonitorWindowTransaction.hpp>
+#define PAPYRUS_HAS_MONITOR_WINDOW_TX 1
+#else
+#define PAPYRUS_HAS_MONITOR_WINDOW_TX 0
+#endif
 #include <hyprland/src/render/ElementRenderer.hpp>
+#if __has_include(<hyprland/src/render/SurfaceGeometry.hpp>)
 #include <hyprland/src/render/SurfaceGeometry.hpp>
+#define PAPYRUS_HAS_SURFACE_GEOMETRY 1
+#else
+#define PAPYRUS_HAS_SURFACE_GEOMETRY 0
+#endif
+#if __has_include(<hyprland/src/render/decorations/BorderGeometry.hpp>)
 #include <hyprland/src/render/decorations/BorderGeometry.hpp>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -19,15 +31,29 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         using OrigSendWindowSizeFn         = void (*)(Layout::CWindowTarget*, bool);
         using OrigCalculateUVForSurfaceFn  = void (*)(Render::IElementRenderer*, Render::CRenderContext&, PHLWINDOW, SP<CWLSurfaceResource>, PHLMONITOR, bool, const Vector2D&,
                                                       const Vector2D&, bool);
+#if PAPYRUS_HAS_SURFACE_GEOMETRY
         using OrigWindowSubsurfaceScaleFn  = Vector2D (*)(PHLWINDOW);
+#endif
+#if PAPYRUS_HAS_OUTPUT_DAMAGE
         using OrigDamageSurfaceFn          = void (*)(SP<CWLSurfaceResource>, double, double, double);
+#else
+        using OrigDamageSurfaceFn          = void (*)(Render::IHyprRenderer*, SP<CWLSurfaceResource>, double, double, double);
+#endif
+#if PAPYRUS_HAS_MONITOR_WINDOW_TX
         using OrigMatchesPendingResizeFn   = bool (*)(const Monitor::CMonitorWindowTransaction*, PHLWINDOW);
+#endif
         using OrigDrawTransformedWindowFn  = void (*)(Render::IElementRenderer*, Render::CRenderContext&, WP<CTransformedWindowPassElement>, const CRegion&);
 
         // Compile-time ABI signature guards against Hyprland headers.
         static_assert(std::is_same_v<decltype(&Layout::CWindowTarget::sendWindowSize), void (Layout::CWindowTarget::*)(bool)>);
+#if PAPYRUS_HAS_SURFACE_GEOMETRY
         static_assert(std::is_same_v<decltype(&Render::windowSubsurfaceScale), Vector2D (*)(PHLWINDOW)>);
+#endif
+#if PAPYRUS_HAS_OUTPUT_DAMAGE
         static_assert(std::is_same_v<decltype(&Monitor::Damage::surface), void (*)(SP<CWLSurfaceResource>, double, double, double)>);
+#else
+        static_assert(std::is_same_v<decltype(&Render::IHyprRenderer::damageSurface), void (Render::IHyprRenderer::*)(SP<CWLSurfaceResource>, double, double, double)>);
+#endif
 
         struct SRendererProbe : Render::IHyprRenderer {
             static constexpr void (Render::IHyprRenderer::*kRenderWs)(Render::CRenderContext&, PHLMONITOR, PHLWORKSPACE, const Time::steady_tp&, Render::eSceneMode) =
@@ -65,9 +91,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (excludePinned && (w->m_state & Desktop::View::WINDOW_STATE_PINNED))
                 return false;
             const bool wsIsSpecial = (ws->type() == Workspace::eWorkspaceType::SPECIAL);
-            if (w->presentation().onSpecialWorkspace() != wsIsSpecial)
+            if (windowOnSpecialWorkspace(w) != wsIsSpecial)
                 return false;
-            return w->presentation().workspace() == ws;
+            return windowPresentationWorkspace(w) == ws;
         }
 
         bool isWindowPresentedInWorkspace(const PHLWINDOW& w, const PHLWORKSPACE& ws, const PHLWINDOW& fsWin, bool excludePinned = true) {
@@ -75,7 +101,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return false;
             if (!fsWin)
                 return true;
-            return w == fsWin || (w->isFloating() && w->presentation().shouldRenderOverFullscreen());
+            return w == fsWin || (w->isFloating() && windowShouldRenderOverFullscreen(w));
         }
 
         // Prefer GEOMETRIC_GOAL when valid so animating windows do not trigger endless overview retarget loops.
@@ -244,16 +270,16 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         continue;
                     const Vector2D pos = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) - mon->m_position;
                     const Vector2D sz  = w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-                    const double   bdr = std::max(0.0, w->presentation().borderExtent());
+                    const double   bdr = std::max(0.0, windowBorderExtent(w));
                     occluders.add(CBox{(pos.x - bdr) * monScale, (pos.y - bdr) * monScale, (sz.x + 2.0 * bdr) * monScale, (sz.y + 2.0 * bdr) * monScale});
                     continue;
                 }
 
-                if (!ws || w->presentation().onSpecialWorkspace() != wsIsSpecial || w->presentation().workspace() != ws)
+                if (!ws || windowOnSpecialWorkspace(w) != wsIsSpecial || windowPresentationWorkspace(w) != ws)
                     continue;
                 const Vector2D pos = (w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) - mon->m_position + wsAnimOff) * wsScale + wsTrans;
                 const Vector2D sz  = w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT) * wsScale;
-                const double   bdr = std::max(0.0, w->presentation().borderExtent()) * wsScale;
+                const double   bdr = std::max(0.0, windowBorderExtent(w)) * wsScale;
                 occluders.add(CBox{(pos.x - bdr) * monScale, (pos.y - bdr) * monScale, (sz.x + 2.0 * bdr) * monScale, (sz.y + 2.0 * bdr) * monScale});
             }
             return occluders;
@@ -265,7 +291,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                                     const CRegion* floatingOccludersPx = nullptr) {
             if (!mon || !ws)
                 return;
-            if (Fullscreen::controller()->getPresentedFullscreenWindow(ws))
+            if (presentedFullscreenWindow(ws))
                 return;
 
             auto* algo = findAlgoForWorkspace(ws);
@@ -298,7 +324,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             // Build O(1) stableID -> window map once per call instead of O(T * W) scans.
             std::unordered_map<uint64_t, PHLWINDOW> winById;
             for (const auto& w : Desktop::windowState()->windows()) {
-                if (w && w->mapped() && (w->m_workspace == ws || w->presentation().workspace() == ws))
+                if (w && w->mapped() && (w->m_workspace == ws || windowPresentationWorkspace(w) == ws))
                     winById.emplace(w->metadata().stableID(), w);
             }
 
@@ -436,7 +462,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             const auto ws = mon->m_activeWorkspace;
             if (!ws || ws->type() == Workspace::eWorkspaceType::SPECIAL)
                 return;
-            if (Fullscreen::controller()->getPresentedFullscreenModes(ws).internal == Fullscreen::FSMODE_FULLSCREEN)
+            if (presentedFullscreenModes(ws).internal == Fullscreen::FSMODE_FULLSCREEN)
                 return;
 
             const double monScale = std::max(0.5, sc<double>(mon->m_scale));
@@ -950,7 +976,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                             g_state.inGridSubpass   = false;
                             g_state.gridWorkspace.reset();
                         });
-                        if (origFs && Fullscreen::controller()->getPresentedFullscreenWindow(ws)) {
+                        if (origFs && presentedFullscreenWindow(ws)) {
                             origFs(thisptr, ctx, wsMon, ws, time, Render::eSceneMode::WORKSPACE_WINDOWS);
                         } else {
                             renderWorkspaceTabBars(ctx, wsMon, ws, false);
@@ -1169,6 +1195,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
         }
 
+#if PAPYRUS_HAS_SURFACE_GEOMETRY
         // Hook 5: Scale subsurfaces proportionally with content-scaled main windows.
         Vector2D hkWindowSubsurfaceScale(PHLWINDOW window) {
             auto orig = g_state.hkWindowSubsurfaceScale ? rc<OrigWindowSubsurfaceScaleFn>(g_state.hkWindowSubsurfaceScale->m_original) : nullptr;
@@ -1183,9 +1210,14 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
             return orig ? orig(window) : Vector2D{1.0, 1.0};
         }
+#endif
 
         // Hook 6: Forward partial surface commits of content-scaled main CWindow surfaces to full window damage.
+#if PAPYRUS_HAS_OUTPUT_DAMAGE
         void hkDamageSurface(SP<CWLSurfaceResource> pSurface, double x, double y, double scale) {
+#else
+        void hkDamageSurface(Render::IHyprRenderer* thisptr, SP<CWLSurfaceResource> pSurface, double x, double y, double scale) {
+#endif
             static bool inScaledDamage = false;
             auto        orig           = g_state.hkDamageSurface ? rc<OrigDamageSurfaceFn>(g_state.hkDamageSurface->m_original) : nullptr;
 
@@ -1205,9 +1237,14 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
 
             if (orig)
+#if PAPYRUS_HAS_OUTPUT_DAMAGE
                 orig(pSurface, x, y, scale);
+#else
+                orig(thisptr, pSurface, x, y, scale);
+#endif
         }
 
+#if PAPYRUS_HAS_MONITOR_WINDOW_TX
         // Hook 7: Match scaled reportedSize() against round(goalSize / s) so window transactions commit without timeout.
         bool hkMatchesPendingResize(const Monitor::CMonitorWindowTransaction* thisptr, PHLWINDOW window) {
             auto orig = g_state.hkMatchesPendingResize ? rc<OrigMatchesPendingResizeFn>(g_state.hkMatchesPendingResize->m_original) : nullptr;
@@ -1226,6 +1263,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             const Vector2D reported = window->backend().reportedSize();
             return std::abs(reported.x - expected.x) <= 1.5 && std::abs(reported.y - expected.y) <= 1.5;
         }
+#endif
 
         // Hook 8: Sanitize nested CTransformedWindowPassElement sub-passes during overview/grid playback.
         void hkDrawTransformedWindow(Render::IElementRenderer* thisptr, Render::CRenderContext& ctx, WP<CTransformedWindowPassElement> element, const CRegion& damage) {
@@ -1443,7 +1481,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         if (!ws || !mon)
             return out;
 
-        const auto fsWin = Fullscreen::controller()->getPresentedFullscreenWindow(ws);
+        const auto fsWin = presentedFullscreenWindow(ws);
 
         double minX = std::numeric_limits<double>::max();
         double minY = std::numeric_limits<double>::max();
@@ -1459,7 +1497,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             const Vector2D sz        = targetBox.size();
             if (sz.x <= 1.0 || sz.y <= 1.0)
                 continue;
-            const double bdr = (w == fsWin) ? 0.0 : std::max(0.0, w->presentation().borderExtent());
+            const double bdr = (w == fsWin) ? 0.0 : std::max(0.0, windowBorderExtent(w));
 
             minX      = std::min(minX, pos.x - bdr);
             minY      = std::min(minY, pos.y - bdr);
@@ -1558,11 +1596,11 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (trailOnly) {
                 bool hasMark = false;
                 for (const auto& w : Desktop::windowState()->windows()) {
-                    if (!w || !w->mapped() || w->presentation().onSpecialWorkspace())
+                    if (!w || !w->mapped() || windowOnSpecialWorkspace(w))
                         continue;
                     if (w->m_state & Desktop::View::WINDOW_STATE_PINNED)
                         continue;
-                    if ((w->m_workspace == ws || w->presentation().workspace() == ws) && isWindowInActiveTrail(w->metadata().stableID())) {
+                    if ((w->m_workspace == ws || windowPresentationWorkspace(w) == ws) && isWindowInActiveTrail(w->metadata().stableID())) {
                         hasMark = true;
                         break;
                     }
@@ -1630,7 +1668,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             tile.title      = "WS " + list[idx]->displayName();
 
             const auto wsMon  = list[idx]->m_monitor.lock() ? list[idx]->m_monitor.lock() : mon;
-            const auto fsWin  = Fullscreen::controller()->getPresentedFullscreenWindow(list[idx]);
+            const auto fsWin  = presentedFullscreenWindow(list[idx]);
             const auto bounds = computeWorkspaceBoundsLocal(list[idx], wsMon);
             if (bounds.valid) {
                 const Vector2D bboxSize   = bounds.maxPt - bounds.minPt;
@@ -1743,9 +1781,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 // Include hidden trailmarked background tabs on this workspace card.
                 if (g_state.jump.mode == eJumpMode::TRAILMARK && tileWs) {
                     for (const auto& w : Desktop::windowState()->windows()) {
-                        if (!w || !w->mapped() || w->presentation().onSpecialWorkspace())
+                        if (!w || !w->mapped() || windowOnSpecialWorkspace(w))
                             continue;
-                        if (w->m_workspace != tileWs && w->presentation().workspace() != tileWs)
+                        if (w->m_workspace != tileWs && windowPresentationWorkspace(w) != tileWs)
                             continue;
                         const uint64_t sid = w->metadata().stableID();
                         if (seen.contains(sid) || !isWindowInActiveTrail(sid))
@@ -1813,14 +1851,14 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return;
         }
 
-        const auto             fsWin       = Fullscreen::controller()->getPresentedFullscreenWindow(ws);
+        const auto             fsWin       = presentedFullscreenWindow(ws);
         const bool             wsIsSpecial = (ws->type() == Workspace::eWorkspaceType::SPECIAL);
         std::vector<PHLWINDOW> wins;
         for (const auto& w : Desktop::windowState()->windows()) {
             if (g_state.jump.mode == eJumpMode::TRAILMARK) {
-                if (!w || !w->mapped() || w->presentation().onSpecialWorkspace() != wsIsSpecial)
+                if (!w || !w->mapped() || windowOnSpecialWorkspace(w) != wsIsSpecial)
                     continue;
-                if (w->m_workspace != ws && w->presentation().workspace() != ws)
+                if (w->m_workspace != ws && windowPresentationWorkspace(w) != ws)
                     continue;
                 if (!isWindowInActiveTrail(w->metadata().stableID()))
                     continue;
@@ -1977,9 +2015,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     filtered.push_back(m);
             }
             if (filtered.size() != 1) {
-                Log::logger()->log(Log::ERR, "papyrus", "[papyrus] Failed exact hook lookup for '{}' (query='{}'): expected 1 match, found {}", desc, query, filtered.size());
+                hyprLogger()->log(Log::ERR, "papyrus", "[papyrus] Failed exact hook lookup for '{}' (query='{}'): expected 1 match, found {}", desc, query, filtered.size());
                 for (const auto& m : filtered)
-                    Log::logger()->log(Log::ERR, "papyrus", "  candidate: {}", m.demangled);
+                    hyprLogger()->log(Log::ERR, "papyrus", "  candidate: {}", m.demangled);
                 return nullptr;
             }
             return filtered.front().address;
@@ -2016,15 +2054,25 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         "Hyprutils::Memory::CSharedPointer<Monitor::CMonitor>, "
                         "bool, Hyprutils::Math::Vector2D const&, Hyprutils::Math::Vector2D const&, bool)";
         });
+#if PAPYRUS_HAS_SURFACE_GEOMETRY
         void* addrSubsurfScale = findExactHook("windowSubsurfaceScale", "Render::windowSubsurfaceScale", [](const std::string& d) {
             return d == "Render::windowSubsurfaceScale(Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow>)";
         });
+#endif
+#if PAPYRUS_HAS_OUTPUT_DAMAGE
         void* addrDamageSurf = findExactHook("surface", "Monitor::Damage::surface", [](const std::string& d) {
             return d == "Monitor::Damage::surface(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>, double, double, double)";
         });
+#else
+        void* addrDamageSurf = findExactHook("damageSurface", "Render::IHyprRenderer::damageSurface", [](const std::string& d) {
+            return d == "Render::IHyprRenderer::damageSurface(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>, double, double, double)";
+        });
+#endif
+#if PAPYRUS_HAS_MONITOR_WINDOW_TX
         void* addrMatchesResize = findExactHook("matchesPendingResize", "Monitor::CMonitorWindowTransaction::matchesPendingResize", [](const std::string& d) {
             return d == "Monitor::CMonitorWindowTransaction::matchesPendingResize(Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow>) const";
         });
+#endif
         void* addrDrawTransformed = findExactHook("drawTransformedWindow", "Render::IElementRenderer::drawTransformedWindow", [](const std::string& d) {
             return d == "Render::IElementRenderer::drawTransformedWindow("
                         "Render::CRenderContext&, "
@@ -2032,14 +2080,20 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         "Hyprutils::Math::CRegion const&)";
         });
 
-        if (!addrRenderWsWins || !addrRenderWsWinsFs || !addrShouldRender || !addrSendWinSize || !addrCalcUV || !addrSubsurfScale || !addrDamageSurf || !addrMatchesResize ||
-            !addrDrawTransformed)
+        if (!addrRenderWsWins || !addrRenderWsWinsFs || !addrShouldRender || !addrSendWinSize || !addrCalcUV || !addrDamageSurf || !addrDrawTransformed
+#if PAPYRUS_HAS_SURFACE_GEOMETRY
+            || !addrSubsurfScale
+#endif
+#if PAPYRUS_HAS_MONITOR_WINDOW_TX
+            || !addrMatchesResize
+#endif
+        )
             return false;
 
         auto attachHook = [](CFunctionHook*& slot, void* target, void* detour, const char* label) -> bool {
             slot = HyprlandAPI::createFunctionHook(g_state.handle, target, detour);
             if (!slot || !slot->hook()) {
-                Log::logger()->log(Log::ERR, "papyrus", "[papyrus] Failed to activate function hook '{}'", label);
+                hyprLogger()->log(Log::ERR, "papyrus", "[papyrus] Failed to activate function hook '{}'", label);
                 return false;
             }
             return true;
@@ -2050,9 +2104,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             attachHook(g_state.hkShouldRenderWindow, addrShouldRender, rc<void*>(&hkShouldRenderWindowInScene), "shouldRenderWindowInScene") &&
             attachHook(g_state.hkSendWindowSize, addrSendWinSize, rc<void*>(&hkSendWindowSize), "sendWindowSize") &&
             attachHook(g_state.hkCalculateUVForSurface, addrCalcUV, rc<void*>(&hkCalculateUVForSurface), "calculateUVForSurface") &&
+#if PAPYRUS_HAS_SURFACE_GEOMETRY
             attachHook(g_state.hkWindowSubsurfaceScale, addrSubsurfScale, rc<void*>(&hkWindowSubsurfaceScale), "windowSubsurfaceScale") &&
-            attachHook(g_state.hkDamageSurface, addrDamageSurf, rc<void*>(&hkDamageSurface), "Monitor::Damage::surface") &&
+#endif
+            attachHook(g_state.hkDamageSurface, addrDamageSurf, rc<void*>(&hkDamageSurface), "damageSurface") &&
+#if PAPYRUS_HAS_MONITOR_WINDOW_TX
             attachHook(g_state.hkMatchesPendingResize, addrMatchesResize, rc<void*>(&hkMatchesPendingResize), "matchesPendingResize") &&
+#endif
             attachHook(g_state.hkDrawTransformedWindow, addrDrawTransformed, rc<void*>(&hkDrawTransformedWindow), "drawTransformedWindow");
         if (!ok) {
             removeRenderHooks();

@@ -225,10 +225,20 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
                 Layout::STargetBox tbox;
                 tbox.logicalBox = CBox{p.rect.x, p.rect.y, p.rect.w, p.rect.h};
-                tbox.visualGaps = SBoxExtents{
-                    {p.gapLeft ? gapsIn.m_left : 0.0, p.gapTop ? gapsIn.m_top : 0.0},
-                    {p.gapRight ? gapsIn.m_right : 0.0, p.gapBottom ? gapsIn.m_bottom : 0.0},
+                const double gl = p.gapLeft ? gapsIn.m_left : 0.0;
+                const double gt = p.gapTop ? gapsIn.m_top : 0.0;
+                const double gr = p.gapRight ? gapsIn.m_right : 0.0;
+                const double gb = p.gapBottom ? gapsIn.m_bottom : 0.0;
+#if PAPYRUS_NEW_API
+                tbox.visualGaps = SBoxExtents{{gl, gt}, {gr, gb}};
+#else
+                tbox.visualBox = CBox{
+                    p.rect.x + gl,
+                    p.rect.y + gt,
+                    std::max(1.0, p.rect.w - gl - gr),
+                    std::max(1.0, p.rect.h - gt - gb),
                 };
+#endif
                 t->setPositionGlobal(tbox);
             }
         }

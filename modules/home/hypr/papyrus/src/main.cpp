@@ -476,7 +476,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         }};
 
         CBox projectedWindowBoxForCursor(const PHLWINDOW& w) {
-            const auto ws  = w->m_workspace ? w->m_workspace : w->presentation().workspace();
+            const auto ws  = w->m_workspace ? w->m_workspace : windowPresentationWorkspace(w);
             const auto mon = w->m_monitor.lock() ? w->m_monitor.lock() : (ws ? ws->m_monitor.lock() : nullptr);
             if (ws && mon && ws->type() != Workspace::eWorkspaceType::SPECIAL) {
                 if (auto it = g_state.workspaces.find(wsKey(ws)); it != g_state.workspaces.end() && it->second.curScale < 0.999f) {
@@ -742,7 +742,11 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         markMonitorDirty(mon->m_id);
         mon->m_solitaryClient.reset();
         mon->m_damage.damageEntire();
+#if PAPYRUS_NEW_API
         mon->requestFullFrames(frames);
+#else
+        mon->m_forceFullFrames = std::max(mon->m_forceFullFrames, frames);
+#endif
         mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CLIENT_UNKNOWN);
     }
 
@@ -928,7 +932,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         if (toMove.empty())
             return false;
 
+#if PAPYRUS_NEW_API
         const auto targetWs = State::Workspace::state()->findOrCreate(*parsedTarget, mon, false);
+#else
+        auto targetWs = State::Workspace::state()->find(*parsedTarget);
+        if (!targetWs)
+            targetWs = State::Workspace::state()->create(*parsedTarget, mon, false);
+#endif
         if (!targetWs || targetWs == originWs)
             return false;
 
@@ -1041,7 +1051,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             else
                 dump = "No active papyrus / papyrus-tree / leftscroll workspace";
         }
-        Log::logger()->log(Log::INFO, "papyrus", "\n{}", dump);
+        hyprLogger()->log(Log::INFO, "papyrus", "\n{}", dump);
         return dump;
     }
 
@@ -1322,11 +1332,11 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (!onSpecial) {
                 bool needsGrid = false;
                 for (const auto& w : Desktop::windowState()->windows()) {
-                    if (!w || !w->mapped() || w->presentation().onSpecialWorkspace())
+                    if (!w || !w->mapped() || windowOnSpecialWorkspace(w))
                         continue;
                     if (!isWindowInActiveTrail(w->metadata().stableID()))
                         continue;
-                    if (w->m_workspace != ws && w->presentation().workspace() != ws) {
+                    if (w->m_workspace != ws && windowPresentationWorkspace(w) != ws) {
                         needsGrid = true;
                         break;
                     }
@@ -1502,7 +1512,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     auto regCfg = [&](const auto& v) {
         if (!v || !HyprlandAPI::addConfigValueV2(handle, v)) {
-            Log::logger()->log(Log::ERR, "papyrus", "[papyrus] Failed to register config value '{}'", v ? v->name() : "<null>");
+            Papyrus::hyprLogger()->log(Log::ERR, "papyrus", "[papyrus] Failed to register config value '{}'", v ? v->name() : "<null>");
             throw std::runtime_error("[papyrus] Failed to register config value");
         }
     };
@@ -1608,7 +1618,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     regLuaNames.reserve(Papyrus::kLuaFunctions.size());
     for (const auto& [name, fn] : Papyrus::kLuaFunctions) {
         if (!HyprlandAPI::addLuaFunction(handle, "papyrus", name, fn)) {
-            Log::logger()->log(Log::ERR, "papyrus", "[papyrus] Failed to register Lua function 'hl.plugin.papyrus.{}'", name);
+            Papyrus::hyprLogger()->log(Log::ERR, "papyrus", "[papyrus] Failed to register Lua function 'hl.plugin.papyrus.{}'", name);
             throw std::runtime_error(std::format("[papyrus] Failed to register Lua function '{}'", name));
         }
         regLuaNames.emplace_back(name);
