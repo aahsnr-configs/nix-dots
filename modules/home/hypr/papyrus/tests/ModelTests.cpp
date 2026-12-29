@@ -1355,6 +1355,117 @@ namespace {
             CHECK(!m3.strips[0].manualOffsetY, "off-screen focusWindow clears manualOffsetY");
             CHECK_NEAR(p3[3].y, 0.0, 1.0, "jumped win3 brought into view");
         }});
+
+        // 58. Pointer focus & middle-drag pan never scroll vertical stacks; off-screen vertical gaps detected cleanly
+        suites.push_back({"58_pointer_focus_and_pan_preserve_vertical_scroll", [] {
+            // (a) Two 0.8-height stacked windows with manualOffsetY initially false:
+            //     pointer focus onto peeking bottom window switches focus with 0px vertical scroll!
+            CPapyrusModel m;
+            m.insertWindow(1);
+            m.setMode("v after");
+            m.insertWindow(2);
+            m.strips[0].windows[0].height = 0.8;
+            m.strips[0].windows[1].height = 0.8; // tapeY = 1728, maxOffY = 648
+            m.focusWindow(1);
+            m.computePlacements(kArea, 4.0);
+            CHECK(!m.strips[0].manualOffsetY, "manualOffsetY starts false");
+            CHECK_NEAR(m.strips[0].offsetY, 0.0, 1.0, "initial offsetY at 0");
+            CHECK_NEAR(m.verticalVisibleOverlap(1, kArea.h), 864.0, 1.0, "win1 overlap 864px");
+            CHECK_NEAR(m.verticalVisibleOverlap(2, kArea.h), 216.0, 1.0, "win2 peeking overlap 216px");
+
+            m.focusWindow(2, true, /*preserveVerticalScroll=*/true);
+            auto pHover = m.computePlacements(kArea, 4.0);
+            CHECK(m.focusedWindowId() == std::optional<uint64_t>(2), "pointer focus switches focus to peeking win2");
+            CHECK(m.strips[0].manualOffsetY, "pointer focus locks manualOffsetY");
+            CHECK_NEAR(m.strips[0].offsetY, 0.0, 1.0, "pointer focus on peeking win2 does NOT scroll offsetY");
+            CHECK_NEAR(pHover[1].y, 0.0, 1.0, "win1 stays at y=0");
+            CHECK_NEAR(pHover[2].y, 864.0, 1.0, "win2 stays at y=864 (no full-window jump)");
+
+            // (b) Thin visible sliver (4px inside workArea) must STILL not snap when pointer-focused!
+            CPapyrusModel mSliver;
+            mSliver.insertWindow(10);
+            mSliver.setMode("v after");
+            mSliver.insertWindow(11); // 2 x 1.0 height -> tapeY = 2160, maxOffY = 1080
+            mSliver.focusWindow(10);
+            mSliver.computePlacements(kArea, 4.0);
+            mSliver.scrollVerticalDelta(4.0, kArea.h, /*allowWrap=*/false); // 4px of win11 visible at bottom
+            CHECK_NEAR(mSliver.verticalVisibleOverlap(11, kArea.h), 4.0, 0.5, "win11 has 4px visible sliver");
+            mSliver.focusWindow(11, true, /*preserveVerticalScroll=*/true);
+            mSliver.computePlacements(kArea, 4.0);
+            CHECK(mSliver.strips[0].manualOffsetY, "4px sliver pointer focus preserves manualOffsetY");
+            CHECK_NEAR(mSliver.strips[0].offsetY, 4.0, 0.5, "4px sliver pointer focus does NOT snap offsetY");
+
+            // (c) Off-screen vertical neighbor has 0px overlap and outer gaps_out strips are detected accurately
+            const SRect workArea{7.0, 39.0, 1906.0, 1034.0};
+            CPapyrusModel mGap;
+            mGap.insertWindow(20);
+            mGap.setMode("v after");
+            mGap.insertWindow(21); // Col 0: [20, 21] full height, focused = 21 (offsetY = 1034)
+            mGap.setMode("h after");
+            mGap.insertWindow(22); // Col 1: single window [22]
+            mGap.focusWindow(21);
+            mGap.computePlacements(workArea, 4.0);
+            CHECK_NEAR(mGap.verticalVisibleOverlap(20, workArea.h), 0.0, 0.5, "off-screen top win20 has 0px overlap");
+            CHECK_NEAR(mGap.verticalVisibleOverlap(21, workArea.h), workArea.h, 0.5, "on-screen bottom win21 has full overlap");
+
+            const double col0MidX = workArea.x + 200.0;
+            const double col1MidX = workArea.x + workArea.w * 0.43 + 200.0;
+            // Top 7px gap above win21 (win20 overflows above) -> true; corner left+top -> true; inside workArea -> false; bottom gap (at maxOffY) -> false; single-win Col 1 -> false.
+            CHECK(mGap.isPointInOffscreenVerticalGap(col0MidX, 35.0, workArea), "top gaps_out over overflowing col0 detected");
+            CHECK(mGap.isPointInOffscreenVerticalGap(2.0, 35.0, workArea), "top-left corner gaps_out clamped to overflowing col0");
+            CHECK(!mGap.isPointInOffscreenVerticalGap(col0MidX, 45.0, workArea), "interior of workArea is not off-screen gap");
+            CHECK(!mGap.isPointInOffscreenVerticalGap(col0MidX, 1076.0, workArea), "bottom gaps_out at maxOffY has no off-screen neighbor below");
+            CHECK(!mGap.isPointInOffscreenVerticalGap(col1MidX, 35.0, workArea), "single-window col1 is never an off-screen vertical gap");
+
+            // At offsetY = 0 (win20 on-screen, win21 below): bottom gap -> true, top gap -> false
+            mGap.focusWindow(20);
+            mGap.computePlacements(workArea, 4.0);
+            CHECK(mGap.isPointInOffscreenVerticalGap(col0MidX, 1076.0, workArea), "bottom gaps_out over overflowing col0 detected");
+            CHECK(!mGap.isPointInOffscreenVerticalGap(col0MidX, 35.0, workArea), "top gaps_out at offsetY=0 has no off-screen neighbor above");
+
+            // (d) focusTab with preserveVerticalScroll=true on peeking slot tab bar preserves offsetY
+            CPapyrusModel mTab;
+            mTab.insertWindow(30);
+            mTab.setMode("v after");
+            mTab.insertWindow(31);
+            mTab.makeGroup("tab");
+            mTab.insertWindow(32); // Col 0: [30, Tab(31, 32)]
+            mTab.strips[0].windows[0].height = 0.8;
+            mTab.strips[0].windows[1].height = 0.8;
+            mTab.focusWindow(30);
+            mTab.computeDetailedPlacements(kArea, 4.0);
+            CHECK_NEAR(mTab.strips[0].offsetY, 0.0, 1.0, "tab test starts at offsetY=0");
+            const uint64_t tabGroupId = mTab.strips[0].windows[1].tree.root->nodeId;
+            auto tabRes = mTab.focusTab("", 1, false, tabGroupId, /*preserveVerticalScroll=*/true);
+            CHECK(tabRes == std::optional<uint64_t>(31), "tab bar click focused tab 1 (win31)");
+            mTab.computeDetailedPlacements(kArea, 4.0);
+            CHECK_NEAR(mTab.strips[0].offsetY, 0.0, 1.0, "tab bar click on peeking vertical slot does NOT scroll offsetY");
+
+            // (e) Middle-mouse panCamera & snapAfterPan are horizontal-only in normal mode (never mutate vertical offsetY/focusIdx)
+            CPapyrusModel mPan;
+            mPan.insertWindow(40);
+            mPan.setMode("v after");
+            mPan.insertWindow(41); // Col 0: [40, 41]
+            mPan.setMode("h after");
+            mPan.insertWindow(42);
+            mPan.insertWindow(43); // Col 1, Col 2
+            mPan.focusWindow(40);
+            mPan.computePlacements(kArea, 4.0);
+            mPan.scrollVerticalDelta(300.0, kArea.h, /*allowWrap=*/false); // Col 0 at offsetY=300, focusIdx=0
+            mPan.panCamera(0.0, -600.0, kArea.w, kArea.h);
+            CHECK_NEAR(mPan.strips[0].offsetY, 300.0, 0.5, "panCamera ignores vertical dy in normal mode");
+            auto snapSame = mPan.snapAfterPan(kArea.w, kArea.h);
+            CHECK(snapSame == std::optional<uint64_t>(40), "snapAfterPan preserves vertical focusIdx=0");
+            CHECK(mPan.strips[0].manualOffsetY, "snapAfterPan preserves manualOffsetY");
+            mPan.computePlacements(kArea, 4.0);
+            CHECK_NEAR(mPan.strips[0].offsetY, 300.0, 0.5, "recalculate after pan keeps vertical offsetY=300");
+
+            // Horizontal pan still works across columns
+            mPan.panCamera(-1400.0, -500.0, kArea.w, kArea.h);
+            auto snapRight = mPan.snapAfterPan(kArea.w, kArea.h);
+            CHECK(snapRight == std::optional<uint64_t>(43), "horizontal panCamera + snapAfterPan still selects rightmost column");
+            CHECK_NEAR(mPan.strips[0].offsetY, 300.0, 0.5, "horizontal pan leaves col0 vertical offsetY untouched");
+        }});
     }
 } // namespace
 

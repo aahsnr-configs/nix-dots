@@ -834,18 +834,77 @@ def run_suite(plugin_so: Path, out_dir: Path, scale: float, tag: str, enable_ani
                 f"Overview exit restores 1.0x cleanly with zero ghost pixels (magenta={magenta_after}, blue={blue_after} vs base={blue_base})",
             )
 
-            # --- Scenario 2b: Kitty-like small() translucent surface Overview blur (renderRectWithBlurInternal) + vertical PDF partial scroll ---
+            # --- Scenario 2b: Kitty-like small() translucent surface Overview blur (renderRectWithBlurInternal) + vertical PDF partial scroll & cursor isolation ---
             hl.eval('hl.dispatch(hl.dsp.layout("focus r"))')
             hl.wait_for_active_window("W3_YELLOW")
-            # Wrap from bottom of W3_YELLOW to top of W2_GREEN, then verify partial vertical PDF step does NOT snap whole W3_YELLOW into view.
+            time.sleep(0.25 if enable_animations else 0.08)
+            mon_info = hl.hyprctl_json("monitors")[0]
+            mon_h_log = int(round(mon_info["height"] / mon_info["scale"]))
+
+            # Cursor in top 7px gaps_out above W3_YELLOW (where off-screen W2_GREEN sits) must NOT steal focus or scroll vertically.
+            v_bot = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            col_x = int(v_bot["W3_YELLOW"]["at"][0] + v_bot["W3_YELLOW"]["size"][0] // 2)
+            w2_y_bot = v_bot["W2_GREEN"]["at"][1]
+            w3_y_bot = v_bot["W3_YELLOW"]["at"][1]
+            hl.eval(f'hl.dispatch(hl.dsp.cursor.move({{ x = {col_x}, y = 2 }}))')
+            time.sleep(0.18 if enable_animations else 0.06)
+            v_bot_after = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            active_after_top_gap = hl.hyprctl_json("activewindow").get("title")
+            check(
+                active_after_top_gap == "W3_YELLOW"
+                and abs(v_bot_after["W2_GREEN"]["at"][1] - w2_y_bot) <= 1
+                and abs(v_bot_after["W3_YELLOW"]["at"][1] - w3_y_bot) <= 1,
+                f"Top gaps_out cursor does not focus off-screen W2_GREEN or scroll (active={active_after_top_gap}, W2.y={v_bot_after['W2_GREEN']['at'][1]} vs {w2_y_bot}, W3.y={v_bot_after['W3_YELLOW']['at'][1]} vs {w3_y_bot})",
+            )
+
+            # Wrap from bottom of W3_YELLOW to top of W2_GREEN, then verify bottom 7px gaps_out cursor does NOT steal focus or scroll.
             hl.eval('hl.dispatch(hl.dsp.layout("focus d"))')
             hl.wait_for_active_window("W2_GREEN")
+            time.sleep(0.25 if enable_animations else 0.08)
+            v_top = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            w2_y_top = v_top["W2_GREEN"]["at"][1]
+            w3_y_top = v_top["W3_YELLOW"]["at"][1]
+            hl.eval(f'hl.dispatch(hl.dsp.cursor.move({{ x = {col_x}, y = {mon_h_log - 2} }}))')
+            time.sleep(0.18 if enable_animations else 0.06)
+            v_top_after = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            active_after_bot_gap = hl.hyprctl_json("activewindow").get("title")
+            check(
+                active_after_bot_gap == "W2_GREEN"
+                and abs(v_top_after["W2_GREEN"]["at"][1] - w2_y_top) <= 1
+                and abs(v_top_after["W3_YELLOW"]["at"][1] - w3_y_top) <= 1,
+                f"Bottom gaps_out cursor does not focus off-screen W3_YELLOW or scroll (active={active_after_bot_gap}, W2.y={v_top_after['W2_GREEN']['at'][1]} vs {w2_y_top}, W3.y={v_top_after['W3_YELLOW']['at'][1]} vs {w3_y_top})",
+            )
+
+            # Partial vertical PDF step does NOT snap whole W3_YELLOW into view.
             hl.eval('hl.dispatch(hl.dsp.layout("focus d"))')
             time.sleep(0.25 if enable_animations else 0.08)
             vclients = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            w2_y_part = vclients["W2_GREEN"]["at"][1]
+            w3_y_part = vclients["W3_YELLOW"]["at"][1]
             check(
-                vclients["W2_GREEN"]["at"][1] < -100 and vclients["W3_YELLOW"]["at"][1] > 200,
-                f"Vertical PDF scroll moves partially without whole-window snap (W2.y={vclients['W2_GREEN']['at'][1]}, W3.y={vclients['W3_YELLOW']['at'][1]})",
+                w2_y_part < -100 and w3_y_part > 200,
+                f"Vertical PDF scroll moves partially without whole-window snap (W2.y={w2_y_part}, W3.y={w3_y_part})",
+            )
+
+            # Hovering cursor onto visible bottom W3_YELLOW and back onto visible top W2_GREEN updates FFM focus with ZERO vertical scroll!
+            w3_probe_y = min(mon_h_log - 24, w3_y_part + 60)
+            hl.eval(f'hl.dispatch(hl.dsp.cursor.move({{ x = {col_x}, y = {w3_probe_y} }}))')
+            hl.wait_for_active_window("W3_YELLOW")
+            time.sleep(0.18 if enable_animations else 0.06)
+            v_hover_bot = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            check(
+                abs(v_hover_bot["W2_GREEN"]["at"][1] - w2_y_part) <= 1
+                and abs(v_hover_bot["W3_YELLOW"]["at"][1] - w3_y_part) <= 1,
+                f"Hovering visible bottom W3_YELLOW keeps exact partial vertical scroll (W2.y={v_hover_bot['W2_GREEN']['at'][1]} vs {w2_y_part}, W3.y={v_hover_bot['W3_YELLOW']['at'][1]} vs {w3_y_part})",
+            )
+            hl.eval(f'hl.dispatch(hl.dsp.cursor.move({{ x = {col_x}, y = 80 }}))')
+            hl.wait_for_active_window("W2_GREEN")
+            time.sleep(0.18 if enable_animations else 0.06)
+            v_hover_top = {c["title"]: c for c in hl.hyprctl_json("clients")}
+            check(
+                abs(v_hover_top["W2_GREEN"]["at"][1] - w2_y_part) <= 1
+                and abs(v_hover_top["W3_YELLOW"]["at"][1] - w3_y_part) <= 1,
+                f"Hovering visible top W2_GREEN keeps exact partial vertical scroll (W2.y={v_hover_top['W2_GREEN']['at'][1]} vs {w2_y_part}, W3.y={v_hover_top['W3_YELLOW']['at'][1]} vs {w3_y_part})",
             )
             hl.eval('hl.dispatch(hl.dsp.layout("focus first"))')
             hl.wait_for_active_window("W1_RED")
