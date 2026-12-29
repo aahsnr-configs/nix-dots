@@ -174,6 +174,7 @@ Checks and maintenance apps (from `~/Git/configs/nix-dots`, or replace `.` with 
 ```bash
 nix flake check --no-build --no-write-lock-file
 nix build --no-link --no-write-lock-file .#checks.x86_64-linux.shell-scripts
+nix run .#test-papyrus-visual
 nix run .#closure-audit -- --host zephyrus
 nix run .#update-upstream-packages -- --status
 nix run .#update-texlive-packages -- --check
