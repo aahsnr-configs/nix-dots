@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -8,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <wayland-client.h>
 
@@ -20,10 +22,16 @@ static void handle_sig(int sig) {
     g_running = 0;
 }
 
+typedef enum {
+    PATTERN_SOLID = 0,
+    PATTERN_QUADRANTS,
+} RenderPattern;
+
 typedef struct {
     struct wl_display*    display;
     struct wl_registry*   registry;
     struct wl_compositor* compositor;
+    uint32_t              compositor_version;
     struct wl_shm*        shm;
     struct xdg_wm_base*   wm_base;
     struct wl_surface*    surface;
@@ -34,8 +42,13 @@ typedef struct {
     int                   pending_w;
     int                   pending_h;
     uint32_t              argb;
+    RenderPattern         pattern;
     const char*           title;
+    const char*           app_id;
     const char*           size_file;
+    const char*           self_exe;
+    const char*           spawn_child_title;
+    pid_t                 child_pid;
 } AppState;
 
 static void buffer_release(void* data, struct wl_buffer* buffer) {
@@ -53,6 +66,70 @@ static uint32_t premultiply_argb(uint32_t argb) {
     uint32_t g = (((argb >> 8) & 0xFFu) * a + 127u) / 255u;
     uint32_t b = ((argb & 0xFFu) * a + 127u) / 255u;
     return (a << 24) | (r << 16) | (g << 8) | b;
+}
+
+static void write_size_file_atomic(const char* path, int w, int h) {
+    if (!path || !path[0])
+        return;
+    char tmp_path[PATH_MAX];
+    const int n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", path, (long)getpid());
+    if (n <= 0 || (size_t)n >= sizeof(tmp_path))
+        return;
+    FILE* f = fopen(tmp_path, "w");
+    if (!f)
+        return;
+    const int ok = (fprintf(f, "%d %d\n", w, h) > 0) && (fflush(f) == 0);
+    if (fclose(f) != 0 || !ok) {
+        unlink(tmp_path);
+        return;
+    }
+    if (rename(tmp_path, path) != 0)
+        unlink(tmp_path);
+}
+
+static void fill_pixels(uint32_t* pixels, int w, int h, RenderPattern pattern, uint32_t argb) {
+    if (pattern == PATTERN_QUADRANTS) {
+        // 4 distinct quadrant colors + crisp white outer border so UV crop/smear cannot hide:
+        //   TL: Red    (238,  34,  34)
+        //   TR: Green  ( 34, 238,  34)
+        //   BL: Blue   ( 34,  68, 238)
+        //   BR: Yellow (238, 238,  34)
+        //   Border: White (255, 255, 255)
+        const uint32_t col_tl  = 0xFFEE2222u;
+        const uint32_t col_tr  = 0xFF22EE22u;
+        const uint32_t col_bl  = 0xFF2244EEu;
+        const uint32_t col_br  = 0xFFEEEE22u;
+        const uint32_t col_bdr = 0xFFFFFFFFu;
+
+        const int half_w = w / 2;
+        const int half_h = h / 2;
+        int       bdr    = (w < h ? w : h) / 40;
+        if (bdr < 4)
+            bdr = 4;
+        if (bdr > 12)
+            bdr = 12;
+
+        for (int y = 0; y < h; ++y) {
+            uint32_t* row = pixels + (size_t)y * (size_t)w;
+            const bool y_edge = (y < bdr || y >= h - bdr);
+            const bool top    = (y < half_h);
+            for (int x = 0; x < w; ++x) {
+                if (y_edge || x < bdr || x >= w - bdr) {
+                    row[x] = col_bdr;
+                } else if (top) {
+                    row[x] = (x < half_w) ? col_tl : col_tr;
+                } else {
+                    row[x] = (x < half_w) ? col_bl : col_br;
+                }
+            }
+        }
+        return;
+    }
+
+    const uint32_t fill  = premultiply_argb(argb);
+    const size_t   count = (size_t)w * (size_t)h;
+    for (size_t i = 0; i < count; ++i)
+        pixels[i] = fill;
 }
 
 static void render_frame(AppState* app) {
@@ -78,11 +155,7 @@ static void render_frame(AppState* app) {
         return;
     }
 
-    const uint32_t fill  = premultiply_argb(app->argb);
-    const size_t   count = (size_t)app->width * (size_t)app->height;
-    for (size_t i = 0; i < count; ++i)
-        pixels[i] = fill;
-
+    fill_pixels(pixels, app->width, app->height, app->pattern, app->argb);
     munmap(pixels, size);
 
     struct wl_shm_pool* pool = wl_shm_create_pool(app->shm, fd, (int32_t)size);
@@ -96,7 +169,8 @@ static void render_frame(AppState* app) {
 
     wl_buffer_add_listener(buffer, &g_buffer_listener, app);
 
-    if (((app->argb >> 24) & 0xFFu) == 0xFFu) {
+    const bool is_opaque = (app->pattern == PATTERN_QUADRANTS) || (((app->argb >> 24) & 0xFFu) == 0xFFu);
+    if (is_opaque) {
         struct wl_region* opaque = wl_compositor_create_region(app->compositor);
         if (opaque) {
             wl_region_add(opaque, 0, 0, app->width, app->height);
@@ -108,7 +182,10 @@ static void render_frame(AppState* app) {
     }
 
     wl_surface_attach(app->surface, buffer, 0, 0);
-    wl_surface_damage_buffer(app->surface, 0, 0, app->width, app->height);
+    if (app->compositor_version >= 4u)
+        wl_surface_damage_buffer(app->surface, 0, 0, app->width, app->height);
+    else
+        wl_surface_damage(app->surface, 0, 0, app->width, app->height);
     wl_surface_commit(app->surface);
 }
 
@@ -128,14 +205,17 @@ static void xdg_surface_configure(void* data, struct xdg_surface* xdg_surface, u
         app->width = app->pending_w;
     if (app->pending_h > 0)
         app->height = app->pending_h;
-    if (app->size_file && app->size_file[0]) {
-        FILE* f = fopen(app->size_file, "w");
-        if (f) {
-            fprintf(f, "%d %d\n", app->width, app->height);
-            fclose(f);
+    write_size_file_atomic(app->size_file, app->width, app->height);
+    render_frame(app);
+    if (app->spawn_child_title && app->spawn_child_title[0] && app->child_pid == 0 && app->self_exe) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            execl(app->self_exe, app->self_exe, app->spawn_child_title, "0xFF997744", "640", "480", (char*)NULL);
+            _exit(127);
+        } else if (pid > 0) {
+            app->child_pid = pid;
         }
     }
-    render_frame(app);
 }
 
 static const struct xdg_surface_listener g_xdg_surface_listener = {
@@ -166,6 +246,7 @@ static void registry_global(void* data, struct wl_registry* registry, uint32_t n
     if (strcmp(interface, wl_compositor_interface.name) == 0) {
         const uint32_t bind_ver = (version < 4u) ? version : 4u;
         app->compositor         = wl_registry_bind(registry, name, &wl_compositor_interface, bind_ver);
+        app->compositor_version = app->compositor ? bind_ver : 0u;
     } else if (strcmp(interface, wl_shm_interface.name) == 0) {
         app->shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
     } else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
@@ -187,8 +268,34 @@ static const struct wl_registry_listener g_registry_listener = {
 };
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
-        fprintf(stderr, "Usage: %s <title> <0xAARRGGBB> [w] [h]\n", argv[0]);
+    const char*   pos_args[5]       = {NULL, NULL, NULL, NULL, NULL};
+    int           pos_count         = 0;
+    RenderPattern pattern           = PATTERN_SOLID;
+    const char*   app_id            = "papyrus-test";
+    const char*   spawn_child_title = NULL;
+
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--pattern") == 0 && i + 1 < argc) {
+            const char* mode = argv[++i];
+            if (strcmp(mode, "quadrants") == 0)
+                pattern = PATTERN_QUADRANTS;
+            else if (strcmp(mode, "solid") == 0)
+                pattern = PATTERN_SOLID;
+            else {
+                fprintf(stderr, "wayland_test_client: unknown --pattern '%s'\n", mode);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--app-id") == 0 && i + 1 < argc) {
+            app_id = argv[++i];
+        } else if (strcmp(argv[i], "--spawn-child-title") == 0 && i + 1 < argc) {
+            spawn_child_title = argv[++i];
+        } else if (pos_count < 5) {
+            pos_args[pos_count++] = argv[i];
+        }
+    }
+
+    if (pos_count < 2) {
+        fprintf(stderr, "Usage: %s <title> <0xAARRGGBB> [w] [h] [size_file] [--pattern solid|quadrants] [--app-id id] [--spawn-child-title title]\n", argv[0]);
         return 2;
     }
 
@@ -202,11 +309,15 @@ int main(int argc, char** argv) {
 
     AppState app;
     memset(&app, 0, sizeof(app));
-    app.title     = argv[1];
-    app.argb      = (uint32_t)strtoul(argv[2], NULL, 0);
-    app.width     = (argc > 3) ? atoi(argv[3]) : 640;
-    app.height    = (argc > 4) ? atoi(argv[4]) : 480;
-    app.size_file = (argc > 5) ? argv[5] : NULL;
+    app.title             = pos_args[0];
+    app.app_id            = app_id;
+    app.argb              = (uint32_t)strtoul(pos_args[1], NULL, 0);
+    app.width             = (pos_count > 2) ? atoi(pos_args[2]) : 640;
+    app.height            = (pos_count > 3) ? atoi(pos_args[3]) : 480;
+    app.size_file         = (pos_count > 4) ? pos_args[4] : NULL;
+    app.pattern           = pattern;
+    app.self_exe          = argv[0];
+    app.spawn_child_title = spawn_child_title;
 
     int rc      = 0;
     app.display = wl_display_connect(NULL);
@@ -221,7 +332,11 @@ int main(int argc, char** argv) {
         goto cleanup;
     }
     wl_registry_add_listener(app.registry, &g_registry_listener, &app);
-    wl_display_roundtrip(app.display);
+    if (wl_display_roundtrip(app.display) < 0) {
+        fprintf(stderr, "wayland_test_client: wl_display_roundtrip failed\n");
+        rc = 1;
+        goto cleanup;
+    }
 
     if (!app.compositor || !app.shm || !app.wm_base) {
         fprintf(stderr, "wayland_test_client: missing compositor/shm/xdg_wm_base\n");
@@ -247,7 +362,7 @@ int main(int argc, char** argv) {
         goto cleanup;
     }
     xdg_toplevel_add_listener(app.toplevel, &g_xdg_toplevel_listener, &app);
-    xdg_toplevel_set_app_id(app.toplevel, "papyrus-test");
+    xdg_toplevel_set_app_id(app.toplevel, app.app_id);
     xdg_toplevel_set_title(app.toplevel, app.title);
 
     wl_surface_commit(app.surface);
@@ -257,6 +372,10 @@ int main(int argc, char** argv) {
     }
 
 cleanup:
+    if (app.child_pid > 0) {
+        kill(app.child_pid, SIGTERM);
+        waitpid(app.child_pid, NULL, 0);
+    }
     if (app.toplevel)
         xdg_toplevel_destroy(app.toplevel);
     if (app.xdg_surface)

@@ -218,6 +218,35 @@
         exec python3 ${./pkgs/update.py} "$@"
       '';
     };
+    hyprlandPkg = inputs.hyprland.packages.${system}.hyprland;
+    papyrusPkg = pkgs.callPackage ./modules/home/hypr/papyrus {
+      hyprland = hyprlandPkg;
+    };
+    papyrusVisualTestsDir = ./modules/home/hypr/papyrus/tests;
+    testPapyrusVisual = pkgs.writeShellApplication {
+      name = "test-papyrus-visual";
+      runtimeInputs = with pkgs; [
+        gcc
+        grim
+        imagemagick
+        pkg-config
+        python3
+        wayland-scanner
+      ];
+      text = ''
+        export PAPYRUS_SO="${papyrusPkg}/lib/libpapyrus.so"
+        export PAPYRUS_HYPRLAND_BIN="${hyprlandPkg}/bin/Hyprland"
+        export PAPYRUS_HYPRCTL_BIN="${hyprlandPkg}/bin/hyprctl"
+        export PAPYRUS_WAYLAND_PROTOCOLS_DIR="${pkgs.wayland-protocols}/share/wayland-protocols"
+        export PAPYRUS_WAYLAND_SCANNER_BIN="${pkgs.wayland-scanner}/bin/wayland-scanner"
+        export PAPYRUS_GCC_BIN="${pkgs.gcc}/bin/gcc"
+        export PAPYRUS_PKG_CONFIG_BIN="${pkgs.pkg-config}/bin/pkg-config"
+        export PAPYRUS_GRIM_BIN="${pkgs.grim}/bin/grim"
+        export PAPYRUS_MAGICK_BIN="${pkgs.imagemagick}/bin/magick"
+        export PKG_CONFIG_PATH="${pkgs.wayland.dev}/lib/pkgconfig:${pkgs.libdrm.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+        exec python3 "${papyrusVisualTestsDir}/run_headless_visual_tests.py" "$@"
+      '';
+    };
   in {
     inherit nixosConfigurations;
     lib = {
@@ -271,6 +300,11 @@
           type = "app";
           program = "${updateUpstreamPackages}/bin/update-upstream-packages";
           meta.description = "Update pkgs/lock.json automatically from the single-list pkgs/manifest.nix";
+        };
+        test-papyrus-visual = {
+          type = "app";
+          program = "${testPapyrusVisual}/bin/test-papyrus-visual";
+          meta.description = "Run the DRM-backed headless Wayland visual and runtime test suite for the Papyrus Hyprland plugin";
         };
       };
   };

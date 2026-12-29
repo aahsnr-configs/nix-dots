@@ -59,6 +59,11 @@ in {
   hyprland-papyrus = pkgs.callPackage ../../modules/home/hypr/papyrus {
     hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
   };
+  hyprland-papyrus-sanitizers = pkgs.callPackage ../../modules/home/hypr/papyrus {
+    hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+    buildPlugin = false;
+    enableSanitizers = true;
+  };
   systemd-hardening-scores = import ./artifacts/systemd-graph.nix {inherit pkgs aevoraCfg zephyrusCfg;};
   inherit
     (configsAndPolicies)
