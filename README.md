@@ -6,12 +6,12 @@ My NixOS and Home Manager flake for two `x86_64-linux` machines (`aevora` and `z
 
 | Host | Hardware | Disk layout | Notes |
 | :--- | :--- | :--- | :--- |
-| `aevora` | Intel 13th-gen, RTX 2080 Ti | 2x NVMe -> LUKS2 -> LVM `vg0` (16 GiB swap + Btrfs) + 4 GiB `tmpfs` `/` | 4K@60 at `2.0x` (`HDMI-A-5`), `tuned-ppd`, strict DoT/DNS egress rules, LACT + OpenRGB, `max-jobs = 2` |
+| `aevora` | Intel 13th-gen, RTX 2080 Ti | 2x NVMe -> LUKS2 -> LVM `vg0` (16 GiB swap + Btrfs) + 4 GiB `tmpfs` `/` | 4K@60 at `2.0x` (`HDMI-A-1`), `tuned-ppd`, strict DoT/DNS egress rules, LACT + OpenRGB, `max-jobs = 2` |
 | `zephyrus` | ROG Zephyrus G14 GA401 (AMD + RTX 3050 Ti) | 1x NVMe -> LUKS2 -> LVM `vg0` (16 GiB swap + Btrfs) + 4 GiB `tmpfs` `/` | `2560x1440` `auto` scale (`eDP-1`), `power-profiles-daemon`, Optimus iGPU-first rules, AC-only `beesd` & upgrades, `max-jobs = 1` |
 
 ## What I run
 
-- **Desktop:** Hyprland (`hy3`, `pyprland`) with Noctalia Shell v5, Noctalia Greeter, and Luciole (all tracking upstream git/cachix builds). Frosted glass blur across bar, dock, panels, lockscreen, and greeter; Stylix (`Flamingo Haze`) for colors and `JetBrainsMono Nerd Font` across Noctalia.
+- **Desktop:** Hyprland (`papyrus` unified C++ 2D scrolling + `papyrus-tree` hy3-parity recursive tree/tab/overview plugin, `lua:leftscroll`, `pyprland`) with Noctalia Shell v5, Noctalia Greeter, and Luciole (all tracking upstream git/cachix builds). Frosted glass blur across bar, dock, panels, lockscreen, and greeter; Stylix (`velvet-chrome`) for colors and `JetBrainsMono Nerd Font` across Noctalia.
 - **System & storage:** `nix-cachyos-kernel` LTO (`x86_64-v3`), Disko-managed LUKS2/LVM/Btrfs with ephemeral `tmpfs` root via `preservation`, plus Snapper and `beesd`.
 - **Security:** Enforcing AppArmor (`<abi/5.0>`), NixPak for GUI apps, Bubblewrap wrappers for CLI tools, `auditd`, `nftables` + DoT, ClamAV, and `agenix` for secrets.
 - **Dev & VM tools:** `emacs-igc-pgtk` (with `emacs-jupyter`), Nixvim, VS Code, CTAN-pinned TeX Live, Antigravity + OpenCode + pinned skills, QEMU/KVM, and rootless Podman/Distrobox. VirtualBox is left off by default to avoid local rebuilds.
@@ -25,7 +25,6 @@ My NixOS and Home Manager flake for two `x86_64-linux` machines (`aevora` and `z
 - [`pkgs/`](pkgs/) & [`overlays/`](overlays/): pinned overrides (`brave`, `brave-origin`, `vscode`) and update script
 - [`nix/`](nix/) & [`tests/`](tests/): host builder (`nix/lib/mkHost.nix`), checks (`nix/checks/`), cache audit (`nix/cache/`), eval tests
 - [`secrets.nix`](secrets.nix): `agenix` recipient keys
-- [`docs/Instructions.md`](docs/Instructions.md) & [`docs/INSTALL_RUNBOOK.md`](docs/INSTALL_RUNBOOK.md): detailed notes and full install runbook
 
 ## Fresh install (NixOS 25.11+ Live ISO)
 
