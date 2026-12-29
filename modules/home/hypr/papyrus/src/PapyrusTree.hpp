@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
 
     struct SRect {
         double x = 0.0;

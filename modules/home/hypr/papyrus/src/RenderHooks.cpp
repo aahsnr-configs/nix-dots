@@ -5,17 +5,12 @@
 #include <format>
 #include <limits>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
 
     namespace {
         using OrigRenderWorkspaceWindowsFn = void (*)(Render::IHyprRenderer*, Render::CRenderContext&, PHLMONITOR, PHLWORKSPACE, const Time::steady_tp&, Render::eSceneMode);
         using OrigShouldRenderWindowFn     = bool (*)(Render::IHyprRenderer*, PHLWINDOW, PHLMONITOR, PHLWORKSPACE, Render::eSceneMode);
         using OrigSendWindowSizeFn         = void (*)(Layout::CWindowTarget*, bool);
-
-        thread_local bool            g_inOverviewPass    = false;
-        thread_local bool            g_inGridSubpass     = false;
-        thread_local PHLWORKSPACEREF g_overviewWorkspace = {};
-        thread_local PHLWORKSPACEREF g_gridWorkspace     = {};
 
         constexpr double             kMinScale     = 0.08;
         constexpr double             kMaxScale     = 1.0;
@@ -475,60 +470,67 @@ namespace Papyrus {
         };
 
         // Custom EK_CUSTOM pass element for Mode A (Multi-Workspace Grid).
-        // Renders each workspace card into a reused card-sized offscreen FBO (100% hardware clipping,
-        // matching Hyprland's CTransformedWindowPassElement FBO convention) and blits with rounded corners.
+        // Renders each workspace card into a reused card-sized offscreen FBO when dirty, and blits
+        // cached FBO textures directly during hover/idle frames for smooth 4K/HiDPI responsiveness.
         class CPapyrusGridTilePassElement : public IPassElement {
           public:
-            CPapyrusGridTilePassElement(size_t tileIndex, UP<Render::CRenderPass>&& subPass, CBox contentBoxPx, float tileScale, Vector2D tileTranslatePx, float roundPx) :
-                m_tileIndex(tileIndex), m_subPass(std::move(subPass)), m_contentBoxPx(contentBoxPx), m_tileScale(tileScale), m_tileTranslatePx(tileTranslatePx), m_roundPx(roundPx) {}
+            CPapyrusGridTilePassElement(size_t tileIndex, UP<Render::CRenderPass>&& subPass, CBox drawContentBoxPx, CBox sourceContentBoxPx, int fbW, int fbH, float tileScale,
+                                        Vector2D tileTranslatePx, float roundPx, float alpha) :
+                m_tileIndex(tileIndex), m_subPass(std::move(subPass)), m_drawContentBoxPx(drawContentBoxPx), m_sourceContentBoxPx(sourceContentBoxPx), m_fbW(fbW), m_fbH(fbH),
+                m_tileScale(tileScale), m_tileTranslatePx(tileTranslatePx), m_roundPx(roundPx), m_alpha(alpha) {}
 
             std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
                 const auto mon = ctx.m_data.pMonitor.lock();
-                if (!m_subPass || !mon)
+                if (!mon)
                     return {};
 
-                const int fbW = std::max(2, sc<int>(std::ceil(m_contentBoxPx.width)));
-                const int fbH = std::max(2, sc<int>(std::ceil(m_contentBoxPx.height)));
+                const int fbW = std::max(2, m_fbW);
+                const int fbH = std::max(2, m_fbH);
 
                 if (g_state.gridTileFBs.size() <= m_tileIndex)
                     g_state.gridTileFBs.resize(m_tileIndex + 1);
 
                 auto& fb = g_state.gridTileFBs[m_tileIndex];
-                if (!fb)
-                    fb = Render::renderer()->createFB(std::format("papyrus grid tile {}", m_tileIndex));
+                if (m_subPass) {
+                    if (!fb)
+                        fb = Render::renderer()->createFB(std::format("papyrus grid tile {}", m_tileIndex));
 
-                const DRMFormat fmt = mon->useFP16() ? DRM_FORMAT_ABGR16161616F : DRM_FORMAT_ARGB8888;
-                if (!fb || !fb->isAllocated() || sc<int>(fb->m_size.x) != fbW || sc<int>(fb->m_size.y) != fbH || fb->m_drmFormat != fmt) {
-                    if (!fb || !fb->alloc(fbW, fbH, fmt))
-                        return {};
+                    const DRMFormat fmt = mon->useFP16() ? DRM_FORMAT_ABGR16161616F : DRM_FORMAT_ARGB8888;
+                    if (!fb || !fb->isAllocated() || sc<int>(fb->m_size.x) != fbW || sc<int>(fb->m_size.y) != fbH || fb->m_drmFormat != fmt) {
+                        if (!fb || !fb->alloc(fbW, fbH, fmt))
+                            return {};
+                    }
+                    fb->setImageDescription(mon->workBufferImageDescription());
+
+                    const CRegion tileDamage{0.0, 0.0, sc<double>(fbW), sc<double>(fbH)};
+                    {
+                        const auto dataGuard = ctx.saveDrawState();
+                        const auto fbGuard   = Render::renderer()->bindTempFB(ctx, fb);
+
+                        ctx.m_data.surface.reset();
+                        ctx.m_data.clipBox         = {};
+                        ctx.m_data.damage          = tileDamage;
+                        ctx.m_data.finalDamage     = tileDamage;
+                        ctx.m_data.transformDamage = false;
+                        ctx.m_data.fbSize          = fb->m_size;
+                        Render::renderer()->setProjectionType(ctx, Render::RPT_EXPORT);
+
+                        Render::renderer()->draw(ctx, CClearPassElement::SClearData{CHyprColor(0.0f, 0.0f, 0.0f, 0.0f)}, tileDamage);
+
+                        Render::SRenderModifData modif;
+                        modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_SCALE, m_tileScale);
+                        modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_TRANSLATE, m_tileTranslatePx - m_sourceContentBoxPx.pos());
+
+                        ctx.m_data.renderModif                = std::move(modif);
+                        ctx.m_data.noSimplify                 = true;
+                        ctx.m_data.renderingTransformedSource = true;
+
+                        m_subPass->render(ctx, tileDamage);
+                    }
                 }
-                fb->setImageDescription(mon->workBufferImageDescription());
 
-                const CRegion tileDamage{0.0, 0.0, sc<double>(fbW), sc<double>(fbH)};
-                {
-                    const auto dataGuard = ctx.saveDrawState();
-                    const auto fbGuard   = Render::renderer()->bindTempFB(ctx, fb);
-
-                    ctx.m_data.surface.reset();
-                    ctx.m_data.clipBox         = {};
-                    ctx.m_data.damage          = tileDamage;
-                    ctx.m_data.finalDamage     = tileDamage;
-                    ctx.m_data.transformDamage = false;
-                    ctx.m_data.fbSize          = fb->m_size;
-                    Render::renderer()->setProjectionType(ctx, Render::RPT_EXPORT);
-
-                    Render::renderer()->draw(ctx, CClearPassElement::SClearData{CHyprColor(0.0f, 0.0f, 0.0f, 0.0f)}, tileDamage);
-
-                    Render::SRenderModifData modif;
-                    modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_SCALE, m_tileScale);
-                    modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_TRANSLATE, m_tileTranslatePx - m_contentBoxPx.pos());
-
-                    ctx.m_data.renderModif                = std::move(modif);
-                    ctx.m_data.noSimplify                 = true;
-                    ctx.m_data.renderingTransformedSource = true;
-
-                    m_subPass->render(ctx, tileDamage);
-                }
+                if (!fb || !fb->isAllocated())
+                    return {};
 
                 auto tex = fb->getTexture();
                 if (!tex || !tex->ok())
@@ -536,10 +538,10 @@ namespace Papyrus {
 
                 CTexPassElement::SRenderData texData;
                 texData.tex               = tex;
-                texData.box               = m_contentBoxPx;
-                texData.a                 = 1.0f;
+                texData.box               = m_drawContentBoxPx;
+                texData.a                 = std::clamp(m_alpha, 0.0f, 1.0f);
                 texData.round             = Math::SCornerRadii(m_roundPx);
-                texData.damage            = ctx.m_data.damage.copy().intersect(m_contentBoxPx);
+                texData.damage            = ctx.m_data.damage.copy().intersect(m_drawContentBoxPx);
                 texData.useProvidedDamage = true;
 
                 if (!texData.damage.empty())
@@ -572,11 +574,31 @@ namespace Papyrus {
           private:
             size_t                  m_tileIndex = 0;
             UP<Render::CRenderPass> m_subPass;
-            CBox                    m_contentBoxPx;
+            CBox                    m_drawContentBoxPx;
+            CBox                    m_sourceContentBoxPx;
+            int                     m_fbW       = 2;
+            int                     m_fbH       = 2;
             float                   m_tileScale = 1.0f;
             Vector2D                m_tileTranslatePx;
             float                   m_roundPx = 8.0f;
+            float                   m_alpha   = 1.0f;
         };
+
+        CBox scaleBoxFromCenter(const CBox& b, const Vector2D& ctr, double s) {
+            if (std::abs(s - 1.0) <= 1e-4)
+                return b;
+            return {
+                ctr.x + (b.x - ctr.x) * s,
+                ctr.y + (b.y - ctr.y) * s,
+                b.width * s,
+                b.height * s,
+            };
+        }
+
+        bool compositorAnimationsEnabled() {
+            static auto PANIMENABLED = CConfigValue<Config::INTEGER>("animations:enabled");
+            return !PANIMENABLED.good() || (*PANIMENABLED != 0);
+        }
 
         void renderGridOverlay(Render::IHyprRenderer* thisptr, Render::CRenderContext& ctx, PHLMONITOR pMonitor, const Time::steady_tp& time) {
             auto origNormal = g_state.hkRenderWorkspaceWindows ? rc<OrigRenderWorkspaceWindowsFn>(g_state.hkRenderWorkspaceWindows->m_original) : nullptr;
@@ -584,15 +606,23 @@ namespace Papyrus {
             if (!origNormal)
                 return;
 
-            rebuildWorkspaceGrid(pMonitor);
+            if (g_state.grid.layoutDirty || g_state.grid.tiles.empty()) {
+                rebuildWorkspaceGrid(pMonitor);
+                g_state.grid.layoutDirty = false;
+            }
 
-            const double      monScale = std::max(0.5, sc<double>(pMonitor->m_scale));
-            const CHyprColor  cardBg   = g_state.cfg.jumpBgColor ? CHyprColor(sc<uint64_t>(g_state.cfg.jumpBgColor->value())).modifyA(0.76f) : CHyprColor(0.08f, 0.09f, 0.13f, 0.76f);
-            const CHyprColor  cardBd   = g_state.cfg.jumpBorderColor ? CHyprColor(sc<uint64_t>(g_state.cfg.jumpBorderColor->value())) : CHyprColor(0.45f, 0.72f, 0.98f, 0.90f);
-            const CHyprColor  titleFg  = g_state.cfg.jumpFgColor ? CHyprColor(sc<uint64_t>(g_state.cfg.jumpFgColor->value())) : CHyprColor(0.95f, 0.96f, 0.98f, 0.95f);
-            const std::string fontFam  = g_state.cfg.jumpFont ? g_state.cfg.jumpFont->value() : std::string("Sans");
-            const int         titlePt  = std::max(10, sc<int>(std::round(13.0 * monScale)));
-            const double      bdPx     = 2.0 * monScale;
+            const double      monScale   = std::max(0.5, sc<double>(pMonitor->m_scale));
+            const double      gridScale  = std::clamp(sc<double>(g_state.grid.curScale), 0.5, 1.0);
+            const float       gridAlpha  = std::clamp(g_state.grid.curAlpha, 0.0f, 1.0f);
+            const Vector2D    monCtrPx   = {pMonitor->m_transformedSize.x * 0.5, pMonitor->m_transformedSize.y * 0.5};
+            const DRMFormat   fmt        = pMonitor->useFP16() ? DRM_FORMAT_ABGR16161616F : DRM_FORMAT_ARGB8888;
+            const auto        now        = std::chrono::steady_clock::now();
+            const CHyprColor  cardBg     = g_state.cfg.jumpBgColor ? CHyprColor(sc<uint64_t>(g_state.cfg.jumpBgColor->value())).modifyA(0.76f * gridAlpha) : CHyprColor(0.08f, 0.09f, 0.13f, 0.76f * gridAlpha);
+            const CHyprColor  cardBd     = g_state.cfg.jumpBorderColor ? CHyprColor(sc<uint64_t>(g_state.cfg.jumpBorderColor->value())) : CHyprColor(0.45f, 0.72f, 0.98f, 0.90f);
+            const CHyprColor  titleFg    = g_state.cfg.jumpFgColor ? CHyprColor(sc<uint64_t>(g_state.cfg.jumpFgColor->value())) : CHyprColor(0.95f, 0.96f, 0.98f, 0.95f);
+            const std::string fontFam    = g_state.cfg.jumpFont ? g_state.cfg.jumpFont->value() : std::string("Sans");
+            const int         titlePt    = std::max(10, sc<int>(std::round(13.0 * monScale)));
+            const double      bdPx       = 2.0 * monScale;
 
             auto& pass = Render::IHyprRenderer::currentPass(ctx);
 
@@ -606,58 +636,72 @@ namespace Papyrus {
             }
 
             for (size_t i = 0; i < g_state.grid.tiles.size(); ++i) {
-                const auto& tile = g_state.grid.tiles[i];
-                auto        ws   = tile.workspace.lock();
+                auto& tile = g_state.grid.tiles[i];
+                auto  ws   = tile.workspace.lock();
                 if (!ws)
                     continue;
 
                 const bool isActive  = (ws == pMonitor->m_activeWorkspace);
                 const bool isHovered = (sc<int>(i) == g_state.grid.hoveredTile);
 
-                const CBox cardPx = {tile.cardBox.x * monScale, tile.cardBox.y * monScale, tile.cardBox.width * monScale, tile.cardBox.height * monScale};
-                const CBox outPx  = {cardPx.x - bdPx, cardPx.y - bdPx, cardPx.width + 2.0 * bdPx, cardPx.height + 2.0 * bdPx};
-                const CBox contentPx = {
+                const CBox cardPxRaw = {tile.cardBox.x * monScale, tile.cardBox.y * monScale, tile.cardBox.width * monScale, tile.cardBox.height * monScale};
+                const CBox cardPx    = scaleBoxFromCenter(cardPxRaw, monCtrPx, gridScale);
+                const CBox outPx     = {cardPx.x - bdPx, cardPx.y - bdPx, cardPx.width + 2.0 * bdPx, cardPx.height + 2.0 * bdPx};
+                const CBox srcContentPx = {
                     std::floor(tile.contentBox.x * monScale),
                     std::floor(tile.contentBox.y * monScale),
                     std::max(2.0, std::ceil(tile.contentBox.width * monScale)),
                     std::max(2.0, std::ceil(tile.contentBox.height * monScale)),
                 };
+                const CBox drawContentPx = scaleBoxFromCenter(srcContentPx, monCtrPx, gridScale);
+                const int  fbW           = std::max(2, sc<int>(std::ceil(srcContentPx.width)));
+                const int  fbH           = std::max(2, sc<int>(std::ceil(srcContentPx.height)));
 
-                const float bdAlpha = isActive ? 0.95f : (isHovered ? 0.75f : 0.30f);
-                drawRoundedRectPx(ctx, outPx, cardBd.modifyA(bdAlpha), sc<float>(12.0 * monScale));
-                drawRoundedRectPx(ctx, cardPx, cardBg, sc<float>(10.0 * monScale));
+                const float bdAlpha = (isActive ? 0.95f : (isHovered ? 0.75f : 0.30f)) * gridAlpha;
+                drawRoundedRectPx(ctx, outPx, cardBd.modifyA(bdAlpha), sc<float>(12.0 * monScale * gridScale));
+                drawRoundedRectPx(ctx, cardPx, cardBg, sc<float>(10.0 * monScale * gridScale));
 
                 const int maxTitleW = sc<int>(std::floor(std::max(16.0, cardPx.width - 24.0 * monScale)));
                 if (auto titleTex = getCachedTextTexture(tile.title, titleFg, titlePt, fontFam, 600, maxTitleW)) {
                     const double drawW = std::min(sc<double>(titleTex->m_size.x), std::max(1.0, cardPx.width - 24.0 * monScale));
-                    const double tx    = cardPx.x + 12.0 * monScale;
-                    const double ty    = cardPx.y + (kCardHeaderH * monScale - titleTex->m_size.y) * 0.5;
-                    drawTexturePx(ctx, titleTex, {tx, ty, drawW, titleTex->m_size.y}, 0.95f);
+                    const double tx    = cardPx.x + 12.0 * monScale * gridScale;
+                    const double ty    = cardPx.y + (kCardHeaderH * monScale * gridScale - titleTex->m_size.y) * 0.5;
+                    drawTexturePx(ctx, titleTex, {tx, ty, drawW, titleTex->m_size.y}, 0.95f * gridAlpha);
                 }
 
-                auto tileSubPass = makeUnique<Render::CRenderPass>();
-                {
-                    auto       redirect     = Render::IHyprRenderer::redirectPass(ctx, tileSubPass.get());
-                    const bool prevSnapshot = ctx.m_renderingSnapshot;
-                    ctx.m_renderingSnapshot = true;
-                    g_inGridSubpass         = true;
-                    g_gridWorkspace         = ws;
-                    Render::CScopeGuard guard([&ctx, prevSnapshot] {
-                        ctx.m_renderingSnapshot = prevSnapshot;
-                        g_inGridSubpass         = false;
-                        g_gridWorkspace.reset();
-                    });
-                    if (origFs && Fullscreen::controller()->getPresentedFullscreenWindow(ws)) {
-                        origFs(thisptr, ctx, pMonitor, ws, time, Render::eSceneMode::WORKSPACE_WINDOWS);
-                    } else {
-                        renderWorkspaceTabBars(ctx, pMonitor, ws, false);
-                        origNormal(thisptr, ctx, pMonitor, ws, time, Render::eSceneMode::WORKSPACE_WINDOWS);
+                const bool fbValid = (i < g_state.gridTileFBs.size()) && g_state.gridTileFBs[i] && g_state.gridTileFBs[i]->isAllocated() &&
+                    sc<int>(g_state.gridTileFBs[i]->m_size.x) == fbW && sc<int>(g_state.gridTileFBs[i]->m_size.y) == fbH && g_state.gridTileFBs[i]->m_drmFormat == fmt;
+                const double ageSec      = (tile.lastRenderTime.time_since_epoch().count() != 0) ? std::chrono::duration<double>(now - tile.lastRenderTime).count() : 1.0;
+                const bool   needsRender = tile.fbDirty || !fbValid || (ageSec >= 0.10);
+
+                UP<Render::CRenderPass> tileSubPass;
+                if (needsRender) {
+                    tileSubPass = makeUnique<Render::CRenderPass>();
+                    {
+                        auto       redirect     = Render::IHyprRenderer::redirectPass(ctx, tileSubPass.get());
+                        const bool prevSnapshot = ctx.m_renderingSnapshot;
+                        ctx.m_renderingSnapshot = true;
+                        g_state.inGridSubpass   = true;
+                        g_state.gridWorkspace   = ws;
+                        Render::CScopeGuard guard([&ctx, prevSnapshot] {
+                            ctx.m_renderingSnapshot = prevSnapshot;
+                            g_state.inGridSubpass   = false;
+                            g_state.gridWorkspace.reset();
+                        });
+                        if (origFs && Fullscreen::controller()->getPresentedFullscreenWindow(ws)) {
+                            origFs(thisptr, ctx, pMonitor, ws, time, Render::eSceneMode::WORKSPACE_WINDOWS);
+                        } else {
+                            renderWorkspaceTabBars(ctx, pMonitor, ws, false);
+                            origNormal(thisptr, ctx, pMonitor, ws, time, Render::eSceneMode::WORKSPACE_WINDOWS);
+                        }
                     }
+                    sanitizeTransformedSubPass(*tileSubPass);
+                    tile.fbDirty        = false;
+                    tile.lastRenderTime = now;
                 }
-                sanitizeTransformedSubPass(*tileSubPass);
 
-                pass.add(makeUnique<CPapyrusGridTilePassElement>(i, std::move(tileSubPass), contentPx, tile.scale,
-                                                                 Vector2D{tile.translate.x * monScale, tile.translate.y * monScale}, sc<float>(8.0 * monScale)));
+                pass.add(makeUnique<CPapyrusGridTilePassElement>(i, std::move(tileSubPass), drawContentPx, srcContentPx, fbW, fbH, tile.scale,
+                                                                 Vector2D{tile.translate.x * monScale, tile.translate.y * monScale}, sc<float>(8.0 * monScale * gridScale), gridAlpha));
             }
         }
 
@@ -666,7 +710,7 @@ namespace Papyrus {
             if (!orig)
                 return;
 
-            if (g_inGridSubpass || mode != Render::eSceneMode::MONITOR || !pMonitor || !pWorkspace || pWorkspace->type() == Workspace::eWorkspaceType::SPECIAL) {
+            if (g_state.inGridSubpass || mode != Render::eSceneMode::MONITOR || !pMonitor || !pWorkspace || pWorkspace->type() == Workspace::eWorkspaceType::SPECIAL) {
                 orig(thisptr, ctx, pMonitor, pWorkspace, time, mode);
                 return;
             }
@@ -687,7 +731,9 @@ namespace Papyrus {
             }
 
             auto& st = it->second;
-            computeWorkspaceTargetTransform(pWorkspace, pMonitor, st);
+            if (!st.targetComputedThisFrame)
+                computeWorkspaceTargetTransform(pWorkspace, pMonitor, st);
+            st.targetComputedThisFrame = false;
 
             const bool transformed = (st.curScale < 0.999f) || (std::abs(st.curTranslate.x) > 0.5) || (std::abs(st.curTranslate.y) > 0.5);
             if (!transformed) {
@@ -707,12 +753,12 @@ namespace Papyrus {
                 auto       redirect     = Render::IHyprRenderer::redirectPass(ctx, subPass.get());
                 const bool prevSnapshot = ctx.m_renderingSnapshot;
                 ctx.m_renderingSnapshot = true;
-                g_inOverviewPass        = true;
-                g_overviewWorkspace     = pWorkspace;
+                g_state.inOverviewPass    = true;
+                g_state.overviewWorkspace = pWorkspace;
                 Render::CScopeGuard guard([&ctx, prevSnapshot] {
                     ctx.m_renderingSnapshot = prevSnapshot;
-                    g_inOverviewPass        = false;
-                    g_overviewWorkspace.reset();
+                    g_state.inOverviewPass  = false;
+                    g_state.overviewWorkspace.reset();
                 });
 
                 renderWorkspaceTabBars(ctx, pMonitor, pWorkspace, false);
@@ -740,12 +786,12 @@ namespace Papyrus {
         // Hook 2: Bypass off-screen / cross-monitor culling for overview & multi-workspace grid passes.
         bool hkShouldRenderWindowInScene(Render::IHyprRenderer* thisptr, PHLWINDOW window, PHLMONITOR monitor, PHLWORKSPACE workspace, Render::eSceneMode mode) {
             auto orig = rc<OrigShouldRenderWindowFn>(g_state.hkShouldRenderWindow->m_original);
-            if (g_inOverviewPass && mode == Render::eSceneMode::MONITOR) {
-                if (auto targetWs = g_overviewWorkspace.lock(); targetWs && isWindowInWorkspace(window, targetWs))
+            if (g_state.inOverviewPass && mode == Render::eSceneMode::MONITOR) {
+                if (auto targetWs = g_state.overviewWorkspace.lock(); targetWs && isWindowInWorkspace(window, targetWs))
                     return true;
             }
-            if (g_inGridSubpass && mode == Render::eSceneMode::WORKSPACE_WINDOWS) {
-                if (auto targetWs = g_gridWorkspace.lock(); targetWs && isWindowInWorkspace(window, targetWs))
+            if (g_state.inGridSubpass && mode == Render::eSceneMode::WORKSPACE_WINDOWS) {
+                if (auto targetWs = g_state.gridWorkspace.lock(); targetWs && isWindowInWorkspace(window, targetWs))
                     return true;
             }
             return orig ? orig(thisptr, window, monitor, workspace, mode) : false;
@@ -795,12 +841,42 @@ namespace Papyrus {
         }
 
         void stepOverviewAnimation(const PHLMONITOR& mon) {
-            const auto now   = std::chrono::steady_clock::now();
-            auto&      prevT = g_state.lastFrameTime[mon->m_id];
-            double     dt    = 1.0 / std::max(30.0, sc<double>(mon->m_refreshRate));
-            if (prevT.time_since_epoch().count() != 0)
-                dt = std::clamp(std::chrono::duration<double>(now - prevT).count(), 0.001, 0.05);
-            prevT = now;
+            const auto   now          = std::chrono::steady_clock::now();
+            const double refreshHz    = std::max(30.0, sc<double>(mon->m_refreshRate));
+            const double minFirstStep = 0.5 / refreshHz;
+            const double animSpeed    = g_state.cfg.animSpeed ? std::clamp(sc<double>(g_state.cfg.animSpeed->value()), 2.0, 100.0) : 24.0;
+            const bool   animOn       = compositorAnimationsEnabled();
+
+            // Step Multi-Workspace Grid pop-in animation (~100ms snappy ease-out).
+            if (g_state.grid.active && g_state.grid.monitorId == mon->m_id && g_state.grid.animating) {
+                const double gridDur = std::min(0.105, OverviewAnim::durationFromAnimSpeed(animSpeed, true));
+                if (!animOn || gridDur <= 0.001) {
+                    g_state.grid.curScale          = 1.0f;
+                    g_state.grid.curAlpha          = 1.0f;
+                    g_state.grid.animating         = false;
+                    g_state.grid.firstFramePending = false;
+                } else {
+                    double elapsed = std::chrono::duration<double>(now - g_state.grid.openTime).count();
+                    if (g_state.grid.firstFramePending) {
+                        g_state.grid.firstFramePending = false;
+                        if (elapsed < minFirstStep) {
+                            g_state.grid.openTime = now - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(minFirstStep));
+                            elapsed               = minFirstStep;
+                        }
+                    }
+                    const double u = std::clamp(elapsed / gridDur, 0.0, 1.0);
+                    const double p = OverviewAnim::kCurveSnappy.eval(u);
+                    if (u >= 1.0) {
+                        g_state.grid.curScale  = 1.0f;
+                        g_state.grid.curAlpha  = 1.0f;
+                        g_state.grid.animating = false;
+                    } else {
+                        g_state.grid.curScale = sc<float>(0.94 + 0.06 * p);
+                        g_state.grid.curAlpha = sc<float>(0.15 + 0.85 * p);
+                        mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CLIENT_UNKNOWN);
+                    }
+                }
+            }
 
             const auto activeWs = mon->m_activeWorkspace;
 
@@ -811,9 +887,10 @@ namespace Papyrus {
                     continue;
                 if (wptr->m_monitor.lock() != mon)
                     continue;
-                st.curScale     = st.targetScale;
-                st.curTranslate = st.targetTranslate;
-                st.animating    = false;
+                st.curScale          = st.targetScale;
+                st.curTranslate      = st.targetTranslate;
+                st.animating         = false;
+                st.firstFramePending = false;
                 if (!st.overview && std::abs(st.manualScale - 1.0f) <= 0.001f && std::abs(st.curScale - 1.0f) <= 0.001f)
                     staleKeys.push_back(wptr);
             }
@@ -827,33 +904,77 @@ namespace Papyrus {
             if (it == g_state.workspaces.end())
                 return;
 
-            auto& st = it->second;
+            auto&          st       = it->second;
+            const float    prevTgtS = st.targetScale;
+            const Vector2D prevTgtT = st.targetTranslate;
             computeWorkspaceTargetTransform(activeWs, mon, st);
+            st.targetComputedThisFrame = true;
 
-            const double speed = g_state.cfg.animSpeed ? std::clamp(sc<double>(g_state.cfg.animSpeed->value()), 2.0, 40.0) : 14.0;
-            const double alpha = 1.0 - std::exp(-speed * dt);
+            // Smoothly retarget if windows opened/moved/resized while Overview/Scale is active.
+            const bool targetMoved = (std::abs(sc<double>(st.targetScale) - sc<double>(prevTgtS)) > 0.002) ||
+                (std::abs(st.targetTranslate.x - prevTgtT.x) > 1.5) || (std::abs(st.targetTranslate.y - prevTgtT.y) > 1.5);
+            if (targetMoved) {
+                const bool exiting = (!st.overview && std::abs(st.manualScale - 1.0f) <= 0.001f);
+                st.startScale        = st.curScale;
+                st.startTranslate    = st.curTranslate;
+                st.animStart         = now;
+                st.animExiting       = exiting;
+                st.animDurationSec   = OverviewAnim::durationFromAnimSpeed(animSpeed, exiting);
+                st.firstFramePending = true;
+                st.animating         = true;
+            }
 
-            const double ds  = std::abs(sc<double>(st.targetScale) - sc<double>(st.curScale));
-            const double dtx = std::abs(st.targetTranslate.x - st.curTranslate.x);
-            const double dty = std::abs(st.targetTranslate.y - st.curTranslate.y);
+            if (!st.animating) {
+                if (!st.overview && std::abs(st.manualScale - 1.0f) <= 0.001f && std::abs(st.curScale - 1.0f) <= 0.001f) {
+                    g_state.workspaces.erase(it);
+                    syncWorkspaceLayout(activeWs);
+                    scheduleCleanupFrames(mon, 2);
+                }
+                return;
+            }
 
-            if (ds <= kScaleEpsilon && dtx <= kTransEpsilon && dty <= kTransEpsilon) {
+            if (!animOn || st.animDurationSec <= 0.001) {
+                st.curScale          = st.targetScale;
+                st.curTranslate      = st.targetTranslate;
+                st.animating         = false;
+                st.firstFramePending = false;
+                if (!st.overview && std::abs(st.manualScale - 1.0f) <= 0.001f && std::abs(st.curScale - 1.0f) <= 0.001f) {
+                    g_state.workspaces.erase(it);
+                    syncWorkspaceLayout(activeWs);
+                    scheduleCleanupFrames(mon, 2);
+                }
+                return;
+            }
+
+            double elapsed = std::chrono::duration<double>(now - st.animStart).count();
+            if (st.firstFramePending) {
+                st.firstFramePending = false;
+                if (elapsed < minFirstStep) {
+                    st.animStart = now - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(minFirstStep));
+                    elapsed      = minFirstStep;
+                }
+            }
+
+            const double u = std::clamp(elapsed / st.animDurationSec, 0.0, 1.0);
+            const double p = (st.animExiting ? OverviewAnim::kCurveSnappyOut : OverviewAnim::kCurveSnappy).eval(u);
+
+            if (u >= 1.0 || (std::abs(sc<double>(st.targetScale) - sc<double>(st.curScale)) <= kScaleEpsilon &&
+                             std::abs(st.targetTranslate.x - st.curTranslate.x) <= kTransEpsilon &&
+                             std::abs(st.targetTranslate.y - st.curTranslate.y) <= kTransEpsilon)) {
                 st.curScale     = st.targetScale;
                 st.curTranslate = st.targetTranslate;
                 st.animating    = false;
 
                 if (!st.overview && std::abs(st.manualScale - 1.0f) <= 0.001f && std::abs(st.curScale - 1.0f) <= 0.001f) {
                     g_state.workspaces.erase(it);
-                    scheduleCleanupFrames(mon, 3);
+                    syncWorkspaceLayout(activeWs);
+                    scheduleCleanupFrames(mon, 2);
                 }
                 return;
             }
 
-            st.curScale        = sc<float>(sc<double>(st.curScale) + (sc<double>(st.targetScale) - sc<double>(st.curScale)) * alpha);
-            st.curTranslate.x += (st.targetTranslate.x - st.curTranslate.x) * alpha;
-            st.curTranslate.y += (st.targetTranslate.y - st.curTranslate.y) * alpha;
-            st.animating       = true;
-
+            st.curScale     = sc<float>(sc<double>(st.startScale) + (sc<double>(st.targetScale) - sc<double>(st.startScale)) * p);
+            st.curTranslate = st.startTranslate + (st.targetTranslate - st.startTranslate) * p;
             mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CLIENT_UNKNOWN);
         }
 
@@ -1118,6 +1239,39 @@ namespace Papyrus {
                 }
             }
             g_state.grid.tiles.push_back(std::move(tile));
+        }
+        g_state.grid.layoutDirty = false;
+    }
+
+    void startWorkspaceTransformAnim(const PHLWORKSPACE& ws, const PHLMONITOR& mon, SWorkspaceViewState& st, bool exiting) {
+        const float    prevStartS = st.startScale;
+        const float    prevTgtS   = st.targetScale;
+        const bool     wasAnim    = st.animating;
+        computeWorkspaceTargetTransform(ws, mon, st);
+
+        const double animSpeed = g_state.cfg.animSpeed ? std::clamp(sc<double>(g_state.cfg.animSpeed->value()), 2.0, 100.0) : 24.0;
+        double       durSec    = OverviewAnim::durationFromAnimSpeed(animSpeed, exiting);
+        if (wasAnim) {
+            const double curDist  = std::abs(sc<double>(st.targetScale) - sc<double>(st.curScale));
+            const double fullDist = std::max(std::abs(sc<double>(prevTgtS) - sc<double>(prevStartS)), std::abs(sc<double>(st.targetScale) - 1.0));
+            durSec                = OverviewAnim::retargetDuration(durSec, curDist, fullDist);
+        }
+
+        st.startScale              = st.curScale;
+        st.startTranslate          = st.curTranslate;
+        st.animStart               = std::chrono::steady_clock::now();
+        st.animDurationSec         = durSec;
+        st.animExiting             = exiting;
+        st.firstFramePending       = true;
+        st.targetComputedThisFrame = false;
+        st.animating               = true;
+    }
+
+    void markGridDirty(bool invalidateFbs) {
+        g_state.grid.layoutDirty = true;
+        if (invalidateFbs) {
+            for (auto& tile : g_state.grid.tiles)
+                tile.fbDirty = true;
         }
     }
 

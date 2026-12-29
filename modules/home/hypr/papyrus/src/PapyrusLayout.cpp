@@ -5,7 +5,7 @@
 #include <sstream>
 #include <string>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
 
     namespace {
         std::pair<std::string, std::string> splitCmd(const std::string_view& sv) {
@@ -298,7 +298,7 @@ namespace Papyrus {
             }
         }
 
-        const bool                holdCamera = isWorkspaceZoomed(ws) || (g_state.pan.active && g_state.pan.ws.lock() == ws);
+        const bool                holdCamera = isWorkspaceCameraHeld(ws) || (g_state.pan.active && g_state.pan.ws.lock() == ws);
         const Config::CCssGapData gapsIn     = currentGapsData();
         const auto                placements = m_model.computeDetailedPlacements(workAreaRect(), currentGaps(), holdCamera);
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PapyrusModel.hpp"
+#include "OverviewAnim.hpp"
 
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/plugins/HookSystem.hpp>
@@ -55,18 +56,26 @@
 #include <unordered_set>
 #include <vector>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
 
     class CPapyrusAlgorithm;
+    class CLeftscrollAlgorithm;
 
     struct SWorkspaceViewState {
-        bool     overview        = false;
-        float    manualScale     = 1.0f;
-        float    targetScale     = 1.0f;
-        float    curScale        = 1.0f;
-        Vector2D targetTranslate = {0.0, 0.0}; // monitor-local logical coords
-        Vector2D curTranslate    = {0.0, 0.0}; // monitor-local logical coords
-        bool     animating       = false;
+        bool                                  overview                = false;
+        float                                 manualScale             = 1.0f;
+        float                                 startScale              = 1.0f;
+        float                                 targetScale             = 1.0f;
+        float                                 curScale                = 1.0f;
+        Vector2D                              startTranslate          = {0.0, 0.0};
+        Vector2D                              targetTranslate         = {0.0, 0.0}; // monitor-local logical coords
+        Vector2D                              curTranslate            = {0.0, 0.0}; // monitor-local logical coords
+        std::chrono::steady_clock::time_point animStart{};
+        double                                animDurationSec         = 0.125;
+        bool                                  animExiting             = false;
+        bool                                  firstFramePending       = false;
+        bool                                  targetComputedThisFrame = false;
+        bool                                  animating               = false;
     };
 
     struct SGridWindowRect {
@@ -75,20 +84,28 @@ namespace Papyrus {
     };
 
     struct SWorkspaceTile {
-        PHLWORKSPACEREF              workspace;
-        CBox                         cardBox;    // monitor-local logical coords
-        CBox                         contentBox; // inner area minus title header
-        float                        scale     = 1.0f;
-        Vector2D                     translate = {0.0, 0.0};
-        std::vector<SGridWindowRect> windows;
-        std::string                  title;
+        PHLWORKSPACEREF                       workspace;
+        CBox                                  cardBox;    // monitor-local logical coords
+        CBox                                  contentBox; // inner area minus title header
+        float                                 scale     = 1.0f;
+        Vector2D                              translate = {0.0, 0.0};
+        std::vector<SGridWindowRect>          windows;
+        std::string                           title;
+        bool                                  fbDirty = true;
+        std::chrono::steady_clock::time_point lastRenderTime{};
     };
 
     struct SWorkspaceGridState {
-        bool                        active      = false;
-        MONITORID                   monitorId   = MONITOR_INVALID;
-        std::vector<SWorkspaceTile> tiles;
-        int                         hoveredTile = -1;
+        bool                                  active            = false;
+        MONITORID                             monitorId         = MONITOR_INVALID;
+        std::vector<SWorkspaceTile>           tiles;
+        int                                   hoveredTile       = -1;
+        bool                                  layoutDirty       = true;
+        bool                                  animating         = false;
+        bool                                  firstFramePending = false;
+        float                                 curScale          = 1.0f;
+        float                                 curAlpha          = 1.0f;
+        std::chrono::steady_clock::time_point openTime{};
     };
 
     enum class eJumpMode : uint8_t {
@@ -210,6 +227,15 @@ namespace Papyrus {
         SP<Config::Values::CIntValue>    autotileTriggerH;
         SP<Config::Values::CStringValue> autotileWorkspaces;
         SP<Config::Values::CBoolValue>   autotileScrollingRoot;
+
+        // Integrated Niri-inspired leftscroll config
+        SP<Config::Values::CFloatValue>  leftscrollDefaultWidth;
+        SP<Config::Values::CFloatValue>  leftscrollMinWidth;
+        SP<Config::Values::CFloatValue>  leftscrollMaxWidth;
+        SP<Config::Values::CFloatValue>  leftscrollWidthStep;
+        SP<Config::Values::CStringValue> leftscrollWidths;
+        SP<Config::Values::CBoolValue>   leftscrollWrapFocus;
+        SP<Config::Values::CIntValue>    leftscrollFallbackGaps;
     };
 
     struct SPluginState {
@@ -217,9 +243,11 @@ namespace Papyrus {
 
         SConfig cfg;
 
-        // Live CPapyrusAlgorithm registry keyed by stable CHLWorkspace* + full live set for eager discovery.
-        std::unordered_map<Workspace::CHLWorkspace*, CPapyrusAlgorithm*> algos;
-        std::unordered_set<CPapyrusAlgorithm*>                           liveAlgos;
+        // Live CPapyrusAlgorithm & CLeftscrollAlgorithm registries keyed by stable CHLWorkspace* + full live sets for eager discovery.
+        std::unordered_map<Workspace::CHLWorkspace*, CPapyrusAlgorithm*>    algos;
+        std::unordered_set<CPapyrusAlgorithm*>                              liveAlgos;
+        std::unordered_map<Workspace::CHLWorkspace*, CLeftscrollAlgorithm*> leftscrollAlgos;
+        std::unordered_set<CLeftscrollAlgorithm*>                           liveLeftscrollAlgos;
 
         // Per-workspace GPU overview/scale state keyed by stable CHLWorkspace*.
         std::unordered_map<Workspace::CHLWorkspace*, SWorkspaceViewState> workspaces;
@@ -253,6 +281,12 @@ namespace Papyrus {
         // Bounded text texture cache.
         std::unordered_map<std::string, SP<Render::ITexture>> textCache;
 
+        // Render-pass re-entrancy flags (compositor rendering is single-threaded; kept off thread_local to avoid __cxa_thread_atexit / RTLD_NODELETE).
+        bool            inOverviewPass = false;
+        bool            inGridSubpass  = false;
+        PHLWORKSPACEREF overviewWorkspace;
+        PHLWORKSPACEREF gridWorkspace;
+
         // Function hooks.
         CFunctionHook* hkRenderWorkspaceWindows           = nullptr;
         CFunctionHook* hkRenderWorkspaceWindowsFullscreen = nullptr;
@@ -275,7 +309,7 @@ namespace Papyrus {
         CHyprSignalListener onConfigReloaded;
     };
 
-    inline SPluginState g_state;
+    extern SPluginState g_state;
 
     inline Workspace::CHLWorkspace* wsPtr(const PHLWORKSPACE& ws) {
         return ws.get();
@@ -284,12 +318,14 @@ namespace Papyrus {
     // Shared helpers
     SModelConfig                 loadModelConfig(const PHLWORKSPACE& ws = nullptr, eWorkspaceMode mode = eWorkspaceMode::Scrolling);
     CPapyrusAlgorithm*           findAlgoForWorkspace(const PHLWORKSPACE& ws);
+    CLeftscrollAlgorithm*        findLeftscrollForWorkspace(const PHLWORKSPACE& ws);
     CPapyrusAlgorithm*           activeAlgo();
     PHLWINDOW                    findWindowByStableId(uint64_t sid);
     void                         notifyUser(const std::string& text);
     float                        getContentScale(const PHLWINDOW& w);
     float                        setContentScale(const PHLWINDOW& w, const std::string& op, float value);
     bool                         isWorkspaceZoomed(const PHLWORKSPACE& ws);
+    bool                         isWorkspaceCameraHeld(const PHLWORKSPACE& ws);
     bool                         isMonitorInSpecialView(const PHLMONITOR& mon);
     void                         syncWorkspaceLayout(const PHLWORKSPACE& ws);
     void                         damageMonitorById(MONITORID id);
@@ -349,6 +385,8 @@ namespace Papyrus {
 
     SWorkspaceBounds computeWorkspaceBoundsLocal(const PHLWORKSPACE& ws, const PHLMONITOR& mon);
     void             computeWorkspaceTargetTransform(const PHLWORKSPACE& ws, const PHLMONITOR& mon, SWorkspaceViewState& st);
+    void             startWorkspaceTransformAnim(const PHLWORKSPACE& ws, const PHLMONITOR& mon, SWorkspaceViewState& st, bool exiting);
+    void             markGridDirty(bool invalidateFbs = true);
     void             rebuildWorkspaceGrid(const PHLMONITOR& mon);
     void             rebuildJumpTargets(const PHLMONITOR& mon);
     void             updateJumpTargetPositions(const PHLMONITOR& mon);

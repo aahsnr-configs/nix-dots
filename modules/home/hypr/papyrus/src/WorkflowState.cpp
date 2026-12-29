@@ -5,7 +5,7 @@
 #include <string>
 #include <unordered_set>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
 
     namespace {
         std::unordered_set<uint64_t> collectLiveStableIds() {

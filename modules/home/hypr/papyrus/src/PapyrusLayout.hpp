@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
 
     class CPapyrusAlgorithm : public Layout::ITiledAlgorithm {
       public:

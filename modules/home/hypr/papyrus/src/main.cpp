@@ -1,4 +1,5 @@
 #include "PapyrusLayout.hpp"
+#include "LeftscrollLayout.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -12,7 +13,9 @@ extern "C" {
 #include <sstream>
 #include <string>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
+
+    SPluginState g_state;
 
     namespace {
         PHLMONITOR activeMonitor() {
@@ -403,6 +406,41 @@ namespace Papyrus {
             lua_pushlstring(L, dump.c_str(), dump.size());
             return 1;
         }
+
+        int luaLeftscrollDebugState(lua_State* L) {
+            PHLWORKSPACE ws = nullptr;
+            if (const auto mon = activeMonitor())
+                ws = mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace;
+            if (auto* ls = findLeftscrollForWorkspace(ws)) {
+                const std::string json = ls->debugStateJson();
+                lua_pushlstring(L, json.data(), json.size());
+                return 1;
+            }
+            lua_pushliteral(L, "{\"active\":false}");
+            return 1;
+        }
+
+        int luaOverviewState(lua_State* L) {
+            bool  overview = false;
+            bool  anim     = false;
+            float curScale = 1.0f;
+            float tgtScale = 1.0f;
+            if (const auto mon = activeMonitor()) {
+                if (const auto ws = mon->m_activeWorkspace) {
+                    if (auto it = g_state.workspaces.find(wsPtr(ws)); it != g_state.workspaces.end()) {
+                        overview = it->second.overview;
+                        anim     = it->second.animating;
+                        curScale = it->second.curScale;
+                        tgtScale = it->second.targetScale;
+                    }
+                }
+            }
+            const std::string json = std::format("{{\"overview\":{},\"animating\":{},\"curScale\":{:.4f},\"targetScale\":{:.4f},\"gridActive\":{},\"gridAnimating\":{}}}",
+                                                 overview ? "true" : "false", anim ? "true" : "false", curScale, tgtScale, g_state.grid.active ? "true" : "false",
+                                                 g_state.grid.animating ? "true" : "false");
+            lua_pushlstring(L, json.data(), json.size());
+            return 1;
+        }
     } // namespace
 
     SModelConfig loadModelConfig(const PHLWORKSPACE& ws, eWorkspaceMode mode) {
@@ -470,6 +508,20 @@ namespace Papyrus {
             if (algo && algo->ownerWorkspace() == ws) {
                 algo->ensureRegistered();
                 return algo;
+            }
+        }
+        return nullptr;
+    }
+
+    CLeftscrollAlgorithm* findLeftscrollForWorkspace(const PHLWORKSPACE& ws) {
+        if (!ws)
+            return nullptr;
+        if (auto it = g_state.leftscrollAlgos.find(wsPtr(ws)); it != g_state.leftscrollAlgos.end())
+            return it->second;
+        for (auto* ls : g_state.liveLeftscrollAlgos) {
+            if (ls && ls->ownerWorkspace() == ws) {
+                ls->ensureRegistered();
+                return ls;
             }
         }
         return nullptr;
@@ -582,6 +634,15 @@ namespace Papyrus {
         return it->second.overview || it->second.manualScale < 0.999f || it->second.curScale < 0.999f;
     }
 
+    bool isWorkspaceCameraHeld(const PHLWORKSPACE& ws) {
+        if (!ws || ws->type() == Workspace::eWorkspaceType::SPECIAL)
+            return false;
+        const auto it = g_state.workspaces.find(wsPtr(ws));
+        if (it == g_state.workspaces.end())
+            return false;
+        return it->second.overview || it->second.manualScale < 0.999f;
+    }
+
     bool isMonitorInSpecialView(const PHLMONITOR& mon) {
         if (!mon)
             return false;
@@ -595,6 +656,8 @@ namespace Papyrus {
     void syncWorkspaceLayout(const PHLWORKSPACE& ws) {
         if (auto* algo = findAlgoForWorkspace(ws))
             algo->recalculate();
+        else if (auto* ls = findLeftscrollForWorkspace(ws))
+            ls->recalculate();
     }
 
     void damageMonitorById(MONITORID id) {
@@ -888,7 +951,17 @@ namespace Papyrus {
 
     std::string cmdDebugNodes(CPapyrusAlgorithm* targetAlgo) {
         auto*       algo = targetAlgo ? targetAlgo : activeAlgo();
-        std::string dump = algo ? algo->model().debugNodes() : std::string("No active papyrus / papyrus-tree workspace");
+        std::string dump;
+        if (algo) {
+            dump = algo->model().debugNodes();
+        } else {
+            const auto mon = activeMonitor();
+            const auto ws  = mon ? (mon->m_activeSpecialWorkspace ? mon->m_activeSpecialWorkspace : mon->m_activeWorkspace) : nullptr;
+            if (auto* ls = findLeftscrollForWorkspace(ws))
+                dump = "Mode: leftscroll\n" + ls->debugStateJson();
+            else
+                dump = "No active papyrus / papyrus-tree / leftscroll workspace";
+        }
         Log::logger()->log(Log::INFO, "papyrus", "\n{}", dump);
         return dump;
     }
@@ -921,11 +994,10 @@ namespace Papyrus {
         if (!want)
             st.manualScale = 1.0f;
 
-        computeWorkspaceTargetTransform(ws, mon, st);
-        st.animating = true;
         if (!want)
             syncWorkspaceLayout(ws);
-        scheduleCleanupFrames(mon, 3);
+        startWorkspaceTransformAnim(ws, mon, st, !want);
+        scheduleCleanupFrames(mon, 2);
         return want;
     }
 
@@ -951,13 +1023,22 @@ namespace Papyrus {
         g_state.grid.hoveredTile = -1;
 
         if (want) {
+            g_state.grid.openTime          = std::chrono::steady_clock::now();
+            g_state.grid.animating         = true;
+            g_state.grid.firstFramePending = true;
+            g_state.grid.curScale          = 0.94f;
+            g_state.grid.curAlpha          = 0.15f;
+            markGridDirty(true);
             rebuildWorkspaceGrid(mon);
         } else {
+            g_state.grid.animating = false;
+            g_state.grid.curScale  = 1.0f;
+            g_state.grid.curAlpha  = 1.0f;
             g_state.grid.tiles.clear();
             releaseGridFramebuffers();
             syncWorkspaceLayout(mon->m_activeWorkspace);
         }
-        scheduleCleanupFrames(mon, 3);
+        scheduleCleanupFrames(mon, 2);
         return want;
     }
 
@@ -982,11 +1063,11 @@ namespace Papyrus {
             st.manualScale   = std::clamp(std::round((base + value) * 20.0f) / 20.0f, 0.15f, 1.0f);
         }
 
-        computeWorkspaceTargetTransform(ws, mon, st);
-        st.animating = true;
-        if (st.manualScale >= 0.999f && !st.overview)
+        const bool exiting = (st.manualScale >= 0.999f && !st.overview);
+        if (exiting)
             syncWorkspaceLayout(ws);
-        scheduleCleanupFrames(mon, 3);
+        startWorkspaceTransformAnim(ws, mon, st, exiting);
+        scheduleCleanupFrames(mon, 2);
         notifyUser(std::format("Papyrus: workspace scale {:.0f}%", st.targetScale * 100.0f));
         return st.targetScale;
     }
@@ -1025,13 +1106,21 @@ namespace Papyrus {
                 if (auto it = g_state.workspaces.find(wsPtr(originWs)); it != g_state.workspaces.end()) {
                     it->second.overview    = false;
                     it->second.manualScale = 1.0f;
-                    it->second.animating   = true;
+                    PHLMONITOR origMon     = originWs->m_monitor.lock();
+                    if (!origMon) {
+                        for (const auto& m : State::monitorState()->monitors()) {
+                            if (m && m->m_id == monId) {
+                                origMon = m;
+                                break;
+                            }
+                        }
+                    }
+                    if (origMon)
+                        startWorkspaceTransformAnim(originWs, origMon, it->second, true);
                 }
             }
-            if (originWs) {
-                if (auto* algo = findAlgoForWorkspace(originWs))
-                    algo->recalculate();
-            }
+            if (originWs)
+                syncWorkspaceLayout(originWs);
         }
         for (const auto& m : State::monitorState()->monitors()) {
             if (m && m->m_id == monId) {
@@ -1176,7 +1265,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     cfg.notifications     = makeShared<Config::Values::CBoolValue>("plugin:papyrus:notifications", "Show concise HUD notifications", true);
     cfg.padding           = makeShared<Config::Values::CFloatValue>("plugin:papyrus:padding", "Overview outer padding fraction", 0.04f, Config::Values::SFloatValueOptions{.min = 0.0f, .max = 0.25f});
     cfg.exitOnClick       = makeShared<Config::Values::CBoolValue>("plugin:papyrus:exit_on_click", "Exit overview immediately on single click", false);
-    cfg.animSpeed         = makeShared<Config::Values::CFloatValue>("plugin:papyrus:anim_speed", "Overview zoom animation speed", 14.0f, Config::Values::SFloatValueOptions{.min = 2.0f, .max = 40.0f});
+    cfg.animSpeed         = makeShared<Config::Values::CFloatValue>("plugin:papyrus:anim_speed", "Overview zoom animation speed (higher = snappier)", 24.0f, Config::Values::SFloatValueOptions{.min = 2.0f, .max = 100.0f});
     cfg.showIndicators    = makeShared<Config::Values::CBoolValue>("plugin:papyrus:show_indicators", "Render insertion edge bar, selection highlight, and trailmark dots", true);
     cfg.jumpKeys          = makeShared<Config::Values::CStringValue>("plugin:papyrus:jump_labels_keys", "Alphabet for on-canvas jump labels", "asdfghjklqwertyuiopzxcvbnm");
     cfg.jumpFont          = makeShared<Config::Values::CStringValue>("plugin:papyrus:jump_font", "Font family for jump badges and workspace headers", "Sans");
@@ -1230,6 +1319,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     cfg.autotileTriggerH      = makeShared<Config::Values::CIntValue>("plugin:papyrus:autotile:trigger_height", "Auto-split horizontally below height (px; -1=never, 0=always)", 200, Config::Values::SIntValueOptions{.min = -1, .max = 8192});
     cfg.autotileWorkspaces    = makeShared<Config::Values::CStringValue>("plugin:papyrus:autotile:workspaces", "Workspace filter for autotile (all, 4,5,6, or not:1,2,3)", "all");
     cfg.autotileScrollingRoot = makeShared<Config::Values::CBoolValue>("plugin:papyrus:autotile:scrolling_root", "Allow autotile on scrolling root columns", false);
+
+    // Integrated Niri-inspired leftscroll config values
+    cfg.leftscrollDefaultWidth = makeShared<Config::Values::CFloatValue>("plugin:papyrus:leftscroll:default_width", "Default new column width fraction", 0.4f, Config::Values::SFloatValueOptions{.min = 0.05f, .max = 1.0f});
+    cfg.leftscrollMinWidth     = makeShared<Config::Values::CFloatValue>("plugin:papyrus:leftscroll:min_width", "Minimum column width fraction", 0.1f, Config::Values::SFloatValueOptions{.min = 0.05f, .max = 1.0f});
+    cfg.leftscrollMaxWidth     = makeShared<Config::Values::CFloatValue>("plugin:papyrus:leftscroll:max_width", "Maximum column width fraction", 1.0f, Config::Values::SFloatValueOptions{.min = 0.05f, .max = 1.0f});
+    cfg.leftscrollWidthStep    = makeShared<Config::Values::CFloatValue>("plugin:papyrus:leftscroll:width_step", "Column width step for resize +/-", 0.05f, Config::Values::SFloatValueOptions{.min = 0.01f, .max = 0.5f});
+    cfg.leftscrollWidths       = makeShared<Config::Values::CStringValue>("plugin:papyrus:leftscroll:widths", "CSV column width presets for resize +conf/-conf", "0.333,0.5,0.667,1.0");
+    cfg.leftscrollWrapFocus    = makeShared<Config::Values::CBoolValue>("plugin:papyrus:leftscroll:wrap_focus", "Wrap focus across strip and column ends", false);
+    cfg.leftscrollFallbackGaps = makeShared<Config::Values::CIntValue>("plugin:papyrus:leftscroll:fallback_gaps", "Fallback gap width (px) when general:gaps_in is unavailable", 4, Config::Values::SIntValueOptions{.min = 0, .max = 128});
 
     auto regCfg = [&](const auto& v) { HyprlandAPI::addConfigValueV2(handle, v); };
     regCfg(cfg.defaultWidth);
@@ -1294,8 +1392,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     regCfg(cfg.autotileTriggerH);
     regCfg(cfg.autotileWorkspaces);
     regCfg(cfg.autotileScrollingRoot);
+    regCfg(cfg.leftscrollDefaultWidth);
+    regCfg(cfg.leftscrollMinWidth);
+    regCfg(cfg.leftscrollMaxWidth);
+    regCfg(cfg.leftscrollWidthStep);
+    regCfg(cfg.leftscrollWidths);
+    regCfg(cfg.leftscrollWrapFocus);
+    regCfg(cfg.leftscrollFallbackGaps);
 
-    // Register BOTH native tiled layout algorithms: `papyrus` (Hybrid Tree-in-Strip) and `papyrus-tree` (Fixed-Viewport i3/hy3).
+    // Register all three native tiled layout algorithms: `papyrus` (2D Tree-in-Strip), `papyrus-tree` (Fixed-Viewport i3/hy3), and `leftscroll` (Niri 1D left-aligned).
     if (!HyprlandAPI::addTiledAlgo(handle, "papyrus", &typeid(Papyrus::CPapyrusAlgorithm), [] { return makeUnique<Papyrus::CPapyrusAlgorithm>(Papyrus::eWorkspaceMode::Scrolling); })) {
         HyprlandAPI::addNotification(handle, "[papyrus] Failed to register tiled layout algorithm 'papyrus'.", CHyprColor{1.0f, 0.3f, 0.2f, 1.0f}, 5000);
         throw std::runtime_error("[papyrus] Failed to register papyrus algorithm");
@@ -1307,7 +1412,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         throw std::runtime_error("[papyrus] Failed to register papyrus-tree algorithm");
     }
 
+    if (!HyprlandAPI::addTiledAlgo(handle, "leftscroll", &typeid(Papyrus::CLeftscrollAlgorithm), [] { return makeUnique<Papyrus::CLeftscrollAlgorithm>(); })) {
+        HyprlandAPI::removeAlgo(handle, "papyrus-tree");
+        HyprlandAPI::removeAlgo(handle, "papyrus");
+        HyprlandAPI::addNotification(handle, "[papyrus] Failed to register tiled layout algorithm 'leftscroll'.", CHyprColor{1.0f, 0.3f, 0.2f, 1.0f}, 5000);
+        throw std::runtime_error("[papyrus] Failed to register leftscroll algorithm");
+    }
+
     if (!Papyrus::installRenderHooks()) {
+        HyprlandAPI::removeAlgo(handle, "leftscroll");
         HyprlandAPI::removeAlgo(handle, "papyrus-tree");
         HyprlandAPI::removeAlgo(handle, "papyrus");
         HyprlandAPI::addNotification(handle, "[papyrus] Failed to hook Hyprland renderer.", CHyprColor{1.0f, 0.3f, 0.2f, 1.0f}, 5000);
@@ -1318,10 +1431,16 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     // Lifecycle & focus listeners.
     Papyrus::g_state.onWindowActive = Event::bus()->m_events.window.active.listen([](PHLWINDOW w, Desktop::eFocusReason reason) {
-        if (!w || !w->mapped() || w->onSpecialWorkspace())
+        if (!w || !w->mapped())
             return;
-        if (auto* algo = Papyrus::findAlgoForWorkspace(w->m_workspace))
-            algo->onWindowFocused(w, reason);
+        if (!w->onSpecialWorkspace()) {
+            if (auto* algo = Papyrus::findAlgoForWorkspace(w->m_workspace))
+                algo->onWindowFocused(w, reason);
+        }
+        if (auto* ls = Papyrus::findLeftscrollForWorkspace(w->m_workspace))
+            ls->onWindowFocused(w);
+        if (Papyrus::g_state.grid.active)
+            Papyrus::markGridDirty(true);
         Papyrus::damageActiveMonitor();
     });
     Papyrus::g_state.onWindowDestroy = Event::bus()->m_events.window.destroy.listen([](PHLWINDOWREF wRef) {
@@ -1330,6 +1449,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             Papyrus::g_state.windowScales.erase(sid);
             Papyrus::g_state.selection.erase(sid);
         }
+        if (Papyrus::g_state.grid.active)
+            Papyrus::markGridDirty(true);
     });
     Papyrus::g_state.onWindowClose = Event::bus()->m_events.window.close.listen([](PHLWINDOW w) {
         if (w) {
@@ -1338,6 +1459,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             Papyrus::g_state.selection.erase(sid);
         }
         Papyrus::pruneDeadWorkflowIds();
+        if (Papyrus::g_state.grid.active)
+            Papyrus::markGridDirty(true);
         Papyrus::damageActiveMonitor();
     });
     Papyrus::g_state.onWorkspaceRemoved = Event::bus()->m_events.workspace.removed.listen([](PHLWORKSPACEREF wsRef) {
@@ -1345,9 +1468,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             auto* ptr = Papyrus::wsPtr(ws);
             Papyrus::g_state.workspaces.erase(ptr);
             Papyrus::g_state.algos.erase(ptr);
+            Papyrus::g_state.leftscrollAlgos.erase(ptr);
             if (Papyrus::g_state.pan.active && Papyrus::g_state.pan.ws.lock() == ws)
                 Papyrus::resetPanState();
         }
+        if (Papyrus::g_state.grid.active)
+            Papyrus::markGridDirty(true);
     });
     auto onMonitorGone = [](PHLMONITOR mon) {
         if (!mon)
@@ -1374,7 +1500,14 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             if (algo && Papyrus::g_state.liveAlgos.contains(algo))
                 algo->refreshConfig();
         }
+        std::vector<Papyrus::CLeftscrollAlgorithm*> lsSnapshot(Papyrus::g_state.liveLeftscrollAlgos.begin(), Papyrus::g_state.liveLeftscrollAlgos.end());
+        for (auto* ls : lsSnapshot) {
+            if (ls && Papyrus::g_state.liveLeftscrollAlgos.contains(ls))
+                ls->refreshConfig();
+        }
         Papyrus::g_state.textCache.clear();
+        if (Papyrus::g_state.grid.active)
+            Papyrus::markGridDirty(true);
         Papyrus::damageActiveMonitor();
     });
 
@@ -1403,6 +1536,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     HyprlandAPI::addLuaFunction(handle, "papyrus", "toggle_focus_layer", Papyrus::luaToggleFocusLayer);
     HyprlandAPI::addLuaFunction(handle, "papyrus", "warp_cursor", Papyrus::luaWarpCursor);
     HyprlandAPI::addLuaFunction(handle, "papyrus", "debug_nodes", Papyrus::luaDebugNodes);
+    HyprlandAPI::addLuaFunction(handle, "papyrus", "leftscroll_debug_state", Papyrus::luaLeftscrollDebugState);
+    HyprlandAPI::addLuaFunction(handle, "papyrus", "overview_state", Papyrus::luaOverviewState);
 
     // Hyprland dispatchers: papyrus:*
     HyprlandAPI::addDispatcherV2(handle, "papyrus:overview", [](std::string args) -> SDispatchResult {
@@ -1584,7 +1719,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         return {};
     });
 
-    return {"papyrus", "Unified 2D scrolling + hy3 recursive tree layout (GPU overview, workspace grid, Stylix tab bars, jump labels, autotile, trails, selection, spaces)", "nix-dots", "0.3.0"};
+    return {"papyrus", "Unified 2D scrolling + hy3 recursive tree + Niri leftscroll layout (GPU overview, workspace grid, Stylix tab bars, jump labels, autotile, trails, selection, spaces)", "nix-dots", "0.4.1"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
@@ -1606,11 +1741,19 @@ APICALL EXPORT void PLUGIN_EXIT() {
 
     Papyrus::g_state.algos.clear();
     Papyrus::g_state.liveAlgos.clear();
+    Papyrus::g_state.leftscrollAlgos.clear();
+    Papyrus::g_state.liveLeftscrollAlgos.clear();
     Papyrus::g_state.selection.clear();
     Papyrus::g_state.trails       = {{}};
     Papyrus::g_state.activeTrail  = 0;
     Papyrus::g_state.trailCursor  = 0;
     Papyrus::g_state.clickTracker = {};
+    Papyrus::g_state.inOverviewPass = false;
+    Papyrus::g_state.inGridSubpass  = false;
+    Papyrus::g_state.overviewWorkspace.reset();
+    Papyrus::g_state.gridWorkspace.reset();
+    Papyrus::g_state.textCache.clear();
+    Papyrus::g_state.cfg = {};
     Papyrus::g_state.lastFrameTime.clear();
     Papyrus::g_state.cleanupFrames.clear();
     Papyrus::releaseGridFramebuffers();
@@ -1637,6 +1780,9 @@ APICALL EXPORT void PLUGIN_EXIT() {
     Papyrus::removeInputHooks();
     Papyrus::removeRenderHooks();
     Papyrus::damageActiveMonitor();
+    HyprlandAPI::removeLuaFunction(Papyrus::g_state.handle, "papyrus", "overview_state");
+    HyprlandAPI::removeLuaFunction(Papyrus::g_state.handle, "papyrus", "leftscroll_debug_state");
+    HyprlandAPI::removeAlgo(Papyrus::g_state.handle, "leftscroll");
     HyprlandAPI::removeAlgo(Papyrus::g_state.handle, "papyrus-tree");
     HyprlandAPI::removeAlgo(Papyrus::g_state.handle, "papyrus");
 }

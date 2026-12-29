@@ -1,4 +1,5 @@
 #include "PapyrusModel.hpp"
+#include "OverviewAnim.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -878,10 +879,43 @@ int main() {
                    "locked Tabbed container never unwraps during collapseFrom");
     }
 
+    // 43. OverviewAnim cubic-bezier monotonicity, snappy early punch, and duration mapping
+    {
+        using namespace Papyrus::OverviewAnim;
+        assertNear(kCurveSnappy.eval(0.0), 0.0, 1e-6, "snappy eval(0) == 0");
+        assertNear(kCurveSnappy.eval(1.0), 1.0, 1e-6, "snappy eval(1) == 1");
+        assertNear(kCurveSnappyOut.eval(0.0), 0.0, 1e-6, "snappyOut eval(0) == 0");
+        assertNear(kCurveSnappyOut.eval(1.0), 1.0, 1e-6, "snappyOut eval(1) == 1");
+        assertNear(kCurveSnappy.eval(-0.5), 0.0, 1e-6, "snappy clamps negative t");
+        assertNear(kCurveSnappy.eval(1.5), 1.0, 1e-6, "snappy clamps t > 1");
+
+        double prevSnappy = 0.0;
+        double prevOut    = 0.0;
+        for (int i = 1; i <= 20; ++i) {
+            const double t  = static_cast<double>(i) / 20.0;
+            const double ys = kCurveSnappy.eval(t);
+            const double yo = kCurveSnappyOut.eval(t);
+            assertTrue(ys >= prevSnappy - 1e-6 && ys <= 1.0 + 1e-6, "snappy curve monotonic");
+            assertTrue(yo >= prevOut - 1e-6 && yo <= 1.0 + 1e-6, "snappyOut curve monotonic");
+            prevSnappy = ys;
+            prevOut    = yo;
+        }
+
+        // Snappy early-punch: >80% progress by t=0.25 and >94% by t=0.50.
+        assertTrue(kCurveSnappy.eval(0.25) > 0.80, "snappy curve reaches >80% at t=0.25");
+        assertTrue(kCurveSnappy.eval(0.50) > 0.94, "snappy curve reaches >94% at t=0.50");
+
+        assertNear(durationFromAnimSpeed(24.0, false), 0.125, 1e-6, "anim_speed=24 enter == 125ms");
+        assertNear(durationFromAnimSpeed(24.0, true), 0.100, 1e-6, "anim_speed=24 exit == 100ms");
+        assertNear(durationFromAnimSpeed(0.0, false), 0.0, 1e-6, "anim_speed=0 -> instant");
+        assertNear(retargetDuration(0.125, 0.2, 1.0), 0.125 * 0.45, 1e-6, "retargetDuration clamps floor at 0.45x");
+        assertNear(retargetDuration(0.125, 0.8, 1.0), 0.125 * 0.8, 1e-6, "retargetDuration scales proportionally");
+    }
+
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) failed\n";
         return 1;
     }
-    std::cout << "ALL 42 PAPYRUS MODEL & TREE TEST SUITES PASSED\n";
+    std::cout << "ALL 43 PAPYRUS MODEL & TREE TEST SUITES PASSED\n";
     return 0;
 }

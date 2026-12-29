@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
 
     enum class eWorkspaceMode : uint8_t {
         Scrolling = 0, // `papyrus`: 2D scrolling strip with recursive tree per slot

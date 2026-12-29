@@ -1,4 +1,5 @@
 #include "PapyrusLayout.hpp"
+#include "LeftscrollLayout.hpp"
 
 #include <algorithm>
 #include <array>
@@ -6,7 +7,7 @@
 #include <cmath>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
-namespace Papyrus {
+namespace __attribute__((visibility("hidden"))) Papyrus {
 
     namespace {
         constexpr uint32_t kBtnLeft       = 272; // BTN_LEFT
@@ -169,6 +170,8 @@ namespace Papyrus {
                 g_state.pan.lastPos  = mousePos;
                 if (auto* algo = findAlgoForWorkspace(panWs))
                     algo->panBy(delta.x, delta.y);
+                else if (auto* ls = findLeftscrollForWorkspace(panWs))
+                    ls->panBy(delta.x);
                 scheduleCursorFrame(curMon);
                 info.cancelled = true;
                 return;
@@ -256,6 +259,8 @@ namespace Papyrus {
                 g_state.swallowedButtons.erase(e.button);
                 if (auto* algo = findAlgoForWorkspace(panWs))
                     algo->finishPanSnap();
+                else if (auto* ls = findLeftscrollForWorkspace(panWs))
+                    ls->finishPanSnap();
                 info.cancelled = true;
                 return;
             }
@@ -290,7 +295,9 @@ namespace Papyrus {
                 const auto ws  = mon ? mon->m_activeWorkspace : nullptr;
                 if (mon && ws && !isMonitorInSpecialView(mon) && !mon->m_activeSpecialWorkspace && !hitsTopOrOverlayLayer(mon, mousePos) &&
                     !Fullscreen::controller()->getPresentedFullscreenWindow(ws)) {
-                    if (auto* algo = findAlgoForWorkspace(ws); algo && !algo->model().isTreeMode()) {
+                    auto* const algo = findAlgoForWorkspace(ws);
+                    auto* const ls   = findLeftscrollForWorkspace(ws);
+                    if ((algo && !algo->model().isTreeMode()) || ls != nullptr) {
                         g_state.pan.active    = true;
                         g_state.pan.monitorId = mon->m_id;
                         g_state.pan.ws        = ws;
@@ -569,8 +576,52 @@ namespace Papyrus {
             }
 
             if (!g_state.jump.active) {
-                if (e.state == WL_KEYBOARD_KEY_STATE_RELEASED && g_state.jump.swallowedKeys.erase(e.keycode) > 0)
+                if (e.state == WL_KEYBOARD_KEY_STATE_RELEASED && g_state.jump.swallowedKeys.erase(e.keycode) > 0) {
                     info.cancelled = true;
+                    return;
+                }
+                if (g_state.grid.active && e.state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+                    const auto kb = Seat::mgr()->m_keyboard.lock();
+                    if (!kb)
+                        return;
+                    xkb_state* xkbSt = kb->m_xkbSymState ? kb->m_xkbSymState : kb->m_xkbState;
+                    if (!xkbSt)
+                        return;
+                    const xkb_keysym_t sym = xkb_state_key_get_one_sym(xkbSt, e.keycode + 8);
+                    if (sym == XKB_KEY_Escape) {
+                        g_state.jump.swallowedKeys.insert(e.keycode);
+                        info.cancelled = true;
+                        cmdOverviewWorkspaces("off");
+                        return;
+                    }
+                    if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) {
+                        g_state.jump.swallowedKeys.insert(e.keycode);
+                        info.cancelled = true;
+                        PHLWORKSPACE targetWs = nullptr;
+                        if (g_state.grid.hoveredTile >= 0 && sc<size_t>(g_state.grid.hoveredTile) < g_state.grid.tiles.size())
+                            targetWs = g_state.grid.tiles[sc<size_t>(g_state.grid.hoveredTile)].workspace.lock();
+                        const auto gridMonId = g_state.grid.monitorId;
+                        cmdOverviewWorkspaces("off");
+                        if (targetWs) {
+                            PHLMONITOR gridMon = nullptr;
+                            for (const auto& m : State::monitorState()->monitors()) {
+                                if (m && m->m_id == gridMonId) {
+                                    gridMon = m;
+                                    break;
+                                }
+                            }
+                            const auto targetMon = targetWs->m_monitor.lock() ? targetWs->m_monitor.lock() : gridMon;
+                            if (targetMon && gridMon && targetMon != gridMon)
+                                Desktop::focusState()->rawMonitorFocus(targetMon);
+                            if (targetMon && targetMon->m_activeWorkspace != targetWs)
+                                targetMon->changeWorkspace(targetWs);
+                            syncWorkspaceLayout(targetWs);
+                            if (targetMon)
+                                Monitor::Damage::monitor(targetMon);
+                        }
+                        return;
+                    }
+                }
                 return;
             }
 
@@ -640,14 +691,6 @@ namespace Papyrus {
                         releaseGridFramebuffers();
                     }
 
-                    if (targetWs) {
-                        if (auto it = g_state.workspaces.find(wsPtr(targetWs)); it != g_state.workspaces.end()) {
-                            it->second.overview    = false;
-                            it->second.manualScale = 1.0f;
-                            it->second.animating   = true;
-                        }
-                    }
-
                     PHLMONITOR mon = nullptr;
                     for (const auto& m : State::monitorState()->monitors()) {
                         if (m && m->m_id == monId) {
@@ -657,6 +700,12 @@ namespace Papyrus {
                     }
                     if (targetWs) {
                         const auto targetMon = targetWs->m_monitor.lock() ? targetWs->m_monitor.lock() : mon;
+                        if (auto it = g_state.workspaces.find(wsPtr(targetWs)); it != g_state.workspaces.end()) {
+                            it->second.overview    = false;
+                            it->second.manualScale = 1.0f;
+                            if (targetMon)
+                                startWorkspaceTransformAnim(targetWs, targetMon, it->second, true);
+                        }
                         if (targetMon && targetMon != mon)
                             Desktop::focusState()->rawMonitorFocus(targetMon);
                         if (targetMon && targetMon->m_activeWorkspace != targetWs)
