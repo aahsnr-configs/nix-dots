@@ -469,6 +469,19 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             return sym >= 0x1008FF00u && sym <= 0x1008FFFFu;
         }
 
+        bool isPointOnOffscreenVerticalGap(const PHLWORKSPACE& ws, const PHLMONITOR& mon, const Vector2D& mousePos) {
+            if (!ws || !mon || ws->type() == Workspace::eWorkspaceType::SPECIAL || isWorkspaceZoomed(ws) || presentedFullscreenWindow(ws))
+                return false;
+            if (!mon->logicalBoxMinusReserved().containsPoint(mousePos))
+                return false;
+            if (hitsFloatingWindow(ws, mon, mousePos, /*includePinned=*/true))
+                return false;
+            auto* const algo = findAlgoForWorkspace(ws);
+            if (!algo || algo->model().isTreeMode() || algo->model().transposed)
+                return false;
+            return algo->model().isPointInOffscreenVerticalGap(mousePos.x, mousePos.y, algo->workAreaRect());
+        }
+
         void onMouseMoveEvent(Vector2D mousePos, Event::SCallbackInfo& info) {
             if (SessionLock::mgr()->isSessionLocked()) {
                 releaseAllForwardedButtons();
@@ -478,14 +491,20 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 return;
             }
 
-            // Suppress accidental FFM hover steals while actively holding Super+Up/Down vertical PDF scroll.
-            if (g_state.vscroll.active && g_state.vscroll.held) {
-                scheduleCursorFrame(monitorAtPoint(mousePos));
-                info.cancelled = true;
-                return;
+            // Suppress accidental FFM hover steals while vertical PDF scroll is actively animating (hold or tap glide).
+            if (g_state.vscroll.active) {
+                const auto vMon = findMonitorById(g_state.vscroll.monitorId);
+                const auto vWs  = g_state.vscroll.ws.lock();
+                if (!vMon || !vWs || vMon->m_activeWorkspace != vWs || vMon->m_activeSpecialWorkspace || isMonitorInSpecialView(vMon)) {
+                    resetVerticalScrollState();
+                } else if (const auto curMon = monitorAtPoint(mousePos); curMon && curMon->m_id == vMon->m_id) {
+                    scheduleCursorFrame(curMon);
+                    info.cancelled = true;
+                    return;
+                }
             }
 
-            // Super + Middle Mouse Drag: smooth 2D canvas panning (1:1 dawsers/scroll).
+            // Super + Middle Mouse Drag: smooth horizontal canvas panning in normal `papyrus` mode.
             if (g_state.pan.active) {
                 const auto panWs  = g_state.pan.ws.lock();
                 const auto curMon = monitorAtPoint(mousePos);
@@ -607,6 +626,14 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         clearStaleAppCursor();
                     }
                 }
+                scheduleCursorFrame(mon);
+                info.cancelled = true;
+                return;
+            }
+
+            // Normal 1.0x view: ignore top/bottom outer `gaps_out` strips above/below overflowing vertical stacks
+            // so cursor movement never hits or focuses an off-screen vertical neighbor.
+            if (isPointOnOffscreenVerticalGap(ws, mon, mousePos)) {
                 scheduleCursorFrame(mon);
                 info.cancelled = true;
                 return;
@@ -822,6 +849,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         }
 
                         if ((exitOnClick && e.button == kBtnLeft) || doubleClick) {
+                            if (auto* algo = findAlgoForWorkspace(activeWs); algo && !w->isFloating())
+                                algo->model().clearActiveManualOffsetY();
                             cancelJump(false);
                             cmdOverview("off", mon);
                             g_state.swallowedButtons.insert(e.button);
@@ -846,13 +875,21 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 }
             }
 
+            // Normal 1.0x view: prevent clicks in the top/bottom outer `gaps_out` strip from focusing an off-screen vertical neighbor.
+            if (!mon->m_activeSpecialWorkspace && isPointOnOffscreenVerticalGap(activeWs, mon, mousePos)) {
+                (void)Keybinds::mgr()->onMouseEvent(e, Seat::mgr()->m_mouse.lock());
+                g_state.swallowedButtons.insert(e.button);
+                info.cancelled = true;
+                return;
+            }
+
             // Normal 1.0x view: tab bar click / middle-click close (unmodified LMB/MMB only, not occluded by floating/pinned).
             if ((e.button == kBtnLeft || e.button == kBtnMiddle) && Input::mgr()->getModsFromAllKBs() == Input::HL_MODIFIER_NONE &&
                 !hitsFloatingWindow(activeWs, mon, mousePos, /*includePinned=*/true)) {
                 if (auto tabHit = hitTestWorkspaceTabBar(activeWs, mousePos)) {
                     if (auto* algo = findAlgoForWorkspace(activeWs)) {
                         if (e.button == kBtnLeft) {
-                            if (auto sid = algo->model().focusTab("", sc<int>(tabHit->tabIndex + 1), false, tabHit->groupNodeId)) {
+                            if (auto sid = algo->model().focusTab("", sc<int>(tabHit->tabIndex + 1), false, tabHit->groupNodeId, /*preserveVerticalScroll=*/true)) {
                                 algo->recalculate();
                                 algo->focusWindowById(*sid, false);
                                 Monitor::Damage::monitor(mon);
@@ -928,7 +965,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
             if (!dir.empty()) {
                 if (auto* algo = findAlgoForWorkspace(ws)) {
-                    if (auto sid = algo->model().focusTab(dir, std::nullopt, true, groupNodeId)) {
+                    if (auto sid = algo->model().focusTab(dir, std::nullopt, true, groupNodeId, /*preserveVerticalScroll=*/!isWorkspaceZoomed(ws))) {
                         algo->recalculate();
                         algo->focusWindowById(*sid, false);
                         markMonitorDirty(mon->m_id);

@@ -567,7 +567,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         focusedStrip = newIdx;
     }
 
-    bool CPapyrusModel::focusWindowImpl(uint64_t id, bool recordFocusRing, bool resetAlign) {
+    bool CPapyrusModel::focusWindowImpl(uint64_t id, bool recordFocusRing, bool resetAlign, bool preserveVerticalScroll) {
         if (isTreeMode()) {
             const bool changed = rootTree.focusWindow(id);
             if (recordFocusRing && rootTree.containsWindow(id))
@@ -581,8 +581,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         const bool changedRow   = (loc->second != strips[loc->first].focusIdx);
         if (resetAlign && changedStrip && cfg.alignResetAuto)
             alignX = eAlign::Auto;
-        if (resetAlign && changedRow && cfg.alignResetAuto)
+        if (resetAlign && changedRow && cfg.alignResetAuto && !preserveVerticalScroll)
             strips[loc->first].alignY = eAlign::Auto;
+        if (preserveVerticalScroll && !transposed && strips[loc->first].windows.size() > 1)
+            strips[loc->first].manualOffsetY = true;
         focusedStrip                = loc->first;
         strips[loc->first].focusIdx = loc->second;
         const bool changedTree      = strips[loc->first].windows[loc->second].tree.focusWindow(id);
@@ -592,8 +594,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         return changedStrip || changedRow || changedTree;
     }
 
-    bool CPapyrusModel::focusWindow(uint64_t id, bool recordFocusRing) {
-        return focusWindowImpl(id, recordFocusRing, true);
+    bool CPapyrusModel::focusWindow(uint64_t id, bool recordFocusRing, bool preserveVerticalScroll) {
+        return focusWindowImpl(id, recordFocusRing, true, preserveVerticalScroll);
     }
 
     void CPapyrusModel::applyAutoFitPolicy() {
@@ -872,7 +874,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         return t ? t->changeFocus(op) : false;
     }
 
-    std::optional<uint64_t> CPapyrusModel::focusTab(const std::string& dir, std::optional<int> oneBasedIndex, bool wrap, uint64_t explicitGroupNodeId) {
+    std::optional<uint64_t> CPapyrusModel::focusTab(const std::string& dir, std::optional<int> oneBasedIndex, bool wrap, uint64_t explicitGroupNodeId,
+                                                    bool preserveVerticalScroll) {
         if (isTreeMode()) {
             auto id = rootTree.focusTab(dir, oneBasedIndex, wrap, explicitGroupNodeId);
             if (id)
@@ -889,8 +892,10 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         if (id) {
                             const bool changedRow = (wi != strips[si].focusIdx);
                             setFocusedStrip(si);
-                            if (changedRow && cfg.alignResetAuto)
+                            if (changedRow && cfg.alignResetAuto && !preserveVerticalScroll)
                                 strips[si].alignY = eAlign::Auto;
+                            if (preserveVerticalScroll && !transposed && strips[si].windows.size() > 1)
+                                strips[si].manualOffsetY = true;
                             strips[si].focusIdx = wi;
                             slot.syncId();
                             pushFocusRing(*id);
@@ -1148,7 +1153,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 st.offsetY           = clampVal(st.offsetY, 0.0, maxOffY);
                 const double visTop  = std::max(st.offsetY, focY.pos);
                 const double visBot  = std::min(st.offsetY + areaSec, focY.pos + focY.span);
-                if (visBot - visTop < 16.0) {
+                if (visBot - visTop <= 0.5) {
                     st.manualOffsetY = false;
                     st.offsetY       = solveCamera1D(st.offsetY, tapeY, areaSec, focY.pos, focY.span, st.alignY, mode.centerVert, false, secGap);
                 }
@@ -1495,6 +1500,84 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         const auto [tapeY, _] = stripSecondaryMetrics(st, areaH);
         const double maxOffY  = std::max(0.0, tapeY - areaH);
         return {clampVal(st.offsetY, 0.0, maxOffY), maxOffY};
+    }
+
+    double CPapyrusModel::verticalVisibleOverlap(uint64_t id, double areaH) const {
+        if (isTreeMode() || transposed || areaH <= 1.0)
+            return areaH;
+        const auto loc = findWindow(id);
+        if (!loc || loc->first >= strips.size())
+            return 0.0;
+        const auto& st = strips[loc->first];
+        if (loc->second >= st.windows.size())
+            return 0.0;
+        if (st.windows.size() <= 1)
+            return areaH;
+        const auto [tapeY, posY] = stripSecondaryMetrics(st, areaH);
+        const auto& slotPos      = posY[loc->second];
+        if (tapeY <= areaH + 1.0)
+            return slotPos.span;
+        const double maxOffY = std::max(0.0, tapeY - areaH);
+        const double offY    = clampVal(st.offsetY, 0.0, maxOffY);
+        const double visTop  = std::max(offY, slotPos.pos);
+        const double visBot  = std::min(offY + areaH, slotPos.pos + slotPos.span);
+        return std::max(0.0, visBot - visTop);
+    }
+
+    bool CPapyrusModel::isPointInOffscreenVerticalGap(double px, double py, const SRect& workArea) const {
+        if (isTreeMode() || transposed || strips.empty() || workArea.w <= 1.0 || workArea.h <= 1.0)
+            return false;
+        const bool aboveWorkArea = (py < workArea.y);
+        const bool belowWorkArea = (py >= workArea.y + workArea.h);
+        if (!aboveWorkArea && !belowWorkArea)
+            return false;
+
+        // Clamp X into workArea so outer-corner BORDER_GRAB_AREA bleeds map cleanly to the adjacent edge strip.
+        const double queryX = clampVal(px, workArea.x, workArea.x + workArea.w - 1e-3);
+        const auto   part   = partitionStrips(workArea.w);
+
+        auto stripOverflowsAtEdge = [&](size_t stripIdx) -> bool {
+            const auto& st = strips[stripIdx];
+            if (st.windows.size() <= 1)
+                return false;
+            const auto [tapeY, _] = stripSecondaryMetrics(st, workArea.h);
+            if (tapeY <= workArea.h + 1.0)
+                return false;
+            const double maxOffY = std::max(0.0, tapeY - workArea.h);
+            const double offY    = clampVal(st.offsetY, 0.0, maxOffY);
+            return aboveWorkArea ? (offY > 0.5) : (offY < maxOffY - 0.5);
+        };
+
+        double cur = workArea.x;
+        for (const auto& item : part.pinnedStart) {
+            const double span = item.size * workArea.w;
+            if (queryX >= cur && queryX < cur + span)
+                return stripOverflowsAtEdge(item.idx);
+            cur += span;
+        }
+
+        double endCur = workArea.x + workArea.w - part.endPx;
+        for (const auto& item : part.pinnedEnd) {
+            const double span = item.size * workArea.w;
+            if (queryX >= endCur && queryX < endCur + span)
+                return stripOverflowsAtEdge(item.idx);
+            endCur += span;
+        }
+
+        const double unpMin = workArea.x + part.startPx;
+        const double unpMax = workArea.x + workArea.w - part.endPx;
+        if (queryX < unpMin || queryX >= unpMax)
+            return false;
+
+        const bool maxSingle = cfg.maximizeIfSingle && strips.size() == 1 && part.unpinned.size() == 1;
+        double     tapeCur   = unpMin - offsetX;
+        for (const auto& item : part.unpinned) {
+            const double span = (maxSingle ? 1.0 : strips[item.idx].width) * part.scrollSpan;
+            if (queryX >= tapeCur && queryX < tapeCur + span)
+                return stripOverflowsAtEdge(item.idx);
+            tapeCur += span;
+        }
+        return false;
     }
 
     void CPapyrusModel::clearActiveManualOffsetY() {
@@ -2355,10 +2438,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         const double maxOffX  = std::max(0.0, tapeX - part.scrollSpan);
         offsetX               = (tapeX <= part.scrollSpan) ? clampVal(offsetX - dPrimary, -(part.scrollSpan - tapeX), 0.0) : clampVal(offsetX - dPrimary, 0.0, maxOffX);
 
-        auto& st               = strips[std::min(focusedStrip, strips.size() - 1)];
-        const auto [tapeY, __] = stripSecondaryMetrics(st, areaSecondary);
-        const double maxOffY   = std::max(0.0, tapeY - areaSecondary);
-        st.offsetY             = (tapeY <= areaSecondary) ? clampVal(st.offsetY - dSecondary, -(areaSecondary - tapeY), 0.0) : clampVal(st.offsetY - dSecondary, 0.0, maxOffY);
+        // Keep vertical scrolling strictly keyboard-only in normal `papyrus` mode (`!transposed`).
+        if (transposed) {
+            auto& st               = strips[std::min(focusedStrip, strips.size() - 1)];
+            const auto [tapeY, __] = stripSecondaryMetrics(st, areaSecondary);
+            const double maxOffY   = std::max(0.0, tapeY - areaSecondary);
+            st.offsetY             = (tapeY <= areaSecondary) ? clampVal(st.offsetY - dSecondary, -(areaSecondary - tapeY), 0.0) : clampVal(st.offsetY - dSecondary, 0.0, maxOffY);
+        }
     }
 
     std::optional<uint64_t> CPapyrusModel::snapAfterPan(double areaW, double areaH) {
@@ -2391,26 +2477,28 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
         }
 
-        auto& st                 = strips[focusedStrip];
-        const auto [tapeY, posY] = stripSecondaryMetrics(st, areaSecondary);
-        if (!posY.empty()) {
-            const double maxOffY = std::max(0.0, tapeY - areaSecondary);
-            if (tapeY > areaSecondary && st.offsetY <= 1.0) {
-                st.focusIdx = posY.front().idx;
-            } else if (tapeY > areaSecondary && st.offsetY >= maxOffY - 1.0) {
-                st.focusIdx = posY.back().idx;
-            } else {
-                const double viewCtrY  = st.offsetY + areaSecondary * 0.5;
-                double       bestDistY = std::numeric_limits<double>::max();
-                size_t       bestRow   = st.focusIdx;
-                for (const auto& p : posY) {
-                    const double dist = std::abs((p.pos + p.span * 0.5) - viewCtrY);
-                    if (dist < bestDistY) {
-                        bestDistY = dist;
-                        bestRow   = p.idx;
+        auto& st = strips[focusedStrip];
+        if (transposed) {
+            const auto [tapeY, posY] = stripSecondaryMetrics(st, areaSecondary);
+            if (!posY.empty()) {
+                const double maxOffY = std::max(0.0, tapeY - areaSecondary);
+                if (tapeY > areaSecondary && st.offsetY <= 1.0) {
+                    st.focusIdx = posY.front().idx;
+                } else if (tapeY > areaSecondary && st.offsetY >= maxOffY - 1.0) {
+                    st.focusIdx = posY.back().idx;
+                } else {
+                    const double viewCtrY  = st.offsetY + areaSecondary * 0.5;
+                    double       bestDistY = std::numeric_limits<double>::max();
+                    size_t       bestRow   = st.focusIdx;
+                    for (const auto& p : posY) {
+                        const double dist = std::abs((p.pos + p.span * 0.5) - viewCtrY);
+                        if (dist < bestDistY) {
+                            bestDistY = dist;
+                            bestRow   = p.idx;
+                        }
                     }
+                    st.focusIdx = bestRow;
                 }
-                st.focusIdx = bestRow;
             }
         }
         if (focusedStrip != prevStrip || st.focusIdx != prevRow) {
@@ -2419,7 +2507,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             if (cfg.alignResetAuto) {
                 if (focusedStrip != prevStrip)
                     alignX = eAlign::Auto;
-                if (st.focusIdx != prevRow)
+                if (transposed && st.focusIdx != prevRow)
                     st.alignY = eAlign::Auto;
             }
             if (CPapyrusTree* newT = activeTree())

@@ -210,7 +210,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         std::pair<size_t, size_t>                unpinnedBounds() const;
         void                                     reorderPartitions();
         void                                     setFocusedStrip(size_t newIdx);
-        bool                                     focusWindow(uint64_t id, bool recordFocusRing = true);
+        bool                                     focusWindow(uint64_t id, bool recordFocusRing = true, bool preserveVerticalScroll = false);
         void                                     applyAutoFitPolicy();
 
         void                                     insertWindow(uint64_t id, std::optional<size_t> forcedStrip = std::nullopt, std::optional<size_t> forcedRow = std::nullopt);
@@ -223,7 +223,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         bool                                     setTabLock(eTabLockOp op);
         bool                                     isActiveTabLocked() const;
         bool                                     changeFocus(const std::string& op);
-        std::optional<uint64_t>                  focusTab(const std::string& dir, std::optional<int> oneBasedIndex, bool wrap, uint64_t explicitGroupNodeId = 0);
+        std::optional<uint64_t>                  focusTab(const std::string& dir, std::optional<int> oneBasedIndex, bool wrap, uint64_t explicitGroupNodeId = 0,
+                                                          bool preserveVerticalScroll = false);
         bool                                     equalize(bool recursive);
         bool                                     expand(const std::string& op);
         std::string                              debugNodes() const;
@@ -243,6 +244,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         bool                                     hasScrollableVerticalStack(double areaH) const;
         bool                                     hasInnerVerticalSplitStep(bool down, bool visibleOnly = false) const;
         std::pair<double, double>                activeVerticalScrollBounds(double areaH) const;
+        double                                   verticalVisibleOverlap(uint64_t id, double areaH) const;
+        bool                                     isPointInOffscreenVerticalGap(double px, double py, const SRect& workArea) const;
         void                                     clearActiveManualOffsetY();
         SVerticalScrollResult                    scrollVerticalDelta(double deltaPx, double areaH, bool allowWrap = false, bool visibleOnly = false);
         SVerticalScrollResult                    scrollVerticalStep(bool down, double areaW, double areaH, bool visibleOnly = false);
@@ -284,7 +287,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
         void   ensureIndex() const;
         static void indexSubtree(const SNode* n, size_t si, size_t wi, std::unordered_map<uint64_t, SWindowLoc>& out);
-        bool   focusWindowImpl(uint64_t id, bool recordFocusRing, bool resetAlign);
+        bool   focusWindowImpl(uint64_t id, bool recordFocusRing, bool resetAlign, bool preserveVerticalScroll = false);
         size_t insertDetachedStrip(SStrip&& ns, ePin srcPin, size_t afterIdx);
         bool   tryDropOntoTabBar(uint64_t id, double px, double py, const std::vector<STabBarLayout>& tabBarsSnap);
 

@@ -383,10 +383,19 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
         }
 
+        const auto ws          = ownerWorkspace();
+        const bool fromPointer = (reason == Desktop::FOCUS_REASON_FFM || (reason & Desktop::FOCUS_REASON_CLICK) != 0) && !isWorkspaceZoomed(ws);
+        if (fromPointer && !m_model.isTreeMode() && !m_model.transposed) {
+            if (const auto loc = m_model.findWindow(sid); loc && loc->first < m_model.strips.size() && m_model.strips[loc->first].windows.size() > 1) {
+                if (m_model.verticalVisibleOverlap(sid, workAreaRect().h) <= 0.5)
+                    return;
+            }
+        }
+
         const bool wasHidden = w->isHidden();
         if (wasHidden)
             setWindowManagedHidden(w, false);
-        const bool changed = m_model.focusWindow(sid, !g_state.suppressFocusRingPush);
+        const bool changed = m_model.focusWindow(sid, !g_state.suppressFocusRingPush, fromPointer);
         if (changed || wasHidden)
             recalculate();
     }
