@@ -1,8 +1,10 @@
-# Hyprland native WM, Papyrus/Leftscroll layout, pointer, hardware-key, and lid-switch bindings.
+# Unified Hyprland keybindings: native Lua WM/Papyrus binds + `hyprswhkd` user/launcher/chord binds.
 # Plain-English summary:
 # - Owns the compositor/WM control plane (63 single-chord binds + all 3 Papyrus submaps = 141 binds,
-#   plus 3 `zephyrus` ACPI lid/monitor hooks).
-# - App, scratchpad, Noctalia, and shell/screenshot launchers live in `hyprswhkdrc.nix` (zero overlap).
+#   plus 3 `zephyrus` ACPI lid/monitor hooks) in `wayland.windowManager.hyprland.settings.*`.
+# - Owns the user/launcher/chord layer (10 top-level launchers incl. `Super+/` dashboard toggle
+#   + 26 chord bindings across 6 prefixes = 36 binds) in `xdg.configFile."hyprswhkd/hyprswhkdrc"`.
+# - Both layers have zero key overlap; `hyprswhkd` reloads live on `SIGUSR1`.
 {
   config,
   lib,
@@ -11,7 +13,19 @@
   ...
 }: let
   isZephyrus = osConfig != null && (osConfig.networking.hostName or "") == "zephyrus";
-  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod ipc pypr zephyrusEdpMode;
+  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod terminal browser guiFileManager editor ipc pypr zephyrusEdpMode;
+  commandLauncher = lib.getExe (pkgs.writeShellApplication {
+    name = "hypr-command-launcher";
+    runtimeInputs = [config.programs.noctalia.package pkgs.bash pkgs.runapp];
+    text = ''
+      command=$(noctalia dmenu --prompt "Run command" </dev/null) || exit 0
+      [[ -n "$command" ]] || exit 0
+      exec runapp --slice=app.slice -- bash -lc "$command"
+    '';
+  });
+  # Launch Hyprland-bound apps in isolated transient systemd units under built-in `app.slice`.
+  runAppPrefix = "${lib.getExe pkgs.runapp} --slice=app.slice --";
+  runApp = cmd: "${runAppPrefix} ${cmd}";
   # Uses system `hyprctl` from the active Hyprland session PATH to avoid pulling Hyprland into this wrapper closure.
   fuzzyJumpHelper = lib.getExe (pkgs.writeShellApplication {
     name = "hypr-papyrus-jump";
@@ -366,99 +380,183 @@
     ))
   ];
 in {
-  wayland.windowManager.hyprland.settings.bind =
-    [
-      (bind "${mainMod} + Q" (inline "hl.dsp.window.close()"))
-      (bind "${mainMod} + Space" (inline "hl.dsp.window.float({ action = \"toggle\" })"))
-      (bind "${mainMod} + SHIFT + Space" (inline "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\" })"))
-      (bind "${mainMod} + S" (inline "hl.dsp.workspace.toggle_special(\"special\")"))
-      (bind "${mainMod} + SHIFT + R" (inline "hl.dsp.reload_config()"))
-      (bind "${mainMod} + Z" (callback ''local z = tonumber(hl.get_config("cursor:zoom_factor")) or 1.0; hl.config({ cursor = { zoom_factor = math.min(50.0, z + 0.5) } })''))
-      (bind "${mainMod} + SHIFT + Z" (callback ''hl.config({ cursor = { zoom_factor = 1.0 } })''))
-      (bind "${mainMod} + BackSpace" (inline "hl.dsp.window.pseudo({ action = \"toggle\" })"))
-      (bind "${mainMod} + C" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" or l == "leftscroll" then hl.dispatch(hl.dsp.layout("consume_or_expel")) end''))
-      (bind "${mainMod} + SHIFT + C" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("align cycle")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("center")) end''))
-      (bind "${mainMod} + R" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("cycle_size h next")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("resize +conf")) end''))
-      (bind "${mainMod} + ALT + R" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("cycle_size v next")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("resize -conf")) end''))
-      (bind "${mainMod} + F" (callback ''if unified_dispatch.active_layout() == "papyrus" then hl.dispatch(hl.dsp.layout("fit active")) else hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })) end''))
-      (bind "${mainMod} + SHIFT + F" (inline "hl.dsp.window.fullscreen({ mode = \"fullscreen\", action = \"toggle\" })"))
-      (bind "${mainMod} + V" (papyrusCmd "transpose"))
-      (bind "${mainMod} + I" (papyrusScrollCmd "set_mode toggle"))
-      (bind "${mainMod} + J" (callback ''if hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.jump then hl.plugin.papyrus.jump("windows") else hl.dispatch(hl.dsp.exec_cmd(${lua fuzzyJumpHelper})) end''))
-      (bind "${mainMod} + Tab" (callback ''if not hl.get_active_special_workspace() then local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.overview then hl.plugin.papyrus.overview("toggle"); return end end; hl.dispatch(hl.dsp.exec_cmd("${pypr} expose"))''))
-      (bind "${mainMod} + SHIFT + Tab" (papyrusPlugin "overview_workspaces" ''"toggle"''))
-      (bind "${mainMod} + comma" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("admit prev")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("consume")) end''))
-      (bind "${mainMod} + period" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" or l == "leftscroll" then hl.dispatch(hl.dsp.layout("expel")) end''))
-      (bind "${mainMod} + SHIFT + comma" (callback ''if hl.get_active_special_workspace() then return end; local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", -0.05) end''))
-      (bind "${mainMod} + SHIFT + period" (callback ''if hl.get_active_special_workspace() then return end; local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", 0.05) end''))
-      (bind "${mainMod} + ALT + minus" (papyrusPlugin "scale_content" ''"incr", -0.05''))
-      (bind "${mainMod} + ALT + equal" (papyrusPlugin "scale_content" ''"incr", 0.05''))
-      (bind "${mainMod} + ALT + 0" (papyrusPlugin "scale_content" ''"reset"''))
-      (bind "${mainMod} + ALT + T" (papyrusPlugin "change_group" ''"toggletab"''))
-      (bind "${mainMod} + ALT + bracketleft" (papyrusPlugin "focus_tab" ''{ direction = "l", mouse = "prioritize_hovered", wrap = true }''))
-      (bind "${mainMod} + ALT + bracketright" (papyrusPlugin "focus_tab" ''{ direction = "r", mouse = "prioritize_hovered", wrap = true }''))
-      (bind "${mainMod} + ALT + up" (papyrusPlugin "change_focus" ''"raise"''))
-      (bind "${mainMod} + ALT + down" (papyrusPlugin "change_focus" ''"lower"''))
-      (bind "${mainMod} + ALT + L" (papyrusPlugin "lock_tab" ''"toggle"''))
-      (bind "${mainMod} + ALT + Q" (papyrusPlugin "kill_active" ""))
-      (bind "${mainMod} + ALT + Space" (papyrusPlugin "toggle_focus_layer" ""))
-      (bind "${mainMod} + ALT + left" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("move l nomode")) elseif l == "papyrus-tree" then hl.dispatch(hl.dsp.layout("move l once")) end''))
-      (bind "${mainMod} + ALT + right" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("move r nomode")) elseif l == "papyrus-tree" then hl.dispatch(hl.dsp.layout("move r once")) end''))
-      (bind "${mainMod} + left" (nav "focus" "l"))
-      (bind "${mainMod} + right" (nav "focus" "r"))
-      (bind "${mainMod} + up" (nav "focus" "u"))
-      (bind "${mainMod} + down" (nav "focus" "d"))
-      (bind "${mainMod} + SHIFT + left" (nav "movewin" "l"))
-      (bind "${mainMod} + SHIFT + right" (nav "movewin" "r"))
-      (bind "${mainMod} + SHIFT + up" (nav "movewin" "u"))
-      (bind "${mainMod} + SHIFT + down" (nav "movewin" "d"))
-      (bindWith "${mainMod} + CTRL + left" (nav "resize" "l") {repeating = true;})
-      (bindWith "${mainMod} + CTRL + right" (nav "resize" "r") {repeating = true;})
-      (bindWith "${mainMod} + CTRL + up" (nav "resize" "u") {repeating = true;})
-      (bindWith "${mainMod} + CTRL + down" (nav "resize" "d") {repeating = true;})
-      (bind "${mainMod} + mouse_down" (inline "hl.dsp.focus({ workspace = \"e+1\" })"))
-      (bind "${mainMod} + mouse_up" (inline "hl.dsp.focus({ workspace = \"e-1\" })"))
-      (bind "${mainMod} + SHIFT + mouse_down" (callback ''if hl.get_active_special_workspace() then return end; local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", -0.05) end''))
-      (bind "${mainMod} + SHIFT + mouse_up" (callback ''if hl.get_active_special_workspace() then return end; local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", 0.05) end''))
-      (bindWith "${mainMod} + mouse:272" (inline "hl.dsp.window.drag()") {mouse = true;})
-      (bindWith "${mainMod} + mouse:273" (inline "hl.dsp.window.resize()") {mouse = true;})
-      (bind "${mainMod} + minus" (inline "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false })"))
-      (bind "${mainMod} + equal" (inline "hl.dsp.workspace.toggle_special(\"minimized\")"))
-      (bind "${mainMod} + ALT + S" (inline "hl.dsp.window.move({ workspace = \"special:special\", follow = false })"))
-      (bindWith "XF86AudioRaiseVolume" (exec "${ipc} volume-up") {
-        repeating = true;
-        locked = true;
-      })
-      (bindWith "XF86AudioLowerVolume" (exec "${ipc} volume-down") {
-        repeating = true;
-        locked = true;
-      })
-      (bindWith "XF86AudioMute" (exec "${ipc} volume-mute") {locked = true;})
-      (bindWith "XF86AudioMicMute" (exec "${ipc} mic-mute") {locked = true;})
-      (bindWith "XF86MonBrightnessUp" (exec "${ipc} brightness-up") {
-        repeating = true;
-        locked = true;
-      })
-      (bindWith "XF86MonBrightnessDown" (exec "${ipc} brightness-down") {
-        repeating = true;
-        locked = true;
-      })
-    ]
-    ++ lib.optionals isZephyrus [
-      # Only disable the laptop screen when closing the lid if an external monitor is attached.
-      (bindWith "switch:on:Lid Switch" (callback ''if #hl.get_monitors() > 1 then hl.monitor({output = "eDP-1", disabled = true}) end'') {locked = true;})
-      (bindWith "switch:off:Lid Switch" (callback ''hl.monitor({output = "eDP-1", mode = ${lua zephyrusEdpMode}, position = "0x0", scale = "auto", disabled = false})'') {locked = true;})
-    ]
-    ++ map (submap: submap.bind) submaps;
+  xdg.configFile."hyprswhkd/hyprswhkdrc".text = ''
+    # hyprswhkd user/launcher keybindings (36 bindings; WM & Papyrus binds live below in this file).
+    #
+    # Reload:      pkill -USR1 -x hyprswhkd   (or: hyprctl hyprswhkd reload)
+    # Toggle grab: pkill -USR2 -x hyprswhkd   (or: hyprctl hyprswhkd toggle_grab)
+    # Abort chain: kill -ALRM "$HYPRSWHKD_PID" (or: hyprctl hyprswhkd abort_chain)
+    # Status JSON: hyprctl hyprswhkd status
+    # Offline lint: hyprswhkd --check --strict-warnings
 
-  wayland.windowManager.hyprland.settings.on = lib.optionals isZephyrus [
-    {
-      _args = [
-        "monitor.removed"
-        (callback ''if #hl.get_monitors() == 0 then hl.monitor({output = "eDP-1", mode = ${lua zephyrusEdpMode}, position = "0x0", scale = "auto", disabled = false}) end'')
-      ];
-    }
-  ];
+    # ── Top-level launchers, screenshots & scratchpads ──────────────────────────
+    super + d
+        ${ipc} panel-toggle launcher
 
-  wayland.windowManager.hyprland.settings.define_submap = map (submap: submap.definition) submaps;
+    super + x
+        ${ipc} panel-toggle session
+
+    super + slash
+        ${ipc} panel-toggle nixdots/keybinds:panel
+
+    super + Return
+        ${runApp terminal}
+
+    {alt,ctrl,super} + Print
+        screenshot -{r,f,w}
+
+    super + shift + s
+        screenshot -r
+
+    super + shift + Return
+        ${pypr} toggle term
+
+    super + ctrl + b
+        ${pypr} expose
+
+    # ── One-shot app, scratchpad & Noctalia chord chains ────────────────────────
+
+    # Scratchpads (super + p ; ...)
+    super + p ; {t,n,y}
+        ${pypr} toggle {term,tuifm,yazi}
+
+    # GUI apps (super + g ; ...)
+    super + g ; {b,f,e}
+        ${runAppPrefix} {${browser},${guiFileManager},${editor}}
+
+    # TUI apps (super + t ; ...)
+    super + t ; {y,b,e,h}
+        ${runAppPrefix} ${terminal} -e {yazi,btop,nvim,herdr}
+
+    # Noctalia launchers (super + shift + l ; ...)
+    super + shift + l ; v
+        ${ipc} panel-toggle clipboard
+
+    super + shift + l ; w
+        ${ipc} panel-toggle launcher /win
+
+    super + shift + l ; period
+        ${commandLauncher}
+
+    super + shift + l ; shift + period
+        ${ipc} panel-toggle launcher /emo
+
+    # Noctalia core (super + n ; ...)
+    super + n ; c
+        ${ipc} panel-toggle control-center
+
+    super + n ; comma
+        ${ipc} settings-toggle
+
+    super + n ; a
+        ${ipc} panel-toggle control-center calendar
+
+    super + n ; i
+        ${ipc} panel-toggle control-center system
+
+    super + n ; p
+        ${ipc} panel-toggle launcher '/pan notes'
+
+    # Noctalia misc (super + m ; ...)
+    super + m ; {i,w,b,n,p,k,x}
+        ${ipc} {caffeine-toggle,wifi-toggle,bluetooth-toggle,nightlight-toggle,power-cycle,session lock,session lock-and-suspend}
+  '';
+
+  wayland.windowManager.hyprland.settings = {
+    bind =
+      [
+        (bind "${mainMod} + Q" (inline "hl.dsp.window.close()"))
+        (bind "${mainMod} + Space" (inline "hl.dsp.window.float({ action = \"toggle\" })"))
+        (bind "${mainMod} + SHIFT + Space" (inline "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\" })"))
+        (bind "${mainMod} + S" (inline "hl.dsp.workspace.toggle_special(\"special\")"))
+        (bind "${mainMod} + SHIFT + R" (inline "hl.dsp.reload_config()"))
+        (bind "${mainMod} + Z" (callback ''local z = tonumber(hl.get_config("cursor:zoom_factor")) or 1.0; hl.config({ cursor = { zoom_factor = math.min(50.0, z + 0.5) } })''))
+        (bind "${mainMod} + SHIFT + Z" (callback ''hl.config({ cursor = { zoom_factor = 1.0 } })''))
+        (bind "${mainMod} + BackSpace" (inline "hl.dsp.window.pseudo({ action = \"toggle\" })"))
+        (bind "${mainMod} + C" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" or l == "leftscroll" then hl.dispatch(hl.dsp.layout("consume_or_expel")) end''))
+        (bind "${mainMod} + SHIFT + C" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("align cycle")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("center")) end''))
+        (bind "${mainMod} + R" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("cycle_size h next")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("resize +conf")) end''))
+        (bind "${mainMod} + ALT + R" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("cycle_size v next")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("resize -conf")) end''))
+        (bind "${mainMod} + F" (callback ''if unified_dispatch.active_layout() == "papyrus" then hl.dispatch(hl.dsp.layout("fit active")) else hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })) end''))
+        (bind "${mainMod} + SHIFT + F" (inline "hl.dsp.window.fullscreen({ mode = \"fullscreen\", action = \"toggle\" })"))
+        (bind "${mainMod} + V" (papyrusCmd "transpose"))
+        (bind "${mainMod} + I" (papyrusScrollCmd "set_mode toggle"))
+        (bind "${mainMod} + J" (callback ''if hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.jump then hl.plugin.papyrus.jump("windows") else hl.dispatch(hl.dsp.exec_cmd(${lua fuzzyJumpHelper})) end''))
+        (bind "${mainMod} + Tab" (callback ''if not hl.get_active_special_workspace() then local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.overview then hl.plugin.papyrus.overview("toggle"); return end end; hl.dispatch(hl.dsp.exec_cmd("${pypr} expose"))''))
+        (bind "${mainMod} + SHIFT + Tab" (papyrusPlugin "overview_workspaces" ''"toggle"''))
+        (bind "${mainMod} + comma" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("admit prev")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("consume")) end''))
+        (bind "${mainMod} + period" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" or l == "leftscroll" then hl.dispatch(hl.dsp.layout("expel")) end''))
+        (bind "${mainMod} + SHIFT + comma" (callback ''if hl.get_active_special_workspace() then return end; local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", -0.05) end''))
+        (bind "${mainMod} + SHIFT + period" (callback ''if hl.get_active_special_workspace() then return end; local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", 0.05) end''))
+        (bind "${mainMod} + ALT + minus" (papyrusPlugin "scale_content" ''"incr", -0.05''))
+        (bind "${mainMod} + ALT + equal" (papyrusPlugin "scale_content" ''"incr", 0.05''))
+        (bind "${mainMod} + ALT + 0" (papyrusPlugin "scale_content" ''"reset"''))
+        (bind "${mainMod} + ALT + T" (papyrusPlugin "change_group" ''"toggletab"''))
+        (bind "${mainMod} + ALT + bracketleft" (papyrusPlugin "focus_tab" ''{ direction = "l", mouse = "prioritize_hovered", wrap = true }''))
+        (bind "${mainMod} + ALT + bracketright" (papyrusPlugin "focus_tab" ''{ direction = "r", mouse = "prioritize_hovered", wrap = true }''))
+        (bind "${mainMod} + ALT + up" (papyrusPlugin "change_focus" ''"raise"''))
+        (bind "${mainMod} + ALT + down" (papyrusPlugin "change_focus" ''"lower"''))
+        (bind "${mainMod} + ALT + L" (papyrusPlugin "lock_tab" ''"toggle"''))
+        (bind "${mainMod} + ALT + Q" (papyrusPlugin "kill_active" ""))
+        (bind "${mainMod} + ALT + Space" (papyrusPlugin "toggle_focus_layer" ""))
+        (bind "${mainMod} + ALT + left" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("move l nomode")) elseif l == "papyrus-tree" then hl.dispatch(hl.dsp.layout("move l once")) end''))
+        (bind "${mainMod} + ALT + right" (callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" then hl.dispatch(hl.dsp.layout("move r nomode")) elseif l == "papyrus-tree" then hl.dispatch(hl.dsp.layout("move r once")) end''))
+        (bind "${mainMod} + left" (nav "focus" "l"))
+        (bind "${mainMod} + right" (nav "focus" "r"))
+        (bind "${mainMod} + up" (nav "focus" "u"))
+        (bind "${mainMod} + down" (nav "focus" "d"))
+        (bind "${mainMod} + SHIFT + left" (nav "movewin" "l"))
+        (bind "${mainMod} + SHIFT + right" (nav "movewin" "r"))
+        (bind "${mainMod} + SHIFT + up" (nav "movewin" "u"))
+        (bind "${mainMod} + SHIFT + down" (nav "movewin" "d"))
+        (bindWith "${mainMod} + CTRL + left" (nav "resize" "l") {repeating = true;})
+        (bindWith "${mainMod} + CTRL + right" (nav "resize" "r") {repeating = true;})
+        (bindWith "${mainMod} + CTRL + up" (nav "resize" "u") {repeating = true;})
+        (bindWith "${mainMod} + CTRL + down" (nav "resize" "d") {repeating = true;})
+        (bind "${mainMod} + mouse_down" (inline "hl.dsp.focus({ workspace = \"e+1\" })"))
+        (bind "${mainMod} + mouse_up" (inline "hl.dsp.focus({ workspace = \"e-1\" })"))
+        (bind "${mainMod} + SHIFT + mouse_down" (callback ''if hl.get_active_special_workspace() then return end; local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", -0.05) end''))
+        (bind "${mainMod} + SHIFT + mouse_up" (callback ''if hl.get_active_special_workspace() then return end; local l = unified_dispatch.active_layout(hl.get_active_workspace()); if (l == "papyrus" or l == "papyrus-tree" or l == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", 0.05) end''))
+        (bindWith "${mainMod} + mouse:272" (inline "hl.dsp.window.drag()") {mouse = true;})
+        (bindWith "${mainMod} + mouse:273" (inline "hl.dsp.window.resize()") {mouse = true;})
+        (bind "${mainMod} + minus" (inline "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false })"))
+        (bind "${mainMod} + equal" (inline "hl.dsp.workspace.toggle_special(\"minimized\")"))
+        (bind "${mainMod} + ALT + S" (inline "hl.dsp.window.move({ workspace = \"special:special\", follow = false })"))
+        (bindWith "XF86AudioRaiseVolume" (exec "${ipc} volume-up") {
+          repeating = true;
+          locked = true;
+        })
+        (bindWith "XF86AudioLowerVolume" (exec "${ipc} volume-down") {
+          repeating = true;
+          locked = true;
+        })
+        (bindWith "XF86AudioMute" (exec "${ipc} volume-mute") {locked = true;})
+        (bindWith "XF86AudioMicMute" (exec "${ipc} mic-mute") {locked = true;})
+        (bindWith "XF86MonBrightnessUp" (exec "${ipc} brightness-up") {
+          repeating = true;
+          locked = true;
+        })
+        (bindWith "XF86MonBrightnessDown" (exec "${ipc} brightness-down") {
+          repeating = true;
+          locked = true;
+        })
+      ]
+      ++ lib.optionals isZephyrus [
+        # Only disable the laptop screen when closing the lid if an external monitor is attached.
+        (bindWith "switch:on:Lid Switch" (callback ''if #hl.get_monitors() > 1 then hl.monitor({output = "eDP-1", disabled = true}) end'') {locked = true;})
+        (bindWith "switch:off:Lid Switch" (callback ''hl.monitor({output = "eDP-1", mode = ${lua zephyrusEdpMode}, position = "0x0", scale = "auto", disabled = false})'') {locked = true;})
+      ]
+      ++ map (submap: submap.bind) submaps;
+
+    on = lib.optionals isZephyrus [
+      {
+        _args = [
+          "monitor.removed"
+          (callback ''if #hl.get_monitors() == 0 then hl.monitor({output = "eDP-1", mode = ${lua zephyrusEdpMode}, position = "0x0", scale = "auto", disabled = false}) end'')
+        ];
+      }
+    ];
+
+    define_submap = map (submap: submap.definition) submaps;
+  };
 }

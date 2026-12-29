@@ -1,5 +1,5 @@
 # hyprswhkd Home Manager wiring: installs the unprivileged companion `hyprswhkd` CLI/signal proxy,
-# provides a default comment-only fallback `hyprswhkdrc` (overridden by `hyprswhkdrc.nix`),
+# provides a default comment-only fallback `hyprswhkdrc` (overridden by `binds.nix`),
 # and runs `hyprswhkd.service` under `hyprland-session.target`.
 {
   inputs,
@@ -16,7 +16,7 @@ in {
     hyprswhkdPkg
   ];
 
-  # Fallback starter hyprswhkdrc when `hyprswhkdrc.nix` is not imported, plus live SIGUSR1
+  # Fallback starter hyprswhkdrc when `binds.nix` is not imported, plus live SIGUSR1
   # reload whenever `hyprswhkdrc` changes during Home Manager activation (`nrs`).
   xdg.configFile."hyprswhkd/hyprswhkdrc" = {
     text = lib.mkDefault ''
