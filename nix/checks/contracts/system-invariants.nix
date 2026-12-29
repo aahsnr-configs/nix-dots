@@ -1,11 +1,17 @@
 # Pillar 1: Cross-Host System Invariants, Overlay Version-Guard Unit Tests,
 # Substituter Hygiene, USB Rehearsal Safety, and Opt-In Cache-Server Verification.
 {
+  inputs,
   self,
   pkgs,
   variants,
 }: let
   inherit (pkgs) lib;
+  system = pkgs.stdenv.hostPlatform.system;
+  upstreamHyprland = inputs.hyprland.packages.${system}.hyprland;
+  upstreamXdph = inputs.hyprland.packages.${system}.xdg-desktop-portal-hyprland;
+  hyprlandOrig = (builtins.fromJSON (builtins.readFile ../../../flake.lock)).nodes.hyprland.original;
+  hyprlandRef = hyprlandOrig.ref or "";
   aevora = self.nixosConfigurations.aevora.config;
   zephyrus = self.nixosConfigurations.zephyrus.config;
   aevoraHm = aevora.home-manager.users.ahsan;
@@ -291,6 +297,26 @@
     usbValidTargetClean = failedOf usbValidCfg == [];
     usbValidDisablesEfiVars = usbValidCfg.boot.loader.efi.canTouchEfiVariables == false;
     usbInvalidTargetRejected = failedOf usbInvalidCfg != [];
+    hyprlandUpstreamReleaseOnly =
+      (hyprlandOrig.owner or "")
+      == "hyprwm"
+      && (hyprlandOrig.repo or "") == "Hyprland"
+      && builtins.match "^v[0-9]+\\.[0-9]+\\.[0-9]+$" hyprlandRef != null
+      && lib.hasPrefix (lib.removePrefix "v" hyprlandRef) upstreamHyprland.version
+      && aevora.programs.hyprland.package.outPath == upstreamHyprland.outPath
+      && zephyrus.programs.hyprland.package.outPath == upstreamHyprland.outPath
+      && aevora.programs.hyprland.package.outPath != pkgs.hyprland.outPath
+      && aevora.programs.hyprland.portalPackage.outPath == upstreamXdph.outPath
+      && zephyrus.programs.hyprland.portalPackage.outPath == upstreamXdph.outPath
+      && aevora.programs.hyprland.portalPackage.outPath != pkgs.xdg-desktop-portal-hyprland.outPath
+      && aevoraHm.wayland.windowManager.hyprland.package == null
+      && aevoraHm.wayland.windowManager.hyprland.portalPackage == null
+      && zephyrusHm.wayland.windowManager.hyprland.package == null
+      && zephyrusHm.wayland.windowManager.hyprland.portalPackage == null
+      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath) aevora.environment.systemPackages)
+      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath) zephyrus.environment.systemPackages)
+      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath) aevoraHm.home.packages)
+      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath) zephyrusHm.home.packages);
   };
 in
   assert lib.assertMsg (builtins.all lib.id (builtins.attrValues checks))
