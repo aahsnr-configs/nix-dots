@@ -20,6 +20,11 @@
     builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hyprswhkd/hyprswhkdrc".text
   );
 
+  extractBindKeys = hm:
+    map (b: builtins.unsafeDiscardStringContext (builtins.head b._args)) hm.wayland.windowManager.hyprland.settings.bind;
+  aevoraBindKeysJson = pkgs.writeText "aevora-hypr-bind-keys.json" (builtins.toJSON (extractBindKeys aevoraHm));
+  zephyrusBindKeysJson = pkgs.writeText "zephyrus-hypr-bind-keys.json" (builtins.toJSON (extractBindKeys zephyrusHm));
+
   parityFixture = pkgs.writeText "hyprswhkd-parity-fixture.rc" ''
     # 1-1 baskerville/sxhkd v0.6.3 parity fixture
     XF86Audio{Prev,Next}
@@ -78,11 +83,70 @@ in
     hyprswhkd --check --strict-warnings --dump-json -c "${zephyrusHyprswhkdrc}" > "$TMPDIR/zephyrus.json"
     hyprswhkd --check --strict-warnings --dump-json -c "${parityFixture}" > "$TMPDIR/parity.json"
 
-    jq -e '.errors == 0 and .warnings == 0' "$TMPDIR/aevora.json" >/dev/null
-    jq -e '.errors == 0 and .warnings == 0' "$TMPDIR/zephyrus.json" >/dev/null
+    jq -e '.errors == 0 and .warnings == 0 and .count == 35' "$TMPDIR/aevora.json" >/dev/null
+    jq -e '.errors == 0 and .warnings == 0 and .count == 35' "$TMPDIR/zephyrus.json" >/dev/null
     jq -e '.errors == 0 and .warnings == 0 and .count == 48' "$TMPDIR/parity.json" >/dev/null
     jq -e '.hotkeys[] | select(.chain == "super + r : Left" and .sync == true and .command == "echo sync-resize l")' "$TMPDIR/parity.json" >/dev/null
     jq -e '.hotkeys[] | select(.chain == "shift + XF86MonBrightnessDown" and .command == "echo -10")' "$TMPDIR/parity.json" >/dev/null
+
+    # Spot-check the 35 user/launcher/chord bindings in `hyprswhkdrc.nix` and ensure any `hyprctl eval` uses pure fast-path single quotes.
+    for f in "$TMPDIR/aevora.json" "$TMPDIR/zephyrus.json"; do
+      jq -e '.hotkeys[] | select(.chain == "super + Return" and (.command | contains("runapp --slice=app.slice -- kitty")))' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + d" and .command == "noctalia msg panel-toggle launcher")' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + x" and .command == "noctalia msg panel-toggle session")' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + shift + s" and .command == "screenshot -r")' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + p ; t" and .command == "pypr toggle term")' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + g ; e" and (.command | contains("emacsclient")))' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + t ; h" and (.command | contains("kitty -e herdr")))' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + shift + l ; period" and (.command | contains("hypr-command-launcher")))' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + shift + l ; shift + period" and .command == "noctalia msg panel-toggle launcher /emo")' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + m ; x" and .command == "noctalia msg session lock-and-suspend")' "$f" >/dev/null
+      jq -e '[.hotkeys[] | select(.command | startswith("hyprctl eval ")) | select((.command | test("^hyprctl eval \u0027[^\u0027]+\u0027$")) | not)] | length == 0' "$f" >/dev/null
+    done
+
+    check_no_collisions() {
+      local hypr_json="$1"
+      local rc_json="$2"
+      jq -n --slurpfile hypr "$hypr_json" --slurpfile test "$rc_json" '
+        def parse_chord:
+          ascii_downcase
+          | gsub("[@~]"; "")
+          | gsub("\\s+"; "")
+          | gsub("mouse:272"; "button1")
+          | gsub("mouse:274"; "button2")
+          | gsub("mouse:273"; "button3")
+          | gsub("mouse_up"; "button4")
+          | gsub("mouse_down"; "button5")
+          | split("+")
+          | map(
+              if . == "control" then "ctrl"
+              elif . == "mod1" then "alt"
+              elif . == "mod4" then "super"
+              else .
+              end
+            )
+          | {
+              has_any: (index("any") != null),
+              key: (last // ""),
+              mods: (.[0:-1] | map(select(. != "any")) | unique | sort)
+            };
+        def collides($a; $b):
+          ($a.key != "" and $a.key == $b.key)
+          and (
+            if $a.has_any then ($a.mods | all(. as $m | ($b.mods | index($m)) != null))
+            elif $b.has_any then ($b.mods | all(. as $m | ($a.mods | index($m)) != null))
+            else $a.mods == $b.mods
+            end
+          );
+        ($hypr[0] | map(parse_chord)) as $h
+        | ($test[0].hotkeys | map(.chain | split(" ; ")[0] | split(" : ")[0] | {raw: ., parsed: parse_chord})) as $t
+        | ($t | map(select(.parsed as $p | any($h[]; collides($p; .)))) | map(.raw) | unique) as $overlap
+        | if ($overlap | length) == 0 then true else error("Collision with Hyprland binds: \($overlap)") end
+      ' >/dev/null
+    }
+
+    check_no_collisions "${aevoraBindKeysJson}" "$TMPDIR/aevora.json"
+    check_no_collisions "${zephyrusBindKeysJson}" "$TMPDIR/zephyrus.json"
 
     jq -s '{aevora: .[0], zephyrus: .[1], parityCount: .[2].count}' "$TMPDIR/aevora.json" "$TMPDIR/zephyrus.json" "$TMPDIR/parity.json" > "$out"
   ''

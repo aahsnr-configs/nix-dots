@@ -1,19 +1,33 @@
 # Pillar 2: Hyprland Lua syntax (`luac -p`) + Mock `hl.*` Lua VM Runtime Verifier.
-# Executes both aevora's and zephyrus's real generated `hyprland.lua` inside a sandboxed
-# Lua runtime to catch nil-derefs, bad helper calls, broken plugin config blocks (`papyrus` + `papyrus-tree` + `leftscroll`),
-# duplicate keybinds, and native plugin bind/dispatch wiring in <1 second.
+# Executes both aevora's and zephyrus's real generated `hyprland.lua` AND every ported
+# `hyprctl eval '...'` callback from `hyprswhkd/hyprswhkdrc` inside a sandboxed Lua runtime
+# to catch nil-derefs, bad helper calls, broken plugin config blocks (`papyrus` + `papyrus-tree`
+# + `leftscroll` + `hyprswhkd`), duplicate keybinds, and native plugin bind/dispatch wiring.
 {
+  inputs,
   pkgs,
   aevoraHm,
   zephyrusHm,
 }: let
-  # Strip store-path string context so checking `hyprland.lua` does NOT pull
+  hyprswhkdCli = pkgs.callPackage ../../../modules/home/hypr/hyprswhkd {
+    hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+    buildPlugin = false;
+    buildProxy = true;
+  };
+
+  # Strip store-path string context so checking `hyprland.lua` / `hyprswhkdrc` does NOT pull
   # Hyprland/Qt/Wayland GUI closures (drops closure from ~2,500 drvs to ~10).
   aevoraHyprLua = pkgs.writeText "aevora-hyprland.lua" (
     builtins.unsafeDiscardStringContext aevoraHm.xdg.configFile."hypr/hyprland.lua".text
   );
   zephyrusHyprLua = pkgs.writeText "zephyrus-hyprland.lua" (
     builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hypr/hyprland.lua".text
+  );
+  aevoraHyprswhkdrc = pkgs.writeText "aevora-hyprswhkdrc" (
+    builtins.unsafeDiscardStringContext aevoraHm.xdg.configFile."hyprswhkd/hyprswhkdrc".text
+  );
+  zephyrusHyprswhkdrc = pkgs.writeText "zephyrus-hyprswhkdrc" (
+    builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hyprswhkd/hyprswhkdrc".text
   );
 
   harness = pkgs.writeText "mock-hyprland-hl.lua" ''
@@ -208,39 +222,95 @@
       os.exit(1)
     end
 
-    -- Verify Hyprland app binds use runapp (`--slice=app.slice --`), while Noctalia binds stay direct IPC.
+    -- Load ported `hyprswhkd/hyprswhkdrc` hotkeys (generated from `hyprswhkd --check --dump-json`)
+    -- and compile every `hyprctl eval '...'` command inside the exact same Lua state (`_G.unified_dispatch` + `hl`).
+    local sx_chunk, sx_err = loadfile(arg[2])
+    if not sx_chunk then
+      io.stderr:write("HYPRSWHKD_TABLE_ERROR: " .. tostring(sx_err) .. "\n")
+      os.exit(1)
+    end
+    local sx_hotkeys = sx_chunk()
+    local sx_count = 0
+    local sx_eval_count = 0
+    local sx_callbacks = {}
+    local sx_cmds = {}
+    for _, entry in ipairs(sx_hotkeys) do
+      sx_count = sx_count + 1
+      sx_cmds[entry.chain] = entry.command
+      if entry.command:match("^hyprctl eval '") then
+        local body = entry.command:match("^hyprctl eval '([^']*)'$")
+        if not body then
+          io.stderr:write("HYPRLAND_LUA_ERROR: non-fast-path hyprctl eval command on '" .. entry.chain .. "': " .. entry.command .. "\n")
+          os.exit(1)
+        end
+        local fn, cerr = load(body, "hyprswhkd:" .. entry.chain)
+        if not fn then
+          io.stderr:write("HYPRLAND_LUA_ERROR: Lua syntax error in hyprswhkd bind '" .. entry.chain .. "': " .. tostring(cerr) .. "\n")
+          os.exit(1)
+        end
+        sx_callbacks[entry.chain] = fn
+        sx_eval_count = sx_eval_count + 1
+      end
+    end
+
+    if counts.submaps ~= 3 then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected exactly 3 Papyrus submaps in binds.nix, got " .. tostring(counts.submaps) .. "\n")
+      os.exit(1)
+    end
+    if sx_count ~= 35 then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected 35 user/launcher/chord hyprswhkd hotkeys, got " .. tostring(sx_count) .. "\n")
+      os.exit(1)
+    end
+
+    -- Verify app binds use runapp (`--slice=app.slice --`), while Noctalia binds stay direct IPC.
     for _, k in ipairs({
-      "SUPER + Return",
-      "guiapps::B",
-      "guiapps::F",
-      "guiapps::E",
-      "tuiapps::Y",
-      "tuiapps::B",
-      "tuiapps::E",
-      "tuiapps::H",
+      "super + Return",
+      "super + g ; b",
+      "super + g ; f",
+      "super + g ; e",
+      "super + t ; y",
+      "super + t ; b",
+      "super + t ; e",
+      "super + t ; h",
     }) do
-      local cmd = bind_exec_cmds[k] or ""
+      local cmd = sx_cmds[k] or ""
       if not cmd:find("runapp --slice=app.slice -- ", 1, true) then
-        io.stderr:write("HYPRLAND_LUA_ERROR: expected runapp launch for bind '" .. k .. "', got: " .. cmd .. "\n")
+        io.stderr:write("HYPRLAND_LUA_ERROR: expected runapp launch for hyprswhkd bind '" .. k .. "', got: " .. cmd .. "\n")
         os.exit(1)
       end
     end
     for _, k in ipairs({
-      "SUPER + D",
-      "SUPER + X",
-      "noctalia_launchers::V",
-      "noctalia_launchers::W",
-      "noctalia_core::C",
-      "noctalia_misc::K",
+      "super + d",
+      "super + x",
+      "super + shift + l ; v",
+      "super + shift + l ; w",
+      "super + n ; c",
+      "super + m ; k",
     }) do
-      local cmd = bind_exec_cmds[k] or ""
+      local cmd = sx_cmds[k] or ""
       if not cmd:find("noctalia msg", 1, true) or cmd:find("runapp", 1, true) then
-        io.stderr:write("HYPRLAND_LUA_ERROR: expected direct Noctalia IPC (no runapp) for bind '" .. k .. "', got: " .. cmd .. "\n")
+        io.stderr:write("HYPRLAND_LUA_ERROR: expected direct Noctalia IPC (no runapp) for hyprswhkd bind '" .. k .. "', got: " .. cmd .. "\n")
         os.exit(1)
       end
     end
-    if not (bind_exec_cmds["noctalia_launchers::period"] or ""):find("hypr-command-launcher", 1, true) then
-      io.stderr:write("HYPRLAND_LUA_ERROR: expected hypr-command-launcher on noctalia_launchers::period\n")
+    if not (sx_cmds["super + shift + l ; period"] or ""):find("hypr-command-launcher", 1, true) then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected hypr-command-launcher on 'super + shift + l ; period'\n")
+      os.exit(1)
+    end
+    if (sx_cmds["super + p ; t"] or "") ~= "pypr toggle term" or (sx_cmds["super + ctrl + b"] or "") ~= "pypr expose" then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected pypr binds in hyprswhkdrc\n")
+      os.exit(1)
+    end
+    if (sx_cmds["super + shift + s"] or "") ~= "screenshot -r" then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected screenshot bind in hyprswhkdrc\n")
+      os.exit(1)
+    end
+    if seen_binds["SUPER + mouse:272"] ~= 1 or seen_binds["SUPER + mouse:273"] ~= 1 then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected native mouse drag/resize binds on SUPER + mouse:272/273 in binds.nix\n")
+      os.exit(1)
+    end
+    if (bind_exec_cmds["XF86AudioRaiseVolume"] or "") ~= "noctalia msg volume-up" then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected native XF86AudioRaiseVolume bind in binds.nix\n")
       os.exit(1)
     end
 
@@ -255,6 +325,7 @@
     end
 
     -- End-to-end native `papyrus` / `papyrus-tree` / `leftscroll` plugin & layoutmsg bind wiring verification
+    -- across `binds.nix` + `workspaces.nix` Lua callbacks (plus any `hyprctl eval '...'` commands in `hyprswhkdrc`).
     do
       local plugin_calls = {}
       rawset(_G.hl, "plugin", {
@@ -318,7 +389,7 @@
       }
       for _, k in ipairs(required_binds) do
         if type(bind_callbacks[k]) ~= "function" then
-          io.stderr:write("HYPRLAND_LUA_ERROR: missing expected Papyrus bind callback '" .. k .. "'\n")
+          io.stderr:write("HYPRLAND_LUA_ERROR: missing expected native Papyrus bind callback '" .. k .. "'\n")
           os.exit(1)
         end
         bind_callbacks[k]()
@@ -451,7 +522,7 @@
       end
 
       -- Verify native Hyprland 0.57 cursor zoom binds (no pypr zoom) and `emptyn` forward workspace step.
-      if bind_callbacks["SUPER + slash"] ~= nil then
+      if sx_callbacks["super + slash"] ~= nil or bind_callbacks["SUPER + slash"] ~= nil then
         io.stderr:write("HYPRLAND_LUA_ERROR: dead dwindle SUPER + slash bind should be removed\n")
         os.exit(1)
       end
@@ -476,6 +547,16 @@
         os.exit(1)
       end
 
+      -- Smoke-execute any compiled `hyprctl eval` callbacks in `hyprswhkdrc` to ensure zero nil-deref errors.
+      rawset(_G.hl, "get_active_workspace", function() return { id = 1, windows = 1, tiled_layout = "papyrus" } end)
+      for chain, fn in pairs(sx_callbacks) do
+        local call_ok, call_err = pcall(fn)
+        if not call_ok then
+          io.stderr:write("HYPRLAND_LUA_ERROR: runtime error executing hyprswhkd eval '" .. chain .. "': " .. tostring(call_err) .. "\n")
+          os.exit(1)
+        end
+      end
+
       rawset(_G.hl, "get_config", nil)
       rawset(_G.hl, "get_workspaces", nil)
       rawset(_G.hl, "plugin", nil)
@@ -484,20 +565,33 @@
     end
 
     print(string.format(
-      '{"status":"HYPRLAND_LUA_RUNTIME_OK","plugins":%d,"binds":%d,"submaps":%d,"submap_binds":%d,"configs":%d,"envs":%d,"monitors":%d,"rules":%d,"hooks":%d,"duplicate_binds":%d,"papyrus_wiring":"PASS"}',
-      counts.plugins, counts.binds, counts.submaps, counts.submap_binds, counts.configs, counts.envs, counts.monitors, counts.rules, counts.hooks, #duplicate_binds
+      '{"status":"HYPRLAND_LUA_RUNTIME_OK","plugins":%d,"binds":%d,"hyprswhkd_hotkeys":%d,"hyprswhkd_evals":%d,"configs":%d,"envs":%d,"monitors":%d,"rules":%d,"hooks":%d,"duplicate_binds":%d,"papyrus_wiring":"PASS"}',
+      counts.plugins, counts.binds, sx_count, sx_eval_count, counts.configs, counts.envs, counts.monitors, counts.rules, counts.hooks, #duplicate_binds
     ))
   '';
 in
   pkgs.runCommandLocal "check-hyprland-lua-runtime" {
-    nativeBuildInputs = [pkgs.lua pkgs.jq];
+    nativeBuildInputs = [hyprswhkdCli pkgs.lua pkgs.jq];
   } ''
     set -euo pipefail
+    export XKB_CONFIG_ROOT="${pkgs.xkeyboard_config}/share/X11/xkb"
     luac -p "${aevoraHyprLua}"
     luac -p "${zephyrusHyprLua}"
-    lua "${harness}" "${aevoraHyprLua}" | tee "$TMPDIR/aevora.json"
-    lua "${harness}" "${zephyrusHyprLua}" | tee "$TMPDIR/zephyrus.json"
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .submaps > 0 and .submap_binds > 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/aevora.json" >/dev/null
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .submaps > 0 and .submap_binds > 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/zephyrus.json" >/dev/null
+
+    to_lua_table() {
+      local rc="$1"
+      local out_lua="$2"
+      hyprswhkd --check --strict-warnings --dump-json -c "$rc" \
+        | jq -r '"return {\n" + (.hotkeys | map("  { chain = " + (.chain | @json) + ", command = " + (.command | @json) + " },") | join("\n")) + "\n}"' \
+        > "$out_lua"
+    }
+
+    to_lua_table "${aevoraHyprswhkdrc}" "$TMPDIR/aevora-hyprswhkd.lua"
+    to_lua_table "${zephyrusHyprswhkdrc}" "$TMPDIR/zephyrus-hyprswhkd.lua"
+
+    lua "${harness}" "${aevoraHyprLua}" "$TMPDIR/aevora-hyprswhkd.lua" | tee "$TMPDIR/aevora.json"
+    lua "${harness}" "${zephyrusHyprLua}" "$TMPDIR/zephyrus-hyprswhkd.lua" | tee "$TMPDIR/zephyrus.json"
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 140 and .hyprswhkd_hotkeys == 35 and .hyprswhkd_evals == 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/aevora.json" >/dev/null
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 140 and .hyprswhkd_hotkeys == 35 and .hyprswhkd_evals == 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/zephyrus.json" >/dev/null
     jq -s '{aevora: .[0], zephyrus: .[1]}' "$TMPDIR/aevora.json" "$TMPDIR/zephyrus.json" > "$out"
   ''

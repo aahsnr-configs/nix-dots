@@ -140,11 +140,11 @@
       ))
       > 1
       && builtins.length (lib.splitString "runapp --slice=app.slice -- " (
-        builtins.unsafeDiscardStringContext aevoraHm.xdg.configFile."hypr/hyprland.lua".text
+        builtins.unsafeDiscardStringContext aevoraHm.xdg.configFile."hyprswhkd/hyprswhkdrc".text
       ))
       > 1
       && builtins.length (lib.splitString "runapp --slice=app.slice -- " (
-        builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hypr/hyprland.lua".text
+        builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hyprswhkd/hyprswhkdrc".text
       ))
       > 1;
     aevoraZshRebuildAliasScoped =

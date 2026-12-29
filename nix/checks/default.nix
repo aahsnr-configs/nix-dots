@@ -55,7 +55,7 @@ in {
 
   # --- Pillar 2: Fast Sandboxed Artifact & Policy Compilers ---
   apparmor-fast-parser = apparmorTests.fastParserCheck;
-  hyprland-lua-runtime = import ./artifacts/hyprland-lua-runtime.nix {inherit pkgs aevoraHm zephyrusHm;};
+  hyprland-lua-runtime = import ./artifacts/hyprland-lua-runtime.nix {inherit inputs pkgs aevoraHm zephyrusHm;};
   hyprland-hyprswhkdrc-verify = import ./artifacts/hyprland-hyprswhkdrc-verify.nix {
     inherit inputs pkgs aevoraHm zephyrusHm;
   };
@@ -73,7 +73,7 @@ in {
   hyprland-hyprswhkd-sanitizers = pkgs.callPackage ../../modules/home/hypr/hyprswhkd {
     hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
     buildPlugin = false;
-    buildProxy = false;
+    buildProxy = true;
     enableSanitizers = true;
   };
   systemd-hardening-scores = import ./artifacts/systemd-graph.nix {inherit pkgs aevoraCfg zephyrusCfg;};
