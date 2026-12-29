@@ -25,7 +25,7 @@
       notifications = true;
       padding = 0.04;
       exit_on_click = true;
-      anim_speed = 24.0;
+      anim_speed = 12.9;
       show_indicators = true;
       jump_labels_keys = "asdfghjklqwertyuiopzxcvbnm";
       jump_font = config.stylix.fonts.sansSerif.name;

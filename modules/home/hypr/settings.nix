@@ -143,74 +143,74 @@ in {
       {
         leaf = "windows";
         enabled = true;
-        speed = 1.8;
+        speed = 2.7;
         bezier = "snappyPop";
         style = "popin 85%";
       }
       {
         leaf = "windowsIn";
         enabled = true;
-        speed = 1.7;
+        speed = 2.55;
         bezier = "snappyPop";
         style = "popin 85%";
       }
       {
         leaf = "windowsOut";
         enabled = true;
-        speed = 1.3;
+        speed = 1.95;
         bezier = "snappyOut";
         style = "popin 90%";
       }
       {
         leaf = "windowsMove";
         enabled = true;
-        speed = 1.7;
+        speed = 2.55;
         bezier = "snappy";
         style = "slide";
       }
       {
         leaf = "layers";
         enabled = true;
-        speed = 1.4;
+        speed = 2.1;
         bezier = "snappyPop";
         style = "popin 92%";
       }
       {
         leaf = "layersIn";
         enabled = true;
-        speed = 1.4;
+        speed = 2.1;
         bezier = "snappyPop";
         style = "popin 92%";
       }
       {
         leaf = "layersOut";
         enabled = true;
-        speed = 1.1;
+        speed = 1.65;
         bezier = "snappyOut";
         style = "fade";
       }
       {
         leaf = "fade";
         enabled = true;
-        speed = 1.5;
+        speed = 2.25;
         bezier = "snappy";
       }
       {
         leaf = "fadeLayers";
         enabled = true;
-        speed = 1.3;
+        speed = 1.95;
         bezier = "snappy";
       }
       {
         leaf = "fadeSwitch";
         enabled = true;
-        speed = 1.2;
+        speed = 1.8;
         bezier = "snappy";
       }
       {
         leaf = "border";
         enabled = true;
-        speed = 1;
+        speed = 1.5;
         bezier = "linear";
       }
       {
@@ -220,14 +220,14 @@ in {
       {
         leaf = "workspaces";
         enabled = true;
-        speed = 2.1;
+        speed = 3.15;
         bezier = "snappy";
         style = "slidevert";
       }
       {
         leaf = "specialWorkspace";
         enabled = true;
-        speed = 1.8;
+        speed = 2.7;
         bezier = "snappy";
         style = "slidefadevert -20%";
       }
