@@ -1,0 +1,64 @@
+id = "nixdots/keybinds"
+name = "Hyprland Keybindings"
+version = "1.0.0"
+plugin_api = 32
+author = "nixdots"
+license = "MIT"
+dependencies = []
+tags = ["hyprland", "keybinds", "cheatsheet"]
+icon = "keyboard"
+description = "Curated searchable Hyprland and hyprswhkd keybinding dashboard."
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 1140
+height = 680
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = true
+capture_keys = ["Tab", "Shift+Tab"]
+
+[[launcher_provider]]
+id = "launcher"
+entry = "launcher.luau"
+prefix = "keys"
+glyph = "keyboard"
+include_in_global_search = false
+
+  [[launcher_provider.category]]
+  label = "WM"
+  glyph = "app-window"
+
+  [[launcher_provider.category]]
+  label = "Nav"
+  glyph = "arrows-move"
+
+  [[launcher_provider.category]]
+  label = "WS"
+  glyph = "layout-board"
+
+  [[launcher_provider.category]]
+  label = "Papyrus"
+  glyph = "columns"
+
+  [[launcher_provider.category]]
+  label = "Layout"
+  glyph = "layout-columns"
+
+  [[launcher_provider.category]]
+  label = "Marks"
+  glyph = "bookmark"
+
+  [[launcher_provider.category]]
+  label = "Groups"
+  glyph = "folders"
+
+  [[launcher_provider.category]]
+  label = "Apps"
+  glyph = "rocket"
+
+  [[launcher_provider.category]]
+  label = "System"
+  glyph = "adjustments"

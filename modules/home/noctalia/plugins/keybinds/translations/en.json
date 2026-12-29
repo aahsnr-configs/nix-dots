@@ -1,0 +1,15 @@
+{
+  "panel": {
+    "title": "Hyprland Keybindings",
+    "search_placeholder": "Search keys, chords, categories, or actions…",
+    "empty": "No keybindings match your filter.",
+    "load_error": "Failed to load bindings.json.",
+    "copied": "Copied Shortcut"
+  },
+  "launcher": {
+    "no_matches": "No matching keybindings",
+    "try_different": "Try a key name, action, source, or category",
+    "load_error": "Keybindings unavailable",
+    "load_error_hint": "Could not load bindings.json"
+  }
+}

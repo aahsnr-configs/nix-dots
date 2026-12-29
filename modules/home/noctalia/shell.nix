@@ -103,6 +103,7 @@
 
   noctaliaFont = config.stylix.fonts.sansSerif.name;
   wallpaperDir = "${config.home.homeDirectory}/Pictures/Wallpapers";
+  localPlugins = pkgs.callPackage ./plugins/keybinds {};
 
   pinnedApps =
     [
@@ -723,7 +724,8 @@ in {
         };
       };
 
-      # Pin official plugins via flake.lock while retaining the community git source.
+      # Pin official plugins via flake.lock, bundle local custom plugins from the store,
+      # and retain the community git source.
       plugins = {
         auto_update = "none";
         enabled = [
@@ -732,12 +734,19 @@ in {
           "noctalia/screen_recorder"
           "noctalia/timer"
           "noctalia/bitwarden"
+          "nixdots/keybinds"
         ];
         source = [
           {
             name = "official";
             kind = "path";
             location = "${inputs.noctalia-plugins}";
+            enabled = true;
+          }
+          {
+            name = "local";
+            kind = "path";
+            location = "${localPlugins}";
             enabled = true;
           }
           {
