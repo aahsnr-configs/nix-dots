@@ -1,6 +1,6 @@
 # Hyprland monitor layout configuration.
 # Plain-English summary:
-# - On `aevora`, pins HDMI-A-5 to 4K 60Hz at 2x HiDPI scaling.
+# - On `aevora`, pins HDMI-A-1 to 4K 60Hz at 2x HiDPI scaling.
 # - On `zephyrus`, pins eDP-1 to 1440p with auto scaling.
 # - Any other monitor automatically uses its preferred resolution and auto scaling.
 {

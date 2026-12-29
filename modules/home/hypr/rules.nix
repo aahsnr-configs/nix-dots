@@ -25,14 +25,14 @@
       match.class = "^(kitty-dropterm)$";
       size = "70% 70%";
       float = true;
-      animation = "slidein";
+      animation = "slide top";
     }
     {
       name = "yazi_floating";
       match.class = "^(pypr-yazi)$";
       size = "80% 80%";
       float = true;
-      animation = "slidein";
+      animation = "slide bottom";
     }
     # Broad Noctalia window rule comes BEFORE the more specific Noctalia Settings rule below.
     {
@@ -142,34 +142,34 @@
       center = true;
     }
     {
-      match.title = "(Select|Open)( a)? (File|Folder)(s)?";
+      match.title = "^(Select|Open)( a)? (File|Folder)(s)?$";
       float = true;
     }
     {
-      match.title = "File (Operation|Upload)( Progress)?";
+      match.title = "^File (Operation|Upload)( Progress)?$";
       float = true;
     }
     {
-      match.title = ".* Properties";
+      match.title = "^.+ Properties$";
       float = true;
     }
     {
-      match.title = "Export Image as PNG";
+      match.title = "^Export Image as PNG$";
       float = true;
     }
     {
-      match.title = "Save As";
+      match.title = "^Save As$";
       float = true;
     }
     {
-      match.title = "Library";
+      match.title = "^Library$";
       float = true;
     }
     {
       name = "Picture-in-Picture";
       match.title = "^(Picture-in-Picture)$";
       float = true;
-      move = "72% 7%";
+      move = "(monitor_w*0.68) (monitor_h*0.07)";
       opacity = "0.95 0.75";
       pin = true;
       keep_aspect_ratio = true;
@@ -239,6 +239,7 @@ in {
       {
         name = "noctalia";
         match.namespace = "^noctalia-(bar-.+|notification|dock|panel|attached-panel|osd|window-switcher|plugin:.+|desktop-widget-.+)$";
+        # Noctalia handles its own QML panel/popup animations; skip compositor layer animations.
         no_anim = true;
         ignore_alpha = 0.2;
         blur = true;

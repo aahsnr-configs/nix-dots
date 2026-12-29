@@ -1,21 +1,16 @@
-# Commands launched automatically when Hyprland starts.
+# Hyprland session startup environment wiring and cursor initialization.
 # Plain-English summary:
-# - Starts `pypr` (Pyprland daemon for drop-down scratchpads, zoom, and expose).
-# - Noctalia, udiskie, and portals are started as systemd user services instead of here.
+# - Exports all Hyprland session environment variables (`HYPRLAND_INSTANCE_SIGNATURE`, Wayland, cursor, Qt vars)
+#   to `systemd --user` before `hyprland-session.target` starts `pyprland`, Noctalia, udiskie, and portals.
+# - Applies Stylix cursor theme/size on startup because `greetd` + `noctalia-greeter` starts Hyprland directly.
 {
   config,
   lib,
-  pkgs,
   ...
 }: let
   inherit (import ./vars.nix {inherit lib;}) inline lua;
-  inherit (pkgs) pyprland;
-  commands = [
-    "hyprctl setcursor ${config.stylix.cursor.name} ${toString config.stylix.cursor.size}"
-    (lib.getExe' pyprland "pypr")
-  ];
+  setCursorCmd = "hyprctl setcursor ${config.stylix.cursor.name} ${toString config.stylix.cursor.size}";
 in {
-  # Home Manager handles D-Bus, the session target, Noctalia, and udiskie.
   wayland.windowManager.hyprland = {
     systemd.variables = ["--all"];
     settings.on = [
@@ -24,7 +19,7 @@ in {
           "hyprland.start"
           (inline ''
             function()
-              ${lib.concatMapStringsSep "\n  " (command: "hl.exec_cmd(${lua command})") commands}
+              hl.exec_cmd(${lua setCursorCmd})
             end
           '')
         ];

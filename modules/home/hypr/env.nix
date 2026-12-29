@@ -1,6 +1,8 @@
-# Hyprland session environment variables (Wayland toolkit defaults, Stylix cursor, NVIDIA vars).
+# Hyprland session environment variables (Wayland toolkit defaults, Stylix cursor, Qt theme, GPU vars).
 # Plain-English summary:
 # - Forces GTK, Qt, SDL, Clutter, and Electron apps onto native Wayland when available.
+# - Sets Stylix cursor and Qt platform theme explicitly because `greetd` + `noctalia-greeter` launches
+#   `start-hyprland` directly without a login shell (so `hm-session-vars.sh` is not pre-sourced).
 # - Sets NVIDIA primary-GPU Wayland env vars ONLY on desktop (`aevora`), skipping laptop PRIME (`zephyrus`).
 {
   config,
@@ -31,7 +33,6 @@ in {
         (env "XDG_SESSION_TYPE" "wayland")
         (env "XDG_SESSION_DESKTOP" "Hyprland")
         (env "XDG_CURRENT_DESKTOP" "Hyprland")
-        (env "QT_AUTO_SCREEN_SCALE_FACTOR" "1")
         (env "QT_QPA_PLATFORMTHEME" "qt5ct")
         (env "QT_WAYLAND_DISABLE_WINDOWDECORATION" "1")
         (env "ELECTRON_OZONE_PLATFORM_HINT" "auto")
@@ -42,9 +43,7 @@ in {
         (env "XCURSOR_SIZE" cursorSize)
       ]
       ++ lib.optionals isNvidiaPrimary [
-        (env "GBM_BACKEND" "nvidia-drm")
         (env "__GLX_VENDOR_LIBRARY_NAME" "nvidia")
-        (env "__GL_VRR_ALLOWED" "1")
         (env "LIBVA_DRIVER_NAME" "nvidia")
       ]
       ++ lib.optionals isHybridOptimus [

@@ -1,15 +1,18 @@
-# Pyprland plugin config (drop-down scratchpads, window expose, zoom magnify).
+# Pyprland plugin config (drop-down scratchpads, window expose, zoom magnify) and systemd user service.
 # Plain-English summary:
 # - `Super+P` -> `T` / `N` / `Y` toggles drop-down Kitty, Luciole, or Yazi overlays that auto-hide on unfocus.
 # - `Super+Ctrl+B` triggers window expose; `Super+Z` zooms the screen.
-{pkgs, ...}: let
+# - Managed as a restartable systemd user service bound to `hyprland-session.target`.
+{
+  lib,
+  pkgs,
+  ...
+}: let
   config = {
     pyprland.plugins = [
       "expose"
       "scratchpads"
       "magnify"
-      "layout_center"
-      "toggle_special"
     ];
 
     expose.include_special = false;
@@ -42,16 +45,22 @@
         unfocus = "hide";
       };
     };
-
-    layout_center = {
-      margin = 60;
-      offset = [0 30];
-      next = "movefocus r";
-      prev = "movefocus l";
-      next2 = "movefocus d";
-      prev2 = "movefocus u";
-    };
   };
 in {
   xdg.configFile."pypr/config.toml".source = (pkgs.formats.toml {}).generate "pypr-config.toml" config;
+
+  systemd.user.services.pyprland = {
+    Unit = {
+      Description = "Pyprland Hyprland plugin daemon";
+      PartOf = ["hyprland-session.target"];
+      After = ["hyprland-session.target"];
+      ConditionEnvironment = "HYPRLAND_INSTANCE_SIGNATURE";
+    };
+    Service = {
+      ExecStart = lib.getExe' pkgs.pyprland "pypr";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+    Install.WantedBy = ["hyprland-session.target"];
+  };
 }

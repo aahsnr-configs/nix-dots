@@ -1,9 +1,15 @@
 # Hyprland visual look, animations, keyboard/mouse input, and tiling layout defaults.
 # Plain-English summary:
-# - Remaps Caps Lock to Ctrl (`ctrl:nocaps`), sets flat mouse acceleration, enables VRR for fullscreen (`vrr = 2`),
-#   and uses `lua:leftscroll` scrolling columns by default (with hy3/master/monocle per workspace).
-{config, ...}: let
+# - Remaps Caps Lock to Ctrl (`ctrl:nocaps`), sets snappy key repeat (`260ms` / `40/s`) and flat mouse acceleration,
+#   enables VRR for fullscreen (`vrr = 2`) and auto game direct scanout (`direct_scanout = 2`),
+#   and uses `papyrus` by default (with `papyrus-tree`, `lua:leftscroll`, `master`, and `monocle` available per workspace).
+{
+  config,
+  lib,
+  ...
+}: let
   colors = config.lib.stylix.colors;
+  inherit (import ./vars.nix {inherit lib;}) inline;
 in {
   wayland.windowManager.hyprland.settings = {
     config = {
@@ -14,7 +20,7 @@ in {
         # Match Pyprland scratchpads (which set `group deny`) to normal active/inactive borders.
         "col.nogroup_border_active" = "rgb(${colors.base0D})";
         "col.nogroup_border" = "rgb(${colors.base03})";
-        layout = "lua:leftscroll";
+        layout = "papyrus";
         resize_on_border = true;
         snap.enabled = true;
       };
@@ -32,25 +38,28 @@ in {
         };
         blur = {
           enabled = true;
-          size = 8;
-          passes = 4;
+          size = 7;
+          passes = 3;
           new_optimizations = true;
           ignore_opacity = true;
           xray = false;
-          special = true;
+          special = false;
           vibrancy = 0.2;
-          popups = true;
+          popups = false;
         };
       };
       animations.enabled = true;
       input = {
         kb_layout = "us";
         kb_options = "ctrl:nocaps";
+        repeat_delay = 260;
+        repeat_rate = 40;
         follow_mouse = 1;
         accel_profile = "flat";
         numlock_by_default = true;
         touchpad.natural_scroll = true;
       };
+      binds.scroll_event_delay = 120;
       gestures = {
         workspace_swipe_create_new = true;
         workspace_swipe_forever = false;
@@ -62,14 +71,17 @@ in {
       };
       master.new_status = "master";
       scrolling = {
-        column_width = 0.40;
+        column_width = 0.43;
         follow_min_visible = 0.33;
         fullscreen_on_one_column = false;
         focus_fit_method = 1;
         direction = "right";
       };
+      render.direct_scanout = 2;
       misc = {
         vrr = 2;
+        animate_manual_resizes = false;
+        animate_mouse_windowdragging = false;
         disable_hyprland_logo = true;
         force_default_wallpaper = 0;
         middle_click_paste = false;
@@ -80,36 +92,36 @@ in {
       };
       xwayland.force_zero_scaling = true;
       debug = {
-        disable_logs = false;
-        enable_stdout_logs = true;
+        disable_logs = true;
+        enable_stdout_logs = false;
       };
     };
 
     curve = [
       {
         _args = [
-          "wind"
+          "snappy"
           {
             type = "bezier";
-            points = [[0.05 0.9] [0.1 1.05]];
+            points = [[0.12 0.96] [0.22 1.0]];
           }
         ];
       }
       {
         _args = [
-          "winIn"
+          "snappyPop"
           {
             type = "bezier";
-            points = [[0.1 1.1] [0.1 1.1]];
+            points = [[0.08 0.92] [0.18 1.0]];
           }
         ];
       }
       {
         _args = [
-          "winOut"
+          "snappyOut"
           {
             type = "bezier";
-            points = [[0.3 (-0.3)] [0 1]];
+            points = [[0.2 0.85] [0.35 1.0]];
           }
         ];
       }
@@ -128,30 +140,69 @@ in {
       {
         leaf = "windows";
         enabled = true;
-        speed = 2.5;
-        bezier = "wind";
-        style = "popin";
+        speed = 1.8;
+        bezier = "snappyPop";
+        style = "popin 85%";
       }
       {
         leaf = "windowsIn";
         enabled = true;
-        speed = 2.5;
-        bezier = "winIn";
-        style = "popin";
+        speed = 1.7;
+        bezier = "snappyPop";
+        style = "popin 85%";
       }
       {
         leaf = "windowsOut";
         enabled = true;
-        speed = 2;
-        bezier = "winOut";
-        style = "popin";
+        speed = 1.3;
+        bezier = "snappyOut";
+        style = "popin 90%";
       }
       {
         leaf = "windowsMove";
         enabled = true;
-        speed = 2.5;
-        bezier = "wind";
+        speed = 1.7;
+        bezier = "snappy";
         style = "slide";
+      }
+      {
+        leaf = "layers";
+        enabled = true;
+        speed = 1.4;
+        bezier = "snappyPop";
+        style = "popin 92%";
+      }
+      {
+        leaf = "layersIn";
+        enabled = true;
+        speed = 1.4;
+        bezier = "snappyPop";
+        style = "popin 92%";
+      }
+      {
+        leaf = "layersOut";
+        enabled = true;
+        speed = 1.1;
+        bezier = "snappyOut";
+        style = "fade";
+      }
+      {
+        leaf = "fade";
+        enabled = true;
+        speed = 1.5;
+        bezier = "snappy";
+      }
+      {
+        leaf = "fadeLayers";
+        enabled = true;
+        speed = 1.3;
+        bezier = "snappy";
+      }
+      {
+        leaf = "fadeSwitch";
+        enabled = true;
+        speed = 1.2;
+        bezier = "snappy";
       }
       {
         leaf = "border";
@@ -162,30 +213,41 @@ in {
       {
         leaf = "borderangle";
         enabled = true;
-        speed = 20;
+        speed = 15;
         bezier = "liner";
         style = "once";
       }
       {
-        leaf = "fade";
-        enabled = true;
-        speed = 2.5;
-        bezier = "default";
-      }
-      {
         leaf = "workspaces";
         enabled = true;
-        speed = 3;
-        bezier = "wind";
+        speed = 2.1;
+        bezier = "snappy";
         style = "slidevert";
+      }
+      {
+        leaf = "specialWorkspace";
+        enabled = true;
+        speed = 1.8;
+        bezier = "snappy";
+        style = "slidefadevert -20%";
       }
     ];
 
     gesture = [
       {
         fingers = 3;
-        direction = "horizontal";
+        direction = "vertical";
         action = "workspace";
+      }
+      {
+        fingers = 3;
+        direction = "left";
+        action = inline ''function() unified_dispatch.dispatch("focus", "r") end'';
+      }
+      {
+        fingers = 3;
+        direction = "right";
+        action = inline ''function() unified_dispatch.dispatch("focus", "l") end'';
       }
     ];
   };
