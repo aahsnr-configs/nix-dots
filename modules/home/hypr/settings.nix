@@ -2,7 +2,7 @@
 # Plain-English summary:
 # - Remaps Caps Lock to Ctrl (`ctrl:nocaps`), sets snappy key repeat (`260ms` / `40/s`) and flat mouse acceleration,
 #   enables VRR for fullscreen (`vrr = 2`) and auto game direct scanout (`direct_scanout = 2`),
-#   and uses `papyrus` by default (with `papyrus-tree`, `lua:leftscroll`, `master`, and `monocle` available per workspace).
+#   and uses `papyrus` by default (with `papyrus-tree`, `leftscroll`, `master`, and `monocle` available per workspace).
 {
   config,
   lib,

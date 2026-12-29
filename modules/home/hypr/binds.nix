@@ -32,11 +32,11 @@
   });
   commandLauncher = lib.getExe (pkgs.writeShellApplication {
     name = "hypr-command-launcher";
-    runtimeInputs = [config.programs.noctalia.package pkgs.bash];
+    runtimeInputs = [config.programs.noctalia.package pkgs.bash pkgs.runapp];
     text = ''
       command=$(noctalia dmenu --prompt "Run command" </dev/null) || exit 0
       [[ -n "$command" ]] || exit 0
-      exec bash -lc "$command"
+      exec runapp --slice=app.slice -- bash -lc "$command"
     '';
   });
   # Uses system `hyprctl` from the active Hyprland session PATH to avoid pulling Hyprland into this wrapper closure.
@@ -60,11 +60,14 @@
   });
   bindWith = key: action: options: {_args = [key action (inline (lua options))];};
   exec = command: inline "hl.dsp.exec_cmd(${lua command})";
+  # Launch Hyprland-bound apps in isolated transient systemd units under built-in `app.slice`
+  # (no UWSM `app-graphical.slice` needed); Noctalia dock/launcher use native Noctalia systemd launching.
+  runApp = command: exec "${lib.getExe pkgs.runapp} --slice=app.slice -- ${command}";
   callback = body: inline "function() ${body} end";
   papyrusCmd = cmd: callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); if ws and (ws.tiled_layout == "papyrus" or ws.tiled_layout == "papyrus-tree") then hl.dispatch(hl.dsp.layout(${lua cmd})) end'';
   papyrusScrollCmd = cmd: callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); if ws and ws.tiled_layout == "papyrus" then hl.dispatch(hl.dsp.layout(${lua cmd})) end'';
   papyrusPlugin = fn: args: callback ''if hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.${fn} then hl.plugin.papyrus.${fn}(${args}) end'';
-  toggleWorkspaceLayout = callback ''local sp = hl.get_active_special_workspace(); if sp then return end; local ws = hl.get_active_workspace(); if not ws or ws.id == nil or ws.special then return end; local nxt = (ws.tiled_layout == "papyrus") and "papyrus-tree" or ((ws.tiled_layout == "papyrus-tree") and "lua:leftscroll" or "papyrus"); hl.workspace_rule({ workspace = tostring(ws.id), layout = nxt }); if hl.notification and hl.notification.create then hl.notification.create({ text = "Workspace " .. tostring(ws.id) .. " -> " .. nxt, timeout = 1500, icon = "info" }) end'';
+  toggleWorkspaceLayout = callback ''local sp = hl.get_active_special_workspace(); if sp then return end; local ws = hl.get_active_workspace(); if not ws or ws.id == nil or ws.special then return end; local nxt = (ws.tiled_layout == "papyrus") and "papyrus-tree" or ((ws.tiled_layout == "papyrus-tree") and "leftscroll" or "papyrus"); hl.workspace_rule({ workspace = tostring(ws.id), layout = nxt }); if hl.notification and hl.notification.create then hl.notification.create({ text = "Workspace " .. tostring(ws.id) .. " -> " .. nxt, timeout = 1500, icon = "info" }) end'';
   nav = action: direction: inline "function() unified_dispatch.dispatch(${lua action}, ${lua direction}) end";
   submap = key: name: entries: {
     bind = bind "${mainMod} + ${key}" (inline "hl.dsp.submap(${lua name})");
@@ -106,15 +109,15 @@
       }
       {
         key = "B";
-        action = exec browser;
+        action = runApp browser;
       }
       {
         key = "F";
-        action = exec guiFileManager;
+        action = runApp guiFileManager;
       }
       {
         key = "E";
-        action = exec editor;
+        action = runApp editor;
       }
       {
         key = "catchall";
@@ -128,19 +131,19 @@
       }
       {
         key = "Y";
-        action = exec "${terminal} -e yazi";
+        action = runApp "${terminal} -e yazi";
       }
       {
         key = "B";
-        action = exec "${terminal} -e btop";
+        action = runApp "${terminal} -e btop";
       }
       {
         key = "E";
-        action = exec "${terminal} -e nvim";
+        action = runApp "${terminal} -e nvim";
       }
       {
         key = "H";
-        action = exec "${terminal} -e herdr";
+        action = runApp "${terminal} -e herdr";
       }
       {
         key = "catchall";
@@ -561,7 +564,7 @@ in {
     [
       (bind "${mainMod} + D" (exec "${ipc} panel-toggle launcher"))
       (bind "${mainMod} + X" (exec "${ipc} panel-toggle session"))
-      (bind "${mainMod} + Return" (exec terminal))
+      (bind "${mainMod} + Return" (runApp terminal))
       (bind "${mainMod} + Q" (inline "hl.dsp.window.close()"))
       (bind "${mainMod} + Space" (inline "hl.dsp.window.float({ action = \"toggle\" })"))
       (bind "${mainMod} + SHIFT + Space" (inline "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\" })"))
@@ -576,21 +579,21 @@ in {
       (bind "${mainMod} + SHIFT + Z" (exec "${pypr} zoom"))
       (bind "${mainMod} + BackSpace" (inline "hl.dsp.window.pseudo({ action = \"toggle\" })"))
       (bind "${mainMod} + slash" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); if ws and ws.tiled_layout == "dwindle" then hl.dispatch(hl.dsp.layout("togglesplit")) end''))
-      (bind "${mainMod} + C" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" or l == "lua:leftscroll" or l == "scrolling" then hl.dispatch(hl.dsp.layout("consume_or_expel")) end''))
-      (bind "${mainMod} + SHIFT + C" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" then hl.dispatch(hl.dsp.layout("align cycle")) elseif l == "lua:leftscroll" or l == "scrolling" then hl.dispatch(hl.dsp.layout("center")) end''))
-      (bind "${mainMod} + R" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" then hl.dispatch(hl.dsp.layout("cycle_size h next")) elseif l == "scrolling" then hl.dispatch(hl.dsp.layout("colresize +conf")) elseif l == "lua:leftscroll" then hl.dispatch(hl.dsp.layout("resize +conf")) end''))
-      (bind "${mainMod} + ALT + R" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" then hl.dispatch(hl.dsp.layout("cycle_size v next")) elseif l == "scrolling" then hl.dispatch(hl.dsp.layout("colresize -conf")) elseif l == "lua:leftscroll" then hl.dispatch(hl.dsp.layout("resize -conf")) end''))
+      (bind "${mainMod} + C" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" or l == "leftscroll" or l == "scrolling" then hl.dispatch(hl.dsp.layout("consume_or_expel")) end''))
+      (bind "${mainMod} + SHIFT + C" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" then hl.dispatch(hl.dsp.layout("align cycle")) elseif l == "leftscroll" or l == "scrolling" then hl.dispatch(hl.dsp.layout("center")) end''))
+      (bind "${mainMod} + R" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" then hl.dispatch(hl.dsp.layout("cycle_size h next")) elseif l == "scrolling" then hl.dispatch(hl.dsp.layout("colresize +conf")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("resize +conf")) end''))
+      (bind "${mainMod} + ALT + R" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" then hl.dispatch(hl.dsp.layout("cycle_size v next")) elseif l == "scrolling" then hl.dispatch(hl.dsp.layout("colresize -conf")) elseif l == "leftscroll" then hl.dispatch(hl.dsp.layout("resize -conf")) end''))
       (bind "${mainMod} + F" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); if ws and ws.tiled_layout == "papyrus" then hl.dispatch(hl.dsp.layout("fit active")) else hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })) end''))
       (bind "${mainMod} + SHIFT + F" (inline "hl.dsp.window.fullscreen({ mode = \"fullscreen\", action = \"toggle\" })"))
       (bind "${mainMod} + V" (papyrusCmd "transpose"))
       (bind "${mainMod} + I" (papyrusScrollCmd "set_mode toggle"))
       (bind "${mainMod} + J" (callback ''if hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.jump then hl.plugin.papyrus.jump("windows") else hl.dispatch(hl.dsp.exec_cmd(${lua fuzzyJumpHelper})) end''))
-      (bind "${mainMod} + Tab" (callback ''if not hl.get_active_special_workspace() then local ws = hl.get_active_workspace(); if ws and (ws.tiled_layout == "papyrus" or ws.tiled_layout == "papyrus-tree") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.overview then hl.plugin.papyrus.overview("toggle"); return end end; hl.dispatch(hl.dsp.exec_cmd("${pypr} expose"))''))
+      (bind "${mainMod} + Tab" (callback ''if not hl.get_active_special_workspace() then local ws = hl.get_active_workspace(); if ws and (ws.tiled_layout == "papyrus" or ws.tiled_layout == "papyrus-tree" or ws.tiled_layout == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.overview then hl.plugin.papyrus.overview("toggle"); return end end; hl.dispatch(hl.dsp.exec_cmd("${pypr} expose"))''))
       (bind "${mainMod} + SHIFT + Tab" (papyrusPlugin "overview_workspaces" ''"toggle"''))
-      (bind "${mainMod} + comma" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" then hl.dispatch(hl.dsp.layout("admit prev")) elseif l == "lua:leftscroll" or l == "scrolling" then hl.dispatch(hl.dsp.layout("consume")) end''))
-      (bind "${mainMod} + period" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" or l == "lua:leftscroll" or l == "scrolling" then hl.dispatch(hl.dsp.layout("expel")) end''))
-      (bind "${mainMod} + SHIFT + comma" (callback ''if hl.get_active_special_workspace() then return end; local ws = hl.get_active_workspace(); if ws and (ws.tiled_layout == "papyrus" or ws.tiled_layout == "papyrus-tree") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", -0.05) end''))
-      (bind "${mainMod} + SHIFT + period" (callback ''if hl.get_active_special_workspace() then return end; local ws = hl.get_active_workspace(); if ws and (ws.tiled_layout == "papyrus" or ws.tiled_layout == "papyrus-tree") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", 0.05) end''))
+      (bind "${mainMod} + comma" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" then hl.dispatch(hl.dsp.layout("admit prev")) elseif l == "leftscroll" or l == "scrolling" then hl.dispatch(hl.dsp.layout("consume")) end''))
+      (bind "${mainMod} + period" (callback ''local ws = hl.get_active_special_workspace() or hl.get_active_workspace(); local l = ws and ws.tiled_layout; if l == "papyrus" or l == "leftscroll" or l == "scrolling" then hl.dispatch(hl.dsp.layout("expel")) end''))
+      (bind "${mainMod} + SHIFT + comma" (callback ''if hl.get_active_special_workspace() then return end; local ws = hl.get_active_workspace(); if ws and (ws.tiled_layout == "papyrus" or ws.tiled_layout == "papyrus-tree" or ws.tiled_layout == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", -0.05) end''))
+      (bind "${mainMod} + SHIFT + period" (callback ''if hl.get_active_special_workspace() then return end; local ws = hl.get_active_workspace(); if ws and (ws.tiled_layout == "papyrus" or ws.tiled_layout == "papyrus-tree" or ws.tiled_layout == "leftscroll") and hl.plugin and hl.plugin.papyrus and hl.plugin.papyrus.scale then hl.plugin.papyrus.scale("incr", 0.05) end''))
       (bind "${mainMod} + ALT + minus" (papyrusPlugin "scale_content" ''"incr", -0.05''))
       (bind "${mainMod} + ALT + equal" (papyrusPlugin "scale_content" ''"incr", 0.05''))
       (bind "${mainMod} + ALT + 0" (papyrusPlugin "scale_content" ''"reset"''))

@@ -14,7 +14,6 @@ in {
     ./autostart.nix
     ./binds.nix
     ./env.nix
-    ./leftscroll.nix
     ./monitor.nix
     ./plugins.nix
     ./pyprland.nix
@@ -26,6 +25,7 @@ in {
 
   home.packages = [
     pkgs.pyprland
+    pkgs.runapp
   ];
 
   gtk = {
@@ -116,7 +116,6 @@ in {
     systemd.enable = true;
 
     importantPrefixes = [
-      "layout.register"
       "env"
       "monitor"
       "config"

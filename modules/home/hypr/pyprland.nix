@@ -2,12 +2,15 @@
 # Plain-English summary:
 # - `Super+P` -> `T` / `N` / `Y` toggles drop-down Kitty, Luciole, or Yazi overlays that auto-hide on unfocus.
 # - `Super+Ctrl+B` triggers window expose; `Super+Z` zooms the screen.
-# - Managed as a restartable systemd user service bound to `hyprland-session.target`.
+# - Scratchpads launch via `exec runapp --scope --slice=app.slice --` so they detach from `pyprland.service`'s
+#   cgroup (surviving restarts) while preserving the exact spawned PID for Pyprland's `process_tracking`.
 {
   lib,
   pkgs,
   ...
 }: let
+  runappBin = lib.getExe pkgs.runapp;
+  runappScope = cmd: "exec ${runappBin} --scope --slice=app.slice -- ${cmd}";
   config = {
     pyprland.plugins = [
       "expose"
@@ -19,7 +22,7 @@
 
     scratchpads = {
       term = {
-        command = "kitty --class kitty-dropterm";
+        command = runappScope "kitty --class kitty-dropterm";
         class = "kitty-dropterm";
         size = "70% 70%";
         margin = 50;
@@ -27,7 +30,7 @@
         unfocus = "hide";
       };
       tuifm = {
-        command = "luciole";
+        command = runappScope "luciole";
         # Omit `class` and track by spawned PID (`process_tracking = true`, default) with `lazy = true`
         # so Pyprland does not inject a global `dev.noctalia.luciole` windowrule hijacking regular windows.
         lazy = true;
@@ -37,7 +40,7 @@
         unfocus = "hide";
       };
       yazi = {
-        command = "kitty --class pypr-yazi -e yazi";
+        command = runappScope "kitty --class pypr-yazi -e yazi";
         class = "pypr-yazi";
         size = "80% 80%";
         margin = 50;
@@ -45,6 +48,17 @@
         unfocus = "hide";
       };
     };
+  };
+  cleanupStaleSock = pkgs.writeShellApplication {
+    name = "pypr-cleanup-stale-sock";
+    runtimeInputs = [pkgs.coreutils];
+    text = ''
+      his="''${HYPRLAND_INSTANCE_SIGNATURE:-}"
+      rt="''${XDG_RUNTIME_DIR:-}"
+      if [[ -n "$his" && -n "$rt" ]]; then
+        rm -f "$rt/hypr/$his/.pyprland.sock"
+      fi
+    '';
   };
 in {
   xdg.configFile."pypr/config.toml".source = (pkgs.formats.toml {}).generate "pypr-config.toml" config;
@@ -57,6 +71,7 @@ in {
       ConditionEnvironment = "HYPRLAND_INSTANCE_SIGNATURE";
     };
     Service = {
+      ExecStartPre = lib.getExe cleanupStaleSock;
       ExecStart = lib.getExe' pkgs.pyprland "pypr";
       Restart = "on-failure";
       RestartSec = 2;

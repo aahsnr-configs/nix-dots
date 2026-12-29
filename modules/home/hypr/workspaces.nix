@@ -32,7 +32,7 @@
     "7" = "master";
     "8" = "master";
     "9" = "monocle";
-    "10" = "lua:leftscroll";
+    "10" = "leftscroll";
   };
   workspaceBindings =
     (lib.concatMap

@@ -22,8 +22,8 @@
       wrap_focus = false;
       notifications = true;
       padding = 0.04;
-      exit_on_click = false;
-      anim_speed = 14.0;
+      exit_on_click = true;
+      anim_speed = 24.0;
       show_indicators = true;
       jump_labels_keys = "asdfghjklqwertyuiopzxcvbnm";
       jump_font = config.stylix.fonts.sansSerif.name;
@@ -79,6 +79,15 @@
         trigger_height = 200;
         workspaces = "all";
         scrolling_root = false;
+      };
+      leftscroll = {
+        default_width = 0.4;
+        min_width = 0.1;
+        max_width = 1.0;
+        width_step = 0.05;
+        widths = "0.333,0.5,0.667,1.0";
+        wrap_focus = false;
+        fallback_gaps = 4;
       };
     };
   };

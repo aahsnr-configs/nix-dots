@@ -2,7 +2,8 @@
 # Plain-English summary:
 # - Manages the bottom horizontal panel, left auto-hiding dock, desktop clock/weather widgets,
 #   host-aware bento lockscreen, idle timers, nightlight, hot corners, backdrop, and Polkit agent.
-# - Runs via a systemd user service (`systemd.enable = true`) so it restarts automatically if it crashes.
+# - Runs via a systemd user service (`systemd.enable = true`) with `launch_apps_as_systemd_services = true`
+#   so Noctalia auto-restarts on crash/reload while apps launched from its dock/launcher survive in `app.slice`.
 # - Keeps Noctalia's config-file templating limited to Luciole so it never overwrites Home Manager symlinks.
 {
   config,
@@ -753,6 +754,9 @@ in {
         date_format = "%b %d, %Y";
         telemetry_enabled = false;
         setup_wizard_enabled = false;
+        # Launch launcher/dock/taskbar apps as transient systemd user services under app.slice
+        # (native Noctalia systemd-run, not runapp) so restarting noctalia.service never kills open apps.
+        launch_apps_as_systemd_services = true;
         settings_show_advanced = true;
         settings_window_translucent = true;
         show_location = true;
