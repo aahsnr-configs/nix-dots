@@ -6,13 +6,14 @@
   lib,
   pkgs,
   mkNixPak,
+  xdphPkg,
 }: let
   appId = "us.zoom.Zoom";
 
   zoomPkg = pkgs.zoom-us.override {
     targetPkgs = p: [
       p.xdg-desktop-portal
-      p.xdg-desktop-portal-hyprland
+      xdphPkg
     ];
     buildFHSEnv = args:
       pkgs.buildFHSEnv (

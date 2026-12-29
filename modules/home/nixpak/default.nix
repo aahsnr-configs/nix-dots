@@ -20,6 +20,7 @@
   cursorPkg = config.stylix.cursor.package or pkgs.bibata-cursors;
   cursorName = config.stylix.cursor.name or "Bibata-Modern-Ice";
   cursorSize = toString (config.stylix.cursor.size or 24);
+  xdphPkg = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.xdg-desktop-portal-hyprland;
 
   rawMkNixPak = inputs.nixpak.lib.nixpak {
     inherit lib pkgs;
@@ -58,7 +59,7 @@
   };
 
   zoom = import ./apps/zoom.nix {
-    inherit lib pkgs mkNixPak;
+    inherit lib pkgs mkNixPak xdphPkg;
   };
 
   electron = import ./apps/electron.nix {
@@ -141,7 +142,7 @@ in {
         (pkgs.zoom-us.override {
           targetPkgs = p: [
             p.xdg-desktop-portal
-            p.xdg-desktop-portal-hyprland
+            xdphPkg
           ];
         })
         pkgs.ferdium
