@@ -304,7 +304,7 @@
       io.stderr:write("HYPRLAND_LUA_ERROR: expected hypr-command-launcher on 'super + shift + l ; period'\n")
       os.exit(1)
     end
-    if (sx_cmds["super + p ; t"] or "") ~= "pypr toggle term" or (sx_cmds["super + ctrl + b"] or "") ~= "pypr expose" then
+    if (sx_cmds["super + shift + Return"] or "") ~= "pypr-toggle term" or (sx_cmds["super + p ; t"] or "") ~= "pypr-toggle term" or (sx_cmds["super + ctrl + b"] or "") ~= "pypr expose" then
       io.stderr:write("HYPRLAND_LUA_ERROR: expected pypr binds in hyprswhkdrc\n")
       os.exit(1)
     end

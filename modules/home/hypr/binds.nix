@@ -409,7 +409,7 @@ in {
         screenshot -r
 
     super + shift + Return
-        ${pypr} toggle term
+        pypr-toggle term
 
     super + ctrl + b
         ${pypr} expose
@@ -418,7 +418,7 @@ in {
 
     # Scratchpads (super + p ; ...)
     super + p ; {t,n,y}
-        ${pypr} toggle {term,tuifm,yazi}
+        pypr-toggle {term,tuifm,yazi}
 
     # GUI apps (super + g ; ...)
     super + g ; {b,f,e}

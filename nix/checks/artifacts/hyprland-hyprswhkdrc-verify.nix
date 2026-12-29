@@ -98,7 +98,8 @@ in
       jq -e '.hotkeys[] | select(.chain == "super + x" and .command == "noctalia msg panel-toggle session")' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + slash" and .command == "noctalia msg panel-toggle nixdots/keybinds:panel")' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + shift + s" and .command == "screenshot -r")' "$f" >/dev/null
-      jq -e '.hotkeys[] | select(.chain == "super + p ; t" and .command == "pypr toggle term")' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + shift + Return" and .command == "pypr-toggle term")' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + p ; t" and .command == "pypr-toggle term")' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + g ; e" and (.command | contains("emacsclient")))' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + t ; h" and (.command | contains("kitty -e herdr")))' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + shift + l ; period" and (.command | contains("hypr-command-launcher")))' "$f" >/dev/null
