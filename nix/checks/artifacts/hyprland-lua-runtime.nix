@@ -1,7 +1,7 @@
 # Pillar 2: Hyprland Lua syntax (`luac -p`) + Mock `hl.*` Lua VM Runtime Verifier.
 # Executes both aevora's and zephyrus's real generated `hyprland.lua` inside a sandboxed
-# Lua runtime to catch nil-derefs, bad helper calls, broken plugin config blocks (`hy3`,
-# `scrolloverview`), and duplicate keybinds in <1 second.
+# Lua runtime to catch nil-derefs, bad helper calls, broken plugin config blocks (`papyrus` + `papyrus-tree`),
+# duplicate keybinds, and native `papyrus` bind/dispatch wiring in <1 second.
 {
   pkgs,
   aevoraHm,
@@ -30,8 +30,11 @@
       other = 0,
     }
     local seen_binds = {}
+    local bind_callbacks = {}
     local duplicate_binds = {}
     local current_submap = nil
+    local registered_layouts = {}
+    local layout_msgs = {}
 
     local allowed_hl_roots = {
       animation = true,
@@ -56,10 +59,12 @@
       layer_rule = true,
       layout = true,
       monitor = true,
+      notification = true,
       on = true,
       permission = true,
       plugin = true,
       source = true,
+      timer = true,
       unbind = true,
       window_rule = true,
       workspace_rule = true,
@@ -95,10 +100,21 @@
             if key ~= "" then
               local scoped_key = (current_submap ~= nil) and (current_submap .. "::" .. key) or key
               seen_binds[scoped_key] = (seen_binds[scoped_key] or 0) + 1
+              if type(args[2]) == "function" then
+                bind_callbacks[scoped_key] = args[2]
+              end
               if seen_binds[scoped_key] == 2 then
                 table.insert(duplicate_binds, scoped_key)
               end
             end
+          elseif path == "hl.dsp.layout" then
+            table.insert(layout_msgs, tostring(args[1] or ""))
+            counts.other = counts.other + 1
+          elseif path == "hl.layout.register" then
+            if type(args[1]) == "string" and type(args[2]) == "table" then
+              registered_layouts[args[1]] = args[2]
+            end
+            counts.other = counts.other + 1
           elseif path == "hl.plugin.load" then
             counts.plugins = counts.plugins + 1
           elseif path == "hl.config" then
@@ -149,7 +165,7 @@
       os.exit(1)
     end
     if counts.plugins < 1 then
-      io.stderr:write("HYPRLAND_LUA_ERROR: expected >=1 hl.plugin.load() calls (hy3)\n")
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected >=1 hl.plugin.load() call (papyrus)\n")
       os.exit(1)
     end
 
@@ -158,8 +174,232 @@
       os.exit(1)
     end
 
+    local function assert_near(actual, expected, eps, label)
+      if math.abs((actual or -999999) - expected) > (eps or 1.5) then
+        io.stderr:write(string.format(
+          "HYPRLAND_LUA_ASSERT_FAIL (%s): expected %.3f, got %s\n",
+          label, expected, tostring(actual)
+        ))
+        os.exit(1)
+      end
+    end
+
+    -- Verify lua:leftscroll fallback stays intact AND no duplicate Lua papyrus layout exists.
+    if not registered_layouts["leftscroll"] then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected lua:leftscroll fallback layout to be registered\n")
+      os.exit(1)
+    end
+    if registered_layouts["papyrus"] ~= nil then
+      io.stderr:write("HYPRLAND_LUA_ERROR: unexpected lua:papyrus layout (papyrus must be a native C++ plugin layout only)\n")
+      os.exit(1)
+    end
+
+    -- 1. leftscroll fallback sanity check
+    do
+      local leftscrollLayout = registered_layouts["leftscroll"]
+      local placed = {}
+      local targets = {}
+      for _, id in ipairs({ 101, 102 }) do
+        local win = {
+          stable_id = id,
+          address = "0x" .. tostring(id),
+          active = (id == 101),
+          workspace = { id = 10, visible = true, tiled_layout = "lua:leftscroll" },
+        }
+        table.insert(targets, {
+          window = win,
+          place = function(_, box) placed[id] = box end,
+        })
+      end
+      leftscrollLayout.recalculate({ area = { x = 0, y = 0, w = 1920, h = 1080 }, targets = targets })
+      assert_near(placed[101].x, 0, 1.0, "leftscroll col1 x")
+      assert_near(placed[101].w, 768, 1.0, "leftscroll col1 w")
+      assert_near(placed[102].x, 768, 1.0, "leftscroll col2 x")
+    end
+
+    -- 2. End-to-end native `papyrus` plugin & layoutmsg bind wiring verification
+    do
+      local plugin_calls = {}
+      rawset(_G.hl, "plugin", {
+        papyrus = {
+          overview = function(op) table.insert(plugin_calls, "overview:" .. tostring(op)) end,
+          overview_workspaces = function(op) table.insert(plugin_calls, "grid:" .. tostring(op)) end,
+          scale = function(op, v) table.insert(plugin_calls, "scale:" .. tostring(op) .. ":" .. tostring(v)) end,
+          scale_content = function(op, v) table.insert(plugin_calls, "content:" .. tostring(op) .. ":" .. tostring(v)) end,
+          jump = function(mode) table.insert(plugin_calls, "jump:" .. tostring(mode)) end,
+          trail = function(op) table.insert(plugin_calls, "trail:" .. tostring(op)) end,
+          trailmark = function(op) table.insert(plugin_calls, "trailmark:" .. tostring(op)) end,
+          selection = function(op) table.insert(plugin_calls, "selection:" .. tostring(op)) end,
+          space = function(op, slot) table.insert(plugin_calls, "space:" .. tostring(op) .. ":" .. tostring(slot)) end,
+          focus_ring = function(op) table.insert(plugin_calls, "ring:" .. tostring(op)) end,
+          make_group = function(lay) table.insert(plugin_calls, "make_group:" .. tostring(lay)) end,
+          change_group = function(op) table.insert(plugin_calls, "change_group:" .. tostring(op)) end,
+          set_ephemeral = function(v) table.insert(plugin_calls, "set_ephemeral:" .. tostring(v)) end,
+          change_focus = function(op) table.insert(plugin_calls, "change_focus:" .. tostring(op)) end,
+          focus_tab = function(opts) table.insert(plugin_calls, "focus_tab:" .. tostring(type(opts) == "table" and (opts.direction or opts.index) or opts)) end,
+          lock_tab = function(op) table.insert(plugin_calls, "lock_tab:" .. tostring(op)) end,
+          equalize = function(op) table.insert(plugin_calls, "equalize:" .. tostring(op)) end,
+          expand = function(op) table.insert(plugin_calls, "expand:" .. tostring(op)) end,
+          kill_active = function() table.insert(plugin_calls, "kill_active") end,
+          toggle_focus_layer = function() table.insert(plugin_calls, "toggle_focus_layer") end,
+          warp_cursor = function() table.insert(plugin_calls, "warp_cursor") end,
+        },
+      })
+      rawset(_G.hl, "get_active_special_workspace", function() return nil end)
+      rawset(_G.hl, "get_active_workspace", function() return { id = 1, tiled_layout = "papyrus" } end)
+
+      local required_binds = {
+        "SUPER + Tab",
+        "SUPER + SHIFT + Tab",
+        "SUPER + I",
+        "SUPER + J",
+        "SUPER + SHIFT + comma",
+        "SUPER + ALT + minus",
+        "SUPER + ALT + left",
+        "SUPER + ALT + T",
+        "SUPER + ALT + bracketleft",
+        "SUPER + ALT + up",
+        "SUPER + ALT + L",
+        "SUPER + ALT + Q",
+        "SUPER + ALT + Space",
+        "SUPER + left",
+        "SUPER + SHIFT + left",
+        "SUPER + CTRL + left",
+        "papyrus_layout::M",
+        "papyrus_layout::S",
+        "papyrus_bookmarks::M",
+        "papyrus_bookmarks::S",
+        "papyrus_bookmarks::R",
+        "papyrus_bookmarks::J",
+        "papyrus_bookmarks::W",
+        "papyrus_groups::T",
+        "papyrus_groups::H",
+        "papyrus_groups::Q",
+        "papyrus_groups::X",
+        "papyrus_groups::K",
+        "papyrus_groups::1",
+      }
+      for _, k in ipairs(required_binds) do
+        if type(bind_callbacks[k]) ~= "function" then
+          io.stderr:write("HYPRLAND_LUA_ERROR: missing expected Papyrus bind callback '" .. k .. "'\n")
+          os.exit(1)
+        end
+        bind_callbacks[k]()
+      end
+
+      local pc = table.concat(plugin_calls, ",")
+      local lm = table.concat(layout_msgs, ",")
+      local want_plugin = {
+        "overview:toggle",
+        "grid:toggle",
+        "jump:windows",
+        "scale:incr:-0.05",
+        "content:incr:-0.05",
+        "space:save:1",
+        "trailmark:toggle",
+        "selection:toggle",
+        "ring:prev",
+        "jump:trailmark",
+        "jump:workspaces",
+        "change_group:toggletab",
+        "focus_tab:l",
+        "focus_tab:1",
+        "change_focus:raise",
+        "lock_tab:toggle",
+        "kill_active",
+        "toggle_focus_layer",
+        "make_group:tab",
+        "make_group:h",
+        "equalize:group",
+        "expand:expand",
+      }
+      for _, tok in ipairs(want_plugin) do
+        if not pc:find(tok, 1, true) then
+          io.stderr:write("HYPRLAND_LUA_ERROR: expected plugin call '" .. tok .. "' in: " .. pc .. "\n")
+          os.exit(1)
+        end
+      end
+      local want_layout = {
+        "set_mode toggle",
+        "move l nomode",
+        "focus l",
+        "move l",
+        "resize_dir l 0.05",
+        "toggle_size this 1.0 1.0",
+      }
+      for _, tok in ipairs(want_layout) do
+        if not lm:find(tok, 1, true) then
+          io.stderr:write("HYPRLAND_LUA_ERROR: expected layoutmsg '" .. tok .. "' in: " .. lm .. "\n")
+          os.exit(1)
+        end
+      end
+
+      -- Verify `papyrus-tree` workspaces (WS 4-6) independently with fresh call buffers.
+      plugin_calls = {}
+      layout_msgs = {}
+      rawset(_G.hl, "get_active_workspace", function() return { id = 4, tiled_layout = "papyrus-tree" } end)
+      bind_callbacks["SUPER + Tab"]()
+      bind_callbacks["SUPER + V"]()
+      bind_callbacks["SUPER + I"]()
+      bind_callbacks["SUPER + ALT + left"]()
+      bind_callbacks["SUPER + left"]()
+      bind_callbacks["SUPER + SHIFT + left"]()
+      bind_callbacks["SUPER + CTRL + left"]()
+      bind_callbacks["papyrus_layout::M"]()
+      bind_callbacks["papyrus_layout::W"]()
+
+      local pc_tree = table.concat(plugin_calls, ",")
+      local lm_tree = table.concat(layout_msgs, ",")
+      if not pc_tree:find("overview:toggle", 1, true) then
+        io.stderr:write("HYPRLAND_LUA_ERROR: expected papyrus-tree overview:toggle, got: " .. pc_tree .. "\n")
+        os.exit(1)
+      end
+      for _, tok in ipairs({ "transpose", "move l once", "focus l", "move l", "resize_dir l 0.05" }) do
+        if not lm_tree:find(tok, 1, true) then
+          io.stderr:write("HYPRLAND_LUA_ERROR: expected papyrus-tree layoutmsg '" .. tok .. "' in: " .. lm_tree .. "\n")
+          os.exit(1)
+        end
+      end
+      for _, forbidden in ipairs({ "set_mode toggle", "toggle_size this 1.0 1.0" }) do
+        if lm_tree:find(forbidden, 1, true) then
+          io.stderr:write("HYPRLAND_LUA_ERROR: scrolling-only layoutmsg '" .. forbidden .. "' leaked onto papyrus-tree: " .. lm_tree .. "\n")
+          os.exit(1)
+        end
+      end
+
+      -- Verify special workspace open blocks overview/scale plugin calls on underlying workspace.
+      plugin_calls = {}
+      rawset(_G.hl, "get_active_special_workspace", function() return { id = -99, special = true, tiled_layout = "papyrus" } end)
+      bind_callbacks["SUPER + Tab"]()
+      bind_callbacks["SUPER + SHIFT + comma"]()
+      if #plugin_calls ~= 0 then
+        io.stderr:write("HYPRLAND_LUA_ERROR: special workspace should block overview/scale calls, got: " .. table.concat(plugin_calls, ",") .. "\n")
+        os.exit(1)
+      end
+
+      -- Verify `lua:leftscroll` workspace (WS 10) dispatch independently.
+      layout_msgs = {}
+      rawset(_G.hl, "get_active_special_workspace", function() return nil end)
+      rawset(_G.hl, "get_active_workspace", function() return { id = 10, tiled_layout = "lua:leftscroll" } end)
+      bind_callbacks["SUPER + left"]()
+      bind_callbacks["SUPER + C"]()
+      bind_callbacks["SUPER + comma"]()
+      bind_callbacks["SUPER + period"]()
+      local lm_ls = table.concat(layout_msgs, ",")
+      for _, tok in ipairs({ "focus l", "consume_or_expel", "consume", "expel" }) do
+        if not lm_ls:find(tok, 1, true) then
+          io.stderr:write("HYPRLAND_LUA_ERROR: expected lua:leftscroll layoutmsg '" .. tok .. "' in: " .. lm_ls .. "\n")
+          os.exit(1)
+        end
+      end
+
+      rawset(_G.hl, "plugin", nil)
+      rawset(_G.hl, "get_active_special_workspace", nil)
+      rawset(_G.hl, "get_active_workspace", nil)
+    end
+
     print(string.format(
-      '{"status":"HYPRLAND_LUA_RUNTIME_OK","plugins":%d,"binds":%d,"submaps":%d,"submap_binds":%d,"configs":%d,"envs":%d,"monitors":%d,"rules":%d,"hooks":%d,"duplicate_binds":%d}',
+      '{"status":"HYPRLAND_LUA_RUNTIME_OK","plugins":%d,"binds":%d,"submaps":%d,"submap_binds":%d,"configs":%d,"envs":%d,"monitors":%d,"rules":%d,"hooks":%d,"duplicate_binds":%d,"papyrus_wiring":"PASS"}',
       counts.plugins, counts.binds, counts.submaps, counts.submap_binds, counts.configs, counts.envs, counts.monitors, counts.rules, counts.hooks, #duplicate_binds
     ))
   '';
@@ -172,7 +412,7 @@ in
     luac -p "${zephyrusHyprLua}"
     lua "${harness}" "${aevoraHyprLua}" | tee "$TMPDIR/aevora.json"
     lua "${harness}" "${zephyrusHyprLua}" | tee "$TMPDIR/zephyrus.json"
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .submaps > 0 and .submap_binds > 0 and .configs > 0 and .duplicate_binds == 0' "$TMPDIR/aevora.json" >/dev/null
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .submaps > 0 and .submap_binds > 0 and .configs > 0 and .duplicate_binds == 0' "$TMPDIR/zephyrus.json" >/dev/null
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .submaps > 0 and .submap_binds > 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/aevora.json" >/dev/null
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 0 and .submaps > 0 and .submap_binds > 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/zephyrus.json" >/dev/null
     jq -s '{aevora: .[0], zephyrus: .[1]}' "$TMPDIR/aevora.json" "$TMPDIR/zephyrus.json" > "$out"
   ''

@@ -56,6 +56,9 @@ in {
   # --- Pillar 2: Fast Sandboxed Artifact & Policy Compilers ---
   apparmor-fast-parser = apparmorTests.fastParserCheck;
   hyprland-lua-runtime = import ./artifacts/hyprland-lua-runtime.nix {inherit pkgs aevoraHm zephyrusHm;};
+  hyprland-papyrus = pkgs.callPackage ../../modules/home/hypr/papyrus {
+    hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+  };
   systemd-hardening-scores = import ./artifacts/systemd-graph.nix {inherit pkgs aevoraCfg zephyrusCfg;};
   inherit
     (configsAndPolicies)

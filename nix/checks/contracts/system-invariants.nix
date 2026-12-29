@@ -96,9 +96,12 @@
     zephyrusSessionEnvPinsAmdIgpu =
       (zephyrus.environment.sessionVariables.AQ_DRM_DEVICES or "")
       == "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu";
-    zephyrusHyprlandPinsAmdIgpu = lib.hasInfix "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu" (
-      builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hypr/hyprland.lua".text
-    );
+    # Use splitString instead of lib.hasInfix to avoid Nix std::regex stack overflow on large hyprland.lua.
+    zephyrusHyprlandPinsAmdIgpu =
+      builtins.length (lib.splitString "/dev/dri/amd-igpu:/dev/dri/nvidia-dgpu" (
+        builtins.unsafeDiscardStringContext zephyrusHm.xdg.configFile."hypr/hyprland.lua".text
+      ))
+      > 1;
     zephyrusXdgUserDirsClean = !(lib.hasInfix "XDG_XDG_" zephyrusHm.xdg.configFile."user-dirs.dirs".text);
     zephyrusNoOpencodeTuiWarning = !(lib.any (lib.hasInfix "programs.opencode.tui") zephyrusHm.warnings);
     dotNameserversHaveSni = aevora.networking.nameservers != [] && builtins.all (lib.hasInfix "#") aevora.networking.nameservers;
