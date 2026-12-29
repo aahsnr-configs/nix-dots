@@ -257,8 +257,8 @@
       io.stderr:write("HYPRLAND_LUA_ERROR: expected exactly 3 Papyrus submaps in binds.nix, got " .. tostring(counts.submaps) .. "\n")
       os.exit(1)
     end
-    if sx_count ~= 35 then
-      io.stderr:write("HYPRLAND_LUA_ERROR: expected 35 user/launcher/chord hyprswhkd hotkeys, got " .. tostring(sx_count) .. "\n")
+    if sx_count ~= 36 then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected 36 user/launcher/chord hyprswhkd hotkeys, got " .. tostring(sx_count) .. "\n")
       os.exit(1)
     end
 
@@ -282,6 +282,7 @@
     for _, k in ipairs({
       "super + d",
       "super + x",
+      "super + slash",
       "super + shift + l ; v",
       "super + shift + l ; w",
       "super + n ; c",
@@ -292,6 +293,10 @@
         io.stderr:write("HYPRLAND_LUA_ERROR: expected direct Noctalia IPC (no runapp) for hyprswhkd bind '" .. k .. "', got: " .. cmd .. "\n")
         os.exit(1)
       end
+    end
+    if sx_cmds["super + slash"] ~= "noctalia msg panel-toggle nixdots/keybinds:panel" then
+      io.stderr:write("HYPRLAND_LUA_ERROR: expected super + slash to toggle nixdots/keybinds:panel, got: " .. tostring(sx_cmds["super + slash"]) .. "\n")
+      os.exit(1)
     end
     if not (sx_cmds["super + shift + l ; period"] or ""):find("hypr-command-launcher", 1, true) then
       io.stderr:write("HYPRLAND_LUA_ERROR: expected hypr-command-launcher on 'super + shift + l ; period'\n")
@@ -591,7 +596,7 @@ in
 
     lua "${harness}" "${aevoraHyprLua}" "$TMPDIR/aevora-hyprswhkd.lua" | tee "$TMPDIR/aevora.json"
     lua "${harness}" "${zephyrusHyprLua}" "$TMPDIR/zephyrus-hyprswhkd.lua" | tee "$TMPDIR/zephyrus.json"
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 140 and .hyprswhkd_hotkeys == 35 and .hyprswhkd_evals == 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/aevora.json" >/dev/null
-    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 140 and .hyprswhkd_hotkeys == 35 and .hyprswhkd_evals == 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/zephyrus.json" >/dev/null
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 140 and .hyprswhkd_hotkeys == 36 and .hyprswhkd_evals == 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/aevora.json" >/dev/null
+    jq -e '.status == "HYPRLAND_LUA_RUNTIME_OK" and .binds > 140 and .hyprswhkd_hotkeys == 36 and .hyprswhkd_evals == 0 and .configs > 0 and .duplicate_binds == 0 and .papyrus_wiring == "PASS"' "$TMPDIR/zephyrus.json" >/dev/null
     jq -s '{aevora: .[0], zephyrus: .[1]}' "$TMPDIR/aevora.json" "$TMPDIR/zephyrus.json" > "$out"
   ''

@@ -83,17 +83,18 @@ in
     hyprswhkd --check --strict-warnings --dump-json -c "${zephyrusHyprswhkdrc}" > "$TMPDIR/zephyrus.json"
     hyprswhkd --check --strict-warnings --dump-json -c "${parityFixture}" > "$TMPDIR/parity.json"
 
-    jq -e '.errors == 0 and .warnings == 0 and .count == 35' "$TMPDIR/aevora.json" >/dev/null
-    jq -e '.errors == 0 and .warnings == 0 and .count == 35' "$TMPDIR/zephyrus.json" >/dev/null
+    jq -e '.errors == 0 and .warnings == 0 and .count == 36' "$TMPDIR/aevora.json" >/dev/null
+    jq -e '.errors == 0 and .warnings == 0 and .count == 36' "$TMPDIR/zephyrus.json" >/dev/null
     jq -e '.errors == 0 and .warnings == 0 and .count == 48' "$TMPDIR/parity.json" >/dev/null
     jq -e '.hotkeys[] | select(.chain == "super + r : Left" and .sync == true and .command == "echo sync-resize l")' "$TMPDIR/parity.json" >/dev/null
     jq -e '.hotkeys[] | select(.chain == "shift + XF86MonBrightnessDown" and .command == "echo -10")' "$TMPDIR/parity.json" >/dev/null
 
-    # Spot-check the 35 user/launcher/chord bindings in `hyprswhkdrc.nix` and ensure any `hyprctl eval` uses pure fast-path single quotes.
+    # Spot-check the 36 user/launcher/chord bindings in unified `binds.nix` and ensure any `hyprctl eval` uses pure fast-path single quotes.
     for f in "$TMPDIR/aevora.json" "$TMPDIR/zephyrus.json"; do
       jq -e '.hotkeys[] | select(.chain == "super + Return" and (.command | contains("runapp --slice=app.slice -- kitty")))' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + d" and .command == "noctalia msg panel-toggle launcher")' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + x" and .command == "noctalia msg panel-toggle session")' "$f" >/dev/null
+      jq -e '.hotkeys[] | select(.chain == "super + slash" and .command == "noctalia msg panel-toggle nixdots/keybinds:panel")' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + shift + s" and .command == "screenshot -r")' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + p ; t" and .command == "pypr toggle term")' "$f" >/dev/null
       jq -e '.hotkeys[] | select(.chain == "super + g ; e" and (.command | contains("emacsclient")))' "$f" >/dev/null

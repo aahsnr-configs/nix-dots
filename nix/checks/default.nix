@@ -59,6 +59,9 @@ in {
   hyprland-hyprswhkdrc-verify = import ./artifacts/hyprland-hyprswhkdrc-verify.nix {
     inherit inputs pkgs aevoraHm zephyrusHm;
   };
+  noctalia-keybinds-plugin = import ./artifacts/noctalia-keybinds-plugin.nix {
+    inherit pkgs aevoraHm zephyrusHm;
+  };
   hyprland-papyrus = pkgs.callPackage ../../modules/home/hypr/papyrus {
     hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
   };
