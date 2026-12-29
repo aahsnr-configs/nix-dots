@@ -12,11 +12,10 @@
     adw-gtk3
     qt6Packages.qt6ct
     trash-cli
-    bottom
     adwaita-icon-theme
     hicolor-icon-theme
     papirus-icon-theme
-    tasks
+    papers
     (pkgs.callPackage ./zotero.nix {})
   ];
 }
