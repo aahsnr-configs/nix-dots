@@ -96,7 +96,8 @@
       timeout = 3;
       abort_keysym = "Escape";
       mapping_count = -1;
-      locked_keysyms = "XF86AudioRaiseVolume,XF86AudioLowerVolume,XF86AudioMute,XF86AudioMicMute,XF86MonBrightnessUp,XF86MonBrightnessDown";
+      # Lockscreen media/brightness keys live natively in `binds.nix` (`locked = true`).
+      locked_keysyms = "";
       hyprctl_fast_path = true;
       scroll_event_delay_ms = 120;
       notifications = true;

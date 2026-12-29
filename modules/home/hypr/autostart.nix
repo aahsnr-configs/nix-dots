@@ -32,6 +32,12 @@
           systemctl --user restart --no-block "$unit" || true
           continue
         fi
+        if [[ "$unit" == "hyprswhkd.service" && "$state" == "inactive" ]]; then
+          if systemctl --user is-enabled "$unit" >/dev/null 2>&1; then
+            systemctl --user start --no-block "$unit" || true
+          fi
+          continue
+        fi
         pid=$(systemctl --user show -p MainPID --value "$unit" 2>/dev/null || true)
         if [[ -n "$pid" && "$pid" != "0" && -r "/proc/$pid/environ" ]]; then
           unit_his=$(tr '\0' '\n' < "/proc/$pid/environ" | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p' | head -n 1 || true)

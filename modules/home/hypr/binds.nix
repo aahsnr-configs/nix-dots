@@ -1,8 +1,8 @@
-# Hyprland keyboard shortcuts, mouse bindings, media keys, and one-shot chord submaps.
+# Hyprland native WM, Papyrus/Leftscroll layout, pointer, hardware-key, and lid-switch bindings.
 # Plain-English summary:
-# - Uses Super (mainMod) for window navigation, screenshots, scratchpads, and app submaps.
-# - Each submap uses `"reset"` so pressing one key runs the action and immediately returns
-#   to normal keybindings (preventing getting stuck in a submap).
+# - Owns the compositor/WM control plane (63 single-chord binds + all 3 Papyrus submaps = 141 binds,
+#   plus 3 `zephyrus` ACPI lid/monitor hooks).
+# - App, scratchpad, Noctalia, and shell/screenshot launchers live in `hyprswhkdrc.nix` (zero overlap).
 {
   config,
   lib,
@@ -11,16 +11,7 @@
   ...
 }: let
   isZephyrus = osConfig != null && (osConfig.networking.hostName or "") == "zephyrus";
-  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod terminal browser guiFileManager editor ipc pypr zephyrusEdpMode;
-  commandLauncher = lib.getExe (pkgs.writeShellApplication {
-    name = "hypr-command-launcher";
-    runtimeInputs = [config.programs.noctalia.package pkgs.bash pkgs.runapp];
-    text = ''
-      command=$(noctalia dmenu --prompt "Run command" </dev/null) || exit 0
-      [[ -n "$command" ]] || exit 0
-      exec runapp --slice=app.slice -- bash -lc "$command"
-    '';
-  });
+  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod ipc pypr zephyrusEdpMode;
   # Uses system `hyprctl` from the active Hyprland session PATH to avoid pulling Hyprland into this wrapper closure.
   fuzzyJumpHelper = lib.getExe (pkgs.writeShellApplication {
     name = "hypr-papyrus-jump";
@@ -42,9 +33,6 @@
   });
   bindWith = key: action: options: {_args = [key action (inline (lua options))];};
   exec = command: inline "hl.dsp.exec_cmd(${lua command})";
-  # Launch Hyprland-bound apps in isolated transient systemd units under built-in `app.slice`
-  # (no UWSM `app-graphical.slice` needed); Noctalia dock/launcher use native Noctalia systemd launching.
-  runApp = command: exec "${lib.getExe pkgs.runapp} --slice=app.slice -- ${command}";
   callback = body: inline "function() ${body} end";
   papyrusCmd = cmd: callback ''local l = unified_dispatch.active_layout(); if l == "papyrus" or l == "papyrus-tree" then hl.dispatch(hl.dsp.layout(${lua cmd})) end'';
   papyrusScrollCmd = cmd: callback ''if unified_dispatch.active_layout() == "papyrus" then hl.dispatch(hl.dsp.layout(${lua cmd})) end'';
@@ -62,170 +50,6 @@
     };
   };
   submaps = [
-    (submap "P" "scratchpads" [
-      {
-        key = "escape";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-      {
-        key = "T";
-        action = exec "${pypr} toggle term";
-      }
-      {
-        key = "N";
-        action = exec "${pypr} toggle tuifm";
-      }
-      {
-        key = "Y";
-        action = exec "${pypr} toggle yazi";
-      }
-      {
-        key = "catchall";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-    ])
-    (submap "G" "guiapps" [
-      {
-        key = "escape";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-      {
-        key = "B";
-        action = runApp browser;
-      }
-      {
-        key = "F";
-        action = runApp guiFileManager;
-      }
-      {
-        key = "E";
-        action = runApp editor;
-      }
-      {
-        key = "catchall";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-    ])
-    (submap "T" "tuiapps" [
-      {
-        key = "escape";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-      {
-        key = "Y";
-        action = runApp "${terminal} -e yazi";
-      }
-      {
-        key = "B";
-        action = runApp "${terminal} -e btop";
-      }
-      {
-        key = "E";
-        action = runApp "${terminal} -e nvim";
-      }
-      {
-        key = "H";
-        action = runApp "${terminal} -e herdr";
-      }
-      {
-        key = "catchall";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-    ])
-    (submap "SHIFT + L" "noctalia_launchers" [
-      {
-        key = "escape";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-      {
-        key = "V";
-        action = exec "${ipc} panel-toggle clipboard";
-      }
-      {
-        key = "W";
-        action = exec "${ipc} panel-toggle launcher /win";
-      }
-      {
-        key = "period";
-        action = exec commandLauncher;
-      }
-      {
-        key = "SHIFT + period";
-        action = exec "${ipc} panel-toggle launcher /emo";
-      }
-      {
-        key = "catchall";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-    ])
-    (submap "N" "noctalia_core" [
-      {
-        key = "escape";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-      {
-        key = "C";
-        action = exec "${ipc} panel-toggle control-center";
-      }
-      {
-        key = "comma";
-        action = exec "${ipc} settings-toggle";
-      }
-      {
-        key = "A";
-        action = exec "${ipc} panel-toggle control-center calendar";
-      }
-      {
-        key = "I";
-        action = exec "${ipc} panel-toggle control-center system";
-      }
-      {
-        key = "P";
-        action = exec "${ipc} panel-toggle launcher '/pan notes'";
-      }
-      {
-        key = "catchall";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-    ])
-    (submap "M" "noctalia_misc" [
-      {
-        key = "escape";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-      {
-        key = "I";
-        action = exec "${ipc} caffeine-toggle";
-      }
-      {
-        key = "W";
-        action = exec "${ipc} wifi-toggle";
-      }
-      {
-        key = "B";
-        action = exec "${ipc} bluetooth-toggle";
-      }
-      {
-        key = "N";
-        action = exec "${ipc} nightlight-toggle";
-      }
-      {
-        key = "P";
-        action = exec "${ipc} power-cycle";
-      }
-      {
-        key = "K";
-        action = exec "${ipc} session lock";
-      }
-      {
-        key = "X";
-        action = exec "${ipc} session lock-and-suspend";
-      }
-      {
-        key = "catchall";
-        action = inline "hl.dsp.submap(\"reset\")";
-      }
-    ])
     (submap "W" "papyrus_layout" [
       {
         key = "escape";
@@ -544,20 +368,11 @@
 in {
   wayland.windowManager.hyprland.settings.bind =
     [
-      (bind "${mainMod} + D" (exec "${ipc} panel-toggle launcher"))
-      (bind "${mainMod} + X" (exec "${ipc} panel-toggle session"))
-      (bind "${mainMod} + Return" (runApp terminal))
       (bind "${mainMod} + Q" (inline "hl.dsp.window.close()"))
       (bind "${mainMod} + Space" (inline "hl.dsp.window.float({ action = \"toggle\" })"))
       (bind "${mainMod} + SHIFT + Space" (inline "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\" })"))
       (bind "${mainMod} + S" (inline "hl.dsp.workspace.toggle_special(\"special\")"))
       (bind "${mainMod} + SHIFT + R" (inline "hl.dsp.reload_config()"))
-      (bind "ALT + Print" (exec "screenshot -r"))
-      (bind "CTRL + Print" (exec "screenshot -f"))
-      (bind "${mainMod} + Print" (exec "screenshot -w"))
-      (bind "${mainMod} + SHIFT + S" (exec "screenshot -r"))
-      (bind "${mainMod} + SHIFT + Return" (exec "${pypr} toggle term"))
-      (bind "${mainMod} + CTRL + B" (exec "${pypr} expose"))
       (bind "${mainMod} + Z" (callback ''local z = tonumber(hl.get_config("cursor:zoom_factor")) or 1.0; hl.config({ cursor = { zoom_factor = math.min(50.0, z + 0.5) } })''))
       (bind "${mainMod} + SHIFT + Z" (callback ''hl.config({ cursor = { zoom_factor = 1.0 } })''))
       (bind "${mainMod} + BackSpace" (inline "hl.dsp.window.pseudo({ action = \"toggle\" })"))

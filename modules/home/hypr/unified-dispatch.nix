@@ -21,7 +21,7 @@
         end
         return layouts[ws.id] or "papyrus"
       end
-      return {
+      local api = {
         active_layout = active_layout,
         dispatch = function(action, direction)
           if direction ~= "l" and direction ~= "r" and direction ~= "u" and direction ~= "d" then
@@ -71,6 +71,8 @@
           end
         end,
       }
+      _G.unified_dispatch = api
+      return api
     end)()
   '';
 in {

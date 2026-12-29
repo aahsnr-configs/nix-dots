@@ -13,6 +13,7 @@ in {
   imports = [
     ./autostart.nix
     ./binds.nix
+    ./hyprswhkdrc.nix
     ./env.nix
     ./monitor.nix
     ./plugins.nix
