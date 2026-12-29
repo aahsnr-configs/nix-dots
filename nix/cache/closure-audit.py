@@ -14,12 +14,12 @@ import tempfile
 from pathlib import Path
 
 DEFAULT_SUBSTITUTERS = [
-    "https://cache.nixos.org",
+    "https://cache.nixos.org?priority=35",
     "https://install.determinate.systems",
     "https://nix-community.cachix.org",
     "https://nixpkgs-unfree.cachix.org",
     "https://cache.numtide.com?priority=50",
-    "https://cache.lantian.pub/lantian",
+    "https://cache.lantian.pub/lantian?priority=60",
     "https://hyprland.cachix.org",
     "https://noctalia.cachix.org",
 ]

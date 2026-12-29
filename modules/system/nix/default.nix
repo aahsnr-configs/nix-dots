@@ -88,6 +88,10 @@
       keep-going = true;
       download-buffer-size = 524288000;
       log-lines = 50;
+      connect-timeout = 5;
+      stalled-download-timeout = 60;
+      filetransfer-retry-attempts = 3;
+      fallback = true;
       # Avoid stale 30-day positive .narinfo entries against GC'd caches (e.g. niks3 / cache.numtide.com).
       narinfo-cache-positive-ttl = 3600;
       system-features = [
@@ -97,22 +101,26 @@
         "nixos-test"
       ];
       require-sigs = true;
-      # NixOS already includes "https://cache.nixos.org" and its public key by default.
-      substituters = [
-        "https://install.determinate.systems"
+      # Priority order: cache.nixos.org (35) -> Determinate Nix's /etc/nix/nix.conf
+      # `extra-substituters = https://install.determinate.systems/` (39) -> Cachix (41)
+      # -> cache.numtide.com (50) -> self-hosted Attic/nginx cache.lantian.pub (60).
+      # NixOS still supplies `cache.nixos.org-1:...` in trusted-public-keys, and
+      # Determinate Nix supplies `cache.flakehub.com-3..12` in extra-trusted-public-keys.
+      substituters = lib.mkForce [
+        "https://cache.nixos.org?priority=35"
         "https://nix-community.cachix.org"
         "https://nixpkgs-unfree.cachix.org"
-        # Demote below cache.nixos.org (40) and Cachix (41) because cache.numtide.com
-        # advertises Priority 30 and runs niks3 GC that can evict mirrored nixpkgs NARs.
-        "https://cache.numtide.com?priority=50"
-        "https://cache.lantian.pub/lantian"
         "https://hyprland.cachix.org"
         "https://noctalia.cachix.org"
+        # Demote below cache.nixos.org and Cachix because cache.numtide.com
+        # advertises Priority 30 and runs niks3 GC that can evict mirrored nixpkgs NARs.
+        "https://cache.numtide.com?priority=50"
+        # Demote single self-hosted Attic/nginx host (CachyOS kernel only) last.
+        "https://cache.lantian.pub/lantian?priority=60"
       ];
       trusted-public-keys = [
         "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
         "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs="
-        "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
         "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
         "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
         "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="

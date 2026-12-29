@@ -11,7 +11,7 @@ My NixOS and Home Manager flake for two `x86_64-linux` machines (`aevora` and `z
 
 ## What I run
 
-- **Desktop:** Hyprland (`papyrus` unified C++ 2D scrolling + `papyrus-tree` hy3-parity recursive tree/tab/overview plugin, `lua:leftscroll`, `pyprland`) with Noctalia Shell v5, Noctalia Greeter, and Luciole (all tracking upstream git/cachix builds). Frosted glass blur across bar, dock, panels, lockscreen, and greeter; Stylix (`velvet-chrome`) for colors and `JetBrainsMono Nerd Font` across Noctalia.
+- **Desktop:** Hyprland (`papyrus` unified C++ plugin providing 2D scrolling, `papyrus-tree` hy3-parity recursive tree/tab/overview, and Niri-inspired `leftscroll`, plus `pyprland`) with Noctalia Shell v5, Noctalia Greeter, and Luciole (all tracking upstream git/cachix builds). Frosted glass blur across bar, dock, panels, lockscreen, and greeter; Stylix (`velvet-chrome`) for colors and `JetBrainsMono Nerd Font` across Noctalia.
 - **System & storage:** `nix-cachyos-kernel` LTO (`x86_64-v3`), Disko-managed LUKS2/LVM/Btrfs with ephemeral `tmpfs` root via `preservation`, plus Snapper and `beesd`.
 - **Security:** Enforcing AppArmor (`<abi/5.0>`), NixPak for GUI apps, Bubblewrap wrappers for CLI tools, `auditd`, `nftables` + DoT, ClamAV, and `agenix` for secrets.
 - **Dev & VM tools:** `emacs-igc-pgtk` (with `emacs-jupyter`), Nixvim, VS Code, CTAN-pinned TeX Live, Antigravity + OpenCode + pinned skills, QEMU/KVM, and rootless Podman/Distrobox. VirtualBox is left off by default to avoid local rebuilds.
@@ -106,7 +106,7 @@ TMPDIR=/mnt/tmp nixos-install --root /mnt --no-root-passwd --no-channel-copy --n
   --option max-jobs 2 \
   --option cores 4 \
   --option narinfo-cache-positive-ttl 3600 \
-  --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com?priority=50 https://cache.lantian.pub/lantian https://hyprland.cachix.org https://noctalia.cachix.org" \
+  --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com?priority=50 https://cache.lantian.pub/lantian?priority=60 https://hyprland.cachix.org https://noctalia.cachix.org" \
   --option extra-trusted-public-keys "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
 ```
 
@@ -120,7 +120,7 @@ TMPDIR=/mnt/tmp nixos-install --root /mnt --no-root-passwd --no-channel-copy --n
   --option max-jobs 1 \
   --option cores 4 \
   --option narinfo-cache-positive-ttl 3600 \
-  --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com?priority=50 https://cache.lantian.pub/lantian https://hyprland.cachix.org https://noctalia.cachix.org" \
+  --option extra-substituters "https://install.determinate.systems https://nix-community.cachix.org https://nixpkgs-unfree.cachix.org https://cache.numtide.com?priority=50 https://cache.lantian.pub/lantian?priority=60 https://hyprland.cachix.org https://noctalia.cachix.org" \
   --option extra-trusted-public-keys "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nj6rs= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
 ```
 
