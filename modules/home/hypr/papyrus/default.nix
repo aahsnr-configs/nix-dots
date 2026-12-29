@@ -56,6 +56,13 @@ hyprland.stdenv.mkDerivation (
       runHook postCheck
     '';
 
+    postInstall = lib.optionalString buildPlugin ''
+      if readelf -sW "$out/lib/libpapyrus.so" | grep -E 'OBJECT[[:space:]]+LOCAL[[:space:]]+HIDDEN[[:space:]]+[0-9]+[[:space:]]+(_ZGV.*)?(g_pInputManager|g_pSeatManager|g_layoutManager|g_pSessionLockManager|g_pHyprRenderer|g_pFunctionHookSystem|_ZN3Log6loggerE)($|[[:space:]])'; then
+        echo "ERROR: libpapyrus.so internalized Hyprland inline singleton globals as LOCAL HIDDEN (will dereference nullptr at runtime)" >&2
+        exit 1
+      fi
+    '';
+
     meta = {
       description = "Unified native Hyprland 0.57 C++ plugin combining dawsers/scroll (2D scrolling, GPU overview, workspace grid, jump labels, scale_content, trails, selection, spaces), hy3 (recursive split/tab trees, Stylix tab bars, autotiling), and Niri-inspired leftscroll";
       platforms = hyprland.meta.platforms or ["x86_64-linux"];

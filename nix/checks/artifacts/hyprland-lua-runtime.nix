@@ -9,8 +9,10 @@
   aevoraHm,
   zephyrusHm,
 }: let
-  hyprswhkdCli = pkgs.callPackage ../../../modules/home/hypr/hyprswhkd {
-    hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+  system = pkgs.stdenv.hostPlatform.system;
+  hyprlandPkgs = inputs.hyprland.inputs.nixpkgs.legacyPackages.${system};
+  hyprswhkdCli = hyprlandPkgs.callPackage ../../../modules/home/hypr/hyprswhkd {
+    hyprland = inputs.hyprland.packages.${system}.hyprland;
     buildPlugin = false;
     buildProxy = true;
   };

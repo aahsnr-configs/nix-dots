@@ -8,8 +8,11 @@
 }: let
   inherit (pkgs) lib;
   system = pkgs.stdenv.hostPlatform.system;
+  hyprlandPkgs = inputs.hyprland.inputs.nixpkgs.legacyPackages.${system};
   upstreamHyprland = inputs.hyprland.packages.${system}.hyprland;
   upstreamXdph = inputs.hyprland.packages.${system}.xdg-desktop-portal-hyprland;
+  upstreamHyprcursor =
+    (hyprlandPkgs.extend inputs.hyprland.overlays.hyprland-packages).hyprcursor;
   hyprlandOrig = (builtins.fromJSON (builtins.readFile ../../../flake.lock)).nodes.hyprland.original;
   hyprlandRef = hyprlandOrig.ref or "";
   aevora = self.nixosConfigurations.aevora.config;
@@ -313,10 +316,25 @@
       && aevoraHm.wayland.windowManager.hyprland.portalPackage == null
       && zephyrusHm.wayland.windowManager.hyprland.package == null
       && zephyrusHm.wayland.windowManager.hyprland.portalPackage == null
-      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath) aevora.environment.systemPackages)
-      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath) zephyrus.environment.systemPackages)
-      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath) aevoraHm.home.packages)
-      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath) zephyrusHm.home.packages);
+      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath || (p.outPath or "") == pkgs.hyprcursor.outPath) aevora.environment.systemPackages)
+      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath || (p.outPath or "") == pkgs.hyprcursor.outPath) zephyrus.environment.systemPackages)
+      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath || (p.outPath or "") == pkgs.hyprcursor.outPath) aevoraHm.home.packages)
+      && !(lib.any (p: (p.outPath or "") == pkgs.hyprland.outPath || (p.outPath or "") == pkgs.xdg-desktop-portal-hyprland.outPath || (p.outPath or "") == pkgs.hyprcursor.outPath) zephyrusHm.home.packages)
+      && builtins.any (p: (p.outPath or "") == (lib.getDev upstreamHyprcursor).outPath) aevora.stylix.cursor.package.nativeBuildInputs
+      && builtins.any (p: (p.outPath or "") == (lib.getDev upstreamHyprcursor).outPath) zephyrus.stylix.cursor.package.nativeBuildInputs
+      && lib.all (plugin: builtins.any (dep: (dep.outPath or "") == (lib.getDev upstreamHyprland).outPath) (plugin.buildInputs or [])) aevoraHm.wayland.windowManager.hyprland.plugins
+      && lib.all (plugin: builtins.any (dep: (dep.outPath or "") == (lib.getDev upstreamHyprland).outPath) (plugin.buildInputs or [])) zephyrusHm.wayland.windowManager.hyprland.plugins
+      && (
+        let
+          pluginHyprswhkd = builtins.head (builtins.filter (p: (p.pname or "") == "hyprswhkd") aevoraHm.wayland.windowManager.hyprland.plugins);
+          pkgHyprswhkd = builtins.head (builtins.filter (p: (p.pname or "") == "hyprswhkd") aevoraHm.home.packages);
+        in
+          pluginHyprswhkd.outPath == pkgHyprswhkd.outPath
+          && !(
+            pkgs.libxkbcommon.dev.outPath != hyprlandPkgs.libxkbcommon.dev.outPath
+            && builtins.any (dep: (dep.outPath or "") == pkgs.libxkbcommon.dev.outPath) (pluginHyprswhkd.buildInputs or [])
+          )
+      );
   };
 in
   assert lib.assertMsg (builtins.all lib.id (builtins.attrValues checks))

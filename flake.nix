@@ -232,45 +232,46 @@
       '';
     };
     hyprlandPkg = inputs.hyprland.packages.${system}.hyprland;
-    papyrusPkg = pkgs.callPackage ./modules/home/hypr/papyrus {
+    hyprlandPkgs = inputs.hyprland.inputs.nixpkgs.legacyPackages.${system};
+    papyrusPkg = hyprlandPkgs.callPackage ./modules/home/hypr/papyrus {
       hyprland = hyprlandPkg;
     };
-    hyprswhkdPkg = pkgs.callPackage ./modules/home/hypr/hyprswhkd {
+    hyprswhkdPkg = hyprlandPkgs.callPackage ./modules/home/hypr/hyprswhkd {
       hyprland = hyprlandPkg;
     };
     papyrusVisualTestsDir = ./modules/home/hypr/papyrus/tests;
     hyprswhkdTestsDir = ./modules/home/hypr/hyprswhkd/tests;
     testPapyrusVisual = pkgs.writeShellApplication {
       name = "test-papyrus-visual";
-      runtimeInputs = with pkgs; [
-        gcc
-        grim
-        imagemagick
-        pkg-config
-        python3
-        wayland-scanner
+      runtimeInputs = [
+        hyprlandPkgs.gcc
+        pkgs.grim
+        pkgs.imagemagick
+        hyprlandPkgs.pkg-config
+        pkgs.python3
+        hyprlandPkgs.wayland-scanner
       ];
       text = ''
         export PAPYRUS_SO="${papyrusPkg}/lib/libpapyrus.so"
         export PAPYRUS_HYPRLAND_BIN="${hyprlandPkg}/bin/Hyprland"
         export PAPYRUS_HYPRCTL_BIN="${hyprlandPkg}/bin/hyprctl"
-        export PAPYRUS_WAYLAND_PROTOCOLS_DIR="${pkgs.wayland-protocols}/share/wayland-protocols"
-        export PAPYRUS_WAYLAND_SCANNER_BIN="${pkgs.wayland-scanner}/bin/wayland-scanner"
-        export PAPYRUS_GCC_BIN="${pkgs.gcc}/bin/gcc"
-        export PAPYRUS_PKG_CONFIG_BIN="${pkgs.pkg-config}/bin/pkg-config"
+        export PAPYRUS_WAYLAND_PROTOCOLS_DIR="${hyprlandPkgs.wayland-protocols}/share/wayland-protocols"
+        export PAPYRUS_WAYLAND_SCANNER_BIN="${hyprlandPkgs.wayland-scanner}/bin/wayland-scanner"
+        export PAPYRUS_GCC_BIN="${hyprlandPkgs.gcc}/bin/gcc"
+        export PAPYRUS_PKG_CONFIG_BIN="${hyprlandPkgs.pkg-config}/bin/pkg-config"
         export PAPYRUS_GRIM_BIN="${pkgs.grim}/bin/grim"
         export PAPYRUS_MAGICK_BIN="${pkgs.imagemagick}/bin/magick"
-        export PKG_CONFIG_PATH="${pkgs.wayland.dev}/lib/pkgconfig:${pkgs.libdrm.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+        export PKG_CONFIG_PATH="${hyprlandPkgs.wayland.dev}/lib/pkgconfig:${hyprlandPkgs.libdrm.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
         exec python3 "${papyrusVisualTestsDir}/run_headless_visual_tests.py" "$@"
       '';
     };
     testHyprswhkdRuntime = pkgs.writeShellApplication {
       name = "test-hyprswhkd-runtime";
-      runtimeInputs = with pkgs; [
-        gcc
-        pkg-config
-        python3
-        wayland-scanner
+      runtimeInputs = [
+        hyprlandPkgs.gcc
+        hyprlandPkgs.pkg-config
+        pkgs.python3
+        hyprlandPkgs.wayland-scanner
       ];
       text = ''
         export HYPRSWHKD_SO="${hyprswhkdPkg}/lib/libhyprswhkd.so"
@@ -278,12 +279,12 @@
         export PAPYRUS_SO="${papyrusPkg}/lib/libpapyrus.so"
         export HYPRSWHKD_HYPRLAND_BIN="${hyprlandPkg}/bin/Hyprland"
         export HYPRSWHKD_HYPRCTL_BIN="${hyprlandPkg}/bin/hyprctl"
-        export HYPRSWHKD_WAYLAND_PROTOCOLS_DIR="${pkgs.wayland-protocols}/share/wayland-protocols"
-        export HYPRSWHKD_WAYLAND_SCANNER_BIN="${pkgs.wayland-scanner}/bin/wayland-scanner"
-        export HYPRSWHKD_GCC_BIN="${pkgs.gcc}/bin/gcc"
-        export HYPRSWHKD_PKG_CONFIG_BIN="${pkgs.pkg-config}/bin/pkg-config"
-        export XKB_CONFIG_ROOT="${pkgs.xkeyboard_config}/share/X11/xkb"
-        export PKG_CONFIG_PATH="${pkgs.wayland.dev}/lib/pkgconfig:${pkgs.libdrm.dev}/lib/pkgconfig:${pkgs.libxkbcommon.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+        export HYPRSWHKD_WAYLAND_PROTOCOLS_DIR="${hyprlandPkgs.wayland-protocols}/share/wayland-protocols"
+        export HYPRSWHKD_WAYLAND_SCANNER_BIN="${hyprlandPkgs.wayland-scanner}/bin/wayland-scanner"
+        export HYPRSWHKD_GCC_BIN="${hyprlandPkgs.gcc}/bin/gcc"
+        export HYPRSWHKD_PKG_CONFIG_BIN="${hyprlandPkgs.pkg-config}/bin/pkg-config"
+        export XKB_CONFIG_ROOT="${hyprlandPkgs.xkeyboard_config}/share/X11/xkb"
+        export PKG_CONFIG_PATH="${hyprlandPkgs.wayland.dev}/lib/pkgconfig:${hyprlandPkgs.libdrm.dev}/lib/pkgconfig:${hyprlandPkgs.libxkbcommon.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
         exec python3 "${hyprswhkdTestsDir}/run_headless_runtime_tests.py" "$@"
       '';
     };

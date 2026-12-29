@@ -82,8 +82,17 @@ if(HYPRSWHKD_BUILD_PLUGIN)
         src/Plugin.cpp
     )
 
+    # Hyprland v0.57.2 exposes core managers (`g_pInputManager`, `g_pSeatManager`,
+    # `g_layoutManager`, `g_pSessionLockManager`, `g_pCompositor`, `Log::logger`, ...)
+    # as header-defined C++17 `inline` variables without visibility attributes.
+    # Keep default visibility on the plugin DSO so those globals and their `_ZGV*`
+    # init guards bind dynamically to Hyprland's live singletons instead of emitting
+    # private null-initialized `LOCAL HIDDEN` BSS copies (all `HyprSwhkdPlugin` internals
+    # stay hidden via `namespace __attribute__((visibility("hidden"))) HyprSwhkdPlugin`).
     set_target_properties(hyprswhkd_plugin PROPERTIES
         OUTPUT_NAME hyprswhkd
+        CXX_VISIBILITY_PRESET default
+        VISIBILITY_INLINES_HIDDEN OFF
     )
 
     target_compile_definitions(hyprswhkd_plugin PRIVATE

@@ -108,10 +108,11 @@
       hl.config(${lua {plugin.${name} = settings;}})
     end
   '';
-  papyrusPkg = pkgs.callPackage ./papyrus {
+  hyprlandPkgs = inputs.hyprland.inputs.nixpkgs.legacyPackages.${system};
+  papyrusPkg = hyprlandPkgs.callPackage ./papyrus {
     hyprland = inputs.hyprland.packages.${system}.hyprland;
   };
-  hyprswhkdPkg = pkgs.callPackage ./hyprswhkd {
+  hyprswhkdPkg = hyprlandPkgs.callPackage ./hyprswhkd {
     hyprland = inputs.hyprland.packages.${system}.hyprland;
   };
 in {

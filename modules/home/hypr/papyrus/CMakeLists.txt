@@ -82,6 +82,18 @@ if(PAPYRUS_BUILD_PLUGIN)
         src/InputHooks.cpp
     )
 
+    # Hyprland v0.57.2 exposes core managers (`g_pInputManager`, `g_pSeatManager`,
+    # `g_layoutManager`, `g_pSessionLockManager`, `g_pHyprRenderer`, `Log::logger`, ...)
+    # as header-defined C++17 `inline` variables without visibility attributes.
+    # Keep default visibility on the plugin DSO so those globals and their `_ZGV*`
+    # init guards bind dynamically to Hyprland's live singletons instead of emitting
+    # private null-initialized `LOCAL HIDDEN` BSS copies (all `Papyrus` internals stay
+    # hidden via `namespace __attribute__((visibility("hidden"))) Papyrus`).
+    set_target_properties(papyrus PROPERTIES
+        CXX_VISIBILITY_PRESET default
+        VISIBILITY_INLINES_HIDDEN OFF
+    )
+
     target_compile_definitions(papyrus PRIVATE
         PAPYRUS_VERSION="${PROJECT_VERSION}"
         WLR_USE_UNSTABLE

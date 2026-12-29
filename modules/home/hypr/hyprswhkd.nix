@@ -8,7 +8,8 @@
   ...
 }: let
   system = pkgs.stdenv.hostPlatform.system;
-  hyprswhkdPkg = pkgs.callPackage ./hyprswhkd {
+  hyprlandPkgs = inputs.hyprland.inputs.nixpkgs.legacyPackages.${system};
+  hyprswhkdPkg = hyprlandPkgs.callPackage ./hyprswhkd {
     hyprland = inputs.hyprland.packages.${system}.hyprland;
   };
 in {

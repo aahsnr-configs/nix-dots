@@ -10,6 +10,9 @@
   zephyrusCfg = self.nixosConfigurations.zephyrus.config;
   aevoraHm = aevoraCfg.home-manager.users.ahsan;
   zephyrusHm = zephyrusCfg.home-manager.users.ahsan;
+  system = pkgs.stdenv.hostPlatform.system;
+  hyprlandPkgs = inputs.hyprland.inputs.nixpkgs.legacyPackages.${system};
+  upstreamHyprland = inputs.hyprland.packages.${system}.hyprland;
 
   variants = import ../lib/variants.nix {inherit inputs self pkgs;};
 
@@ -62,19 +65,19 @@ in {
   noctalia-keybinds-plugin = import ./artifacts/noctalia-keybinds-plugin.nix {
     inherit pkgs aevoraHm zephyrusHm;
   };
-  hyprland-papyrus = pkgs.callPackage ../../modules/home/hypr/papyrus {
-    hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+  hyprland-papyrus = hyprlandPkgs.callPackage ../../modules/home/hypr/papyrus {
+    hyprland = upstreamHyprland;
   };
-  hyprland-papyrus-sanitizers = pkgs.callPackage ../../modules/home/hypr/papyrus {
-    hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+  hyprland-papyrus-sanitizers = hyprlandPkgs.callPackage ../../modules/home/hypr/papyrus {
+    hyprland = upstreamHyprland;
     buildPlugin = false;
     enableSanitizers = true;
   };
-  hyprland-hyprswhkd = pkgs.callPackage ../../modules/home/hypr/hyprswhkd {
-    hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+  hyprland-hyprswhkd = hyprlandPkgs.callPackage ../../modules/home/hypr/hyprswhkd {
+    hyprland = upstreamHyprland;
   };
-  hyprland-hyprswhkd-sanitizers = pkgs.callPackage ../../modules/home/hypr/hyprswhkd {
-    hyprland = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+  hyprland-hyprswhkd-sanitizers = hyprlandPkgs.callPackage ../../modules/home/hypr/hyprswhkd {
+    hyprland = upstreamHyprland;
     buildPlugin = false;
     buildProxy = true;
     enableSanitizers = true;

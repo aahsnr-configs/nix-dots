@@ -2,6 +2,7 @@
 # uniform JetBrainsMono Nerd Font, Papirus-Dark icons, and Bibata-Modern-Ice cursors).
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -9,6 +10,11 @@
   palettes = import ./palettes.nix;
   themeNames = builtins.attrNames palettes;
   cfg = config.nixDots.theme;
+  # Use Hyprland's pinned hyprcursor (same store path cached on hyprland.cachix.org)
+  # so compiled `.hlc` cursors stay ABI-matched with the pinned Hyprland release.
+  hyprcursorPkg =
+    (inputs.hyprland.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.extend
+      inputs.hyprland.overlays.hyprland-packages).hyprcursor;
 
   # Bundle native Hyprcursor assets (`hyprcursors/` + `manifest.hl`) alongside
   # `pkgs.bibata-cursors`'s XCursor files so Hyprland, GTK, Qt, XWayland, and
@@ -16,7 +22,7 @@
   bibataUnified =
     pkgs.runCommandLocal "bibata-cursors-unified-${pkgs.bibata-cursors.version}" {
       nativeBuildInputs = [
-        pkgs.hyprcursor
+        hyprcursorPkg
         pkgs.xcur2png
       ];
     } ''

@@ -41,9 +41,12 @@ hyprland.stdenv.mkDerivation (
       pkg-config
     ];
 
+    # When building the plugin, `hyprland.buildInputs` already provides Hyprland's
+    # exact `libxkbcommon`; avoid shadowing it with a second copy from another nixpkgs pin.
     buildInputs =
-      [libxkbcommon]
-      ++ lib.optionals buildPlugin ([hyprland] ++ (hyprland.buildInputs or []));
+      if buildPlugin
+      then [hyprland] ++ (hyprland.buildInputs or [])
+      else [libxkbcommon];
 
     hardeningDisable = lib.optionals enableSanitizers ["fortify"];
 
@@ -66,6 +69,13 @@ hyprland.stdenv.mkDerivation (
       ''}
       ctest --output-on-failure -j "$NIX_BUILD_CORES"
       runHook postCheck
+    '';
+
+    postInstall = lib.optionalString buildPlugin ''
+      if readelf -sW "$out/lib/libhyprswhkd.so" | grep -E 'OBJECT[[:space:]]+LOCAL[[:space:]]+HIDDEN[[:space:]]+[0-9]+[[:space:]]+(_ZGV.*)?(g_pInputManager|g_pSeatManager|g_layoutManager|g_pSessionLockManager|g_pCompositor|g_pFunctionHookSystem|_ZN3Log6loggerE)($|[[:space:]])'; then
+        echo "ERROR: libhyprswhkd.so internalized Hyprland inline singleton globals as LOCAL HIDDEN (will dereference nullptr at runtime)" >&2
+        exit 1
+      fi
     '';
 
     meta =
