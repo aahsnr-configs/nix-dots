@@ -215,6 +215,16 @@
       && lib.hasInfix "iifname \"podman*\" oifname \"virbr*\" drop" aevora.networking.firewall.extraForwardRules;
     podmanBridgeForwarded = lib.hasInfix "iifname \"podman*\" accept" aevora.networking.firewall.extraForwardRules;
     piaEnabledOnBothHosts = aevora.nixDots.vpn.pia.enable && zephyrus.nixDots.vpn.pia.enable;
+    piaAutoConnectOnBothHosts =
+      aevora.nixDots.vpn.pia.autoConnect.enable
+      && zephyrus.nixDots.vpn.pia.autoConnect.enable
+      && aevora.nixDots.vpn.pia.autoConnect.region == "singapore"
+      && aevora.nixDots.vpn.pia.autoConnect.protocol == "wireguard"
+      && (aevora.systemd.user.services ? pia-autoconnect)
+      && (zephyrus.systemd.user.services ? pia-autoconnect)
+      && aevora.systemd.user.services.pia-autoconnect.unitConfig.ConditionUser == "ahsan"
+      && builtins.elem "graphical-session.target" aevora.systemd.user.services.pia-autoconnect.wantedBy
+      && lib.hasSuffix "/bin/pia-connect singapore wireguard" aevora.systemd.user.services.pia-autoconnect.serviceConfig.ExecStart;
     piaWireGuardIsDefault = aevora.nixDots.vpn.pia.defaultProtocol == "wireguard" && aevora.nixDots.vpn.pia.defaultRegion == "singapore";
     piaRegionsComplete = builtins.attrNames aevora.nixDots.vpn.pia.regions == ["hongkong" "india" "japan" "singapore"];
     piaKillSwitchOffByDefault = !(aevora.networking.nftables.tables ? "nixdots-vpn-killswitch");

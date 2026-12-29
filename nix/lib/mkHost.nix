@@ -28,7 +28,16 @@
     inputs.stylix.nixosModules.stylix
     {home-manager = sharedHomeManager;}
     # Private Internet Access (WireGuard default + OpenVPN fallback) via NetworkManager.
-    {nixDots.vpn.pia.enable = true;}
+    {
+      nixDots.vpn.pia = {
+        enable = true;
+        autoConnect = {
+          enable = true;
+          region = "singapore";
+          protocol = "wireguard";
+        };
+      };
+    }
   ];
 
   # Hardware & desktop role modules shared between real `aevora`, `aevora-usb`,

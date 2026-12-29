@@ -129,6 +129,30 @@
       };
     }
   ];
+  piaAutoConnectEval = evalSystem [
+    {
+      nixDots.vpn.pia = {
+        enable = true;
+        autoConnect = {
+          enable = true;
+          region = "singapore";
+          protocol = "wireguard";
+        };
+      };
+    }
+  ];
+  piaAutoConnectCfg = piaAutoConnectEval.config;
+  piaBadAutoConnectRegion = evalSystem [
+    {
+      nixDots.vpn.pia = {
+        enable = true;
+        autoConnect = {
+          enable = true;
+          region = "mars";
+        };
+      };
+    }
+  ];
   piaAgenixEval = evalSystem [
     {
       nixDots.secrets = {
@@ -272,6 +296,15 @@
     assert lib.hasInfix "10.0.0.242, 10.0.0.243" piaKillSwitchCfg.networking.nftables.tables."nixdots-vpn-killswitch".content;
     assert lib.hasInfix "9.9.9.9" piaKillSwitchCfg.networking.nftables.tables."nixdots-vpn-killswitch".content;
     assert failedAssertionsOf piaBadRegion != [];
+    assert !(piaCfg.systemd.user.services ? pia-autoconnect);
+    assert failedAssertionsOf piaAutoConnectEval == [];
+    assert piaAutoConnectCfg.systemd.user.services ? pia-autoconnect;
+    assert piaAutoConnectCfg.systemd.user.services.pia-autoconnect.unitConfig.ConditionUser == "ahsan";
+    assert builtins.elem "graphical-session.target" piaAutoConnectCfg.systemd.user.services.pia-autoconnect.wantedBy;
+    assert lib.hasInfix "nm-online" piaAutoConnectCfg.systemd.user.services.pia-autoconnect.serviceConfig.ExecStartPre;
+    assert lib.hasSuffix "/bin/pia-connect singapore wireguard" piaAutoConnectCfg.systemd.user.services.pia-autoconnect.serviceConfig.ExecStart;
+    assert piaAutoConnectCfg.systemd.user.services.pia-autoconnect.serviceConfig.RemainAfterExit == true;
+    assert failedAssertionsOf piaBadAutoConnectRegion != [];
     assert failedAssertionsOf piaAgenixEval == [];
     assert piaAgenixEval.config.nixDots.vpn.pia.credentialsFile == piaAgenixEval.config.age.secrets.pia-credentials.path;
     assert piaAgenixEval.config.age.secrets.pia-credentials.owner == "root";

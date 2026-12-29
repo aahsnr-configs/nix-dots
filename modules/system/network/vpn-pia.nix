@@ -165,6 +165,24 @@ in {
       description = "Protocol used first by `pia-connect` (OpenVPN is the automatic fallback).";
     };
 
+    autoConnect = {
+      enable = lib.mkEnableOption "automatically run `pia-connect` on graphical login via a systemd user service";
+
+      region = lib.mkOption {
+        type = lib.types.str;
+        default = cfg.defaultRegion;
+        defaultText = lib.literalExpression "config.nixDots.vpn.pia.defaultRegion";
+        description = "PIA region key passed to `pia-connect` by the auto-connect user service.";
+      };
+
+      protocol = lib.mkOption {
+        type = lib.types.enum ["wireguard" "openvpn"];
+        default = cfg.defaultProtocol;
+        defaultText = lib.literalExpression "config.nixDots.vpn.pia.defaultProtocol";
+        description = "PIA protocol passed to `pia-connect` by the auto-connect user service.";
+      };
+    };
+
     credentialsFile = lib.mkOption {
       type = lib.types.str;
       default =
@@ -212,6 +230,10 @@ in {
       {
         assertion = cfg.regions ? ${cfg.defaultRegion};
         message = "nixDots.vpn.pia.defaultRegion must be a key of nixDots.vpn.pia.regions.";
+      }
+      {
+        assertion = !cfg.autoConnect.enable || (cfg.regions ? ${cfg.autoConnect.region});
+        message = "nixDots.vpn.pia.autoConnect.region must be a key of nixDots.vpn.pia.regions.";
       }
       {
         assertion = config.networking.networkmanager.enable;
@@ -279,6 +301,34 @@ in {
           OnBootSec = "1min";
           OnUnitActiveSec = cfg.refreshInterval;
           Unit = "pia-refresh@all.service";
+        };
+      };
+
+      # Auto-connect PIA after graphical login (ensuring an active local session for the
+      # `pia-refresh@` polkit rule and Wayland/Noctalia availability for notifications).
+      user.services.pia-autoconnect = lib.mkIf cfg.autoConnect.enable {
+        description = "Auto-connect PIA VPN (${cfg.autoConnect.region}, ${cfg.autoConnect.protocol}) on graphical login";
+        after = [
+          "graphical-session.target"
+          "noctalia.service"
+        ];
+        wantedBy = ["graphical-session.target"];
+        restartIfChanged = false;
+        unitConfig = {
+          ConditionUser = cfg.user;
+          StartLimitIntervalSec = "15min";
+          StartLimitBurst = 4;
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          TimeoutStartSec = "180s";
+          ExecStartPre = "${pkgs.networkmanager}/bin/nm-online -q -t 60";
+          ExecStart = "${connectPkg}/bin/pia-connect ${cfg.autoConnect.region} ${cfg.autoConnect.protocol}";
+          Restart = "on-failure";
+          RestartSec = "15s";
+          RestartSteps = 3;
+          RestartMaxDelaySec = "2m";
         };
       };
     };
