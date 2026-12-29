@@ -6,9 +6,12 @@
 {
   config,
   lib,
+  osConfig ? null,
   pkgs,
   ...
-}: {
+}: let
+  isAevora = osConfig != null && (osConfig.networking.hostName or "") == "aevora";
+in {
   programs.zsh = {
     enable = true;
     enableCompletion = true;
@@ -94,26 +97,30 @@
       ZSH_AUTOSUGGEST_USE_ASYNC = 1;
       ZSH_AUTOSUGGEST_MANUAL_REBIND = 1;
     };
-    shellAliases = {
-      su = "command su --shell=${lib.getExe pkgs.zsh}";
-      suse = "podman run --rm -it suse-checker";
-      gc = "git clone";
-      ga = "git add";
-      gp = "git push";
-      clone-doom = "git clone --recurse-submodules git@github.com:aahsnr-configs/doom.git ~/.config/doom";
-      aic = "aicommits";
-      upgrade = "topgrade";
-      tuimacs = "emacsclient -t -a 'emacs'";
-      cat = "bat --paging=never";
-      du = "dust";
-      gg = "lazygit";
-      vi = "nvim";
-      box-stop = "distrobox-stop --all --yes";
-      box-rm = "distrobox-rm --all --force";
-      clr = "clear";
-      gearlever = "flatpak run it.mijorus.gearlever";
-      history = "fc -li 1";
-    };
+    shellAliases =
+      {
+        su = "command su --shell=${lib.getExe pkgs.zsh}";
+        suse = "podman run --rm -it suse-checker";
+        gc = "git clone";
+        ga = "git add";
+        gp = "git push";
+        clone-doom = "git clone --recurse-submodules git@github.com:aahsnr-configs/doom.git ~/.config/doom";
+        aic = "aicommits";
+        upgrade = "topgrade";
+        tuimacs = "emacsclient -t -a 'emacs'";
+        cat = "bat --paging=never";
+        du = "dust";
+        gg = "lazygit";
+        vi = "nvim";
+        box-stop = "distrobox-stop --all --yes";
+        box-rm = "distrobox-rm --all --force";
+        clr = "clear";
+        gearlever = "flatpak run it.mijorus.gearlever";
+        history = "fc -li 1";
+      }
+      // lib.optionalAttrs isAevora {
+        nrs = "nixos-rebuild switch --sudo --flake ~/nix-dots#aevora";
+      };
     initContent = lib.mkMerge [
       (lib.mkOrder 850 "AUTOPAIR_INHIBIT_INIT=1")
       (lib.mkOrder 1000 ''
