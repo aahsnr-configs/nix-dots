@@ -41,6 +41,10 @@ namespace HyprSwhkd {
         xkb_keysym_t              baseKeysymForKeycode(uint32_t xkbKeycode) const override;
         std::vector<ChordVariant> expandChord(const Chord& chord) const override;
 
+        bool               valid() const { return m_keymap != nullptr; }
+        xkb_keymap*        keymap() const { return m_keymap; }
+        xkb_layout_index_t layout() const { return m_layout; }
+
         // Creates a default US XKB lookup (useful for offline --check validation and tests).
         static CXkbKeymapLookup createFromRuleNames(const char* layout = "us", const char* variant = "", const char* options = "");
 
@@ -49,15 +53,16 @@ namespace HyprSwhkd {
         uint16_t modfieldFromKeysym(xkb_keysym_t sym) const;
         void     initCaches();
 
-        xkb_keymap*                               m_keymap = nullptr;
-        xkb_layout_index_t                        m_layout = 0;
-        std::array<xkb_mod_index_t, 8>            m_modIndices{};
-        std::unordered_map<uint32_t, uint16_t>    m_keycodeMods;
-        uint16_t                                  m_altMask   = kMod1;
-        uint16_t                                  m_superMask = kMod4;
-        uint16_t                                  m_hyperMask = kMod3;
-        uint16_t                                  m_metaMask  = kMod1;
-        uint16_t                                  m_lockField = kModLock | kMod2;
+        xkb_keymap*                            m_keymap = nullptr;
+        xkb_layout_index_t                     m_layout = 0;
+        std::array<xkb_mod_index_t, 8>         m_modIndices{};
+        std::unordered_map<uint32_t, uint16_t> m_keycodeMods;
+        uint16_t                               m_altMask        = kMod1;
+        uint16_t                               m_superMask      = kMod4;
+        uint16_t                               m_hyperMask      = kMod3;
+        uint16_t                               m_metaMask       = kMod1;
+        uint16_t                               m_modeSwitchMask = kMod5;
+        uint16_t                               m_lockField      = kModLock | kMod2;
     };
 
     // Minimal deterministic lookup with no external XKB keymap required (fallback when no keyboard is attached yet).

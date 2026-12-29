@@ -23,7 +23,7 @@ namespace HyprSwhkd {
         CHyprswhkdEngine();
 
         void configure(const EngineConfig& cfg, const IXkbLookup& xkb);
-        void loadHotkeys(std::vector<Hotkey> hotkeys, const IXkbLookup& xkb);
+        void loadHotkeys(std::vector<Hotkey> hotkeys, const IXkbLookup& xkb, std::vector<StatusEvent>* outEvents = nullptr);
         void rebuildForKeymap(const IXkbLookup& xkb, bool respectMappingCount);
 
         const EngineConfig&        config() const { return m_cfg; }
@@ -36,6 +36,9 @@ namespace HyprSwhkd {
         // Pause / resume matching (SIGUSR2 parity).
         void setGrabbed(bool grabbed, std::vector<StatusEvent>* outEvents = nullptr);
         bool toggleGrab(std::vector<StatusEvent>* outEvents = nullptr);
+
+        // Read-only probe used for high-res sub-detent & scroll-debounce swallow decisions.
+        bool wouldSwallowWheel(uint8_t x11Button, uint16_t rawModfield, bool sessionLocked) const;
 
         // Main input entry point for keyboard press/release and mouse button/wheel press/release.
         MatchResult processInput(const InputEvent& ev, bool sessionLocked);

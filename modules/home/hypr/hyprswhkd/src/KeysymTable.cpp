@@ -71,7 +71,7 @@ namespace HyprSwhkd {
     } // namespace
 
     bool parseKeysymName(std::string_view name, xkb_keysym_t& out) {
-        if (name.empty())
+        if (name.empty() || name.find('\0') != std::string_view::npos)
             return false;
 
         if (const auto& aliases = legacyKeysymAliases(); aliases.contains(name)) {

@@ -3,6 +3,7 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include <algorithm>
+#include <bit>
 
 namespace HyprSwhkd {
 
@@ -40,7 +41,7 @@ namespace HyprSwhkd {
     CXkbKeymapLookup::CXkbKeymapLookup(CXkbKeymapLookup&& other) noexcept
         : m_keymap(other.m_keymap), m_layout(other.m_layout), m_modIndices(other.m_modIndices), m_keycodeMods(std::move(other.m_keycodeMods)),
           m_altMask(other.m_altMask), m_superMask(other.m_superMask), m_hyperMask(other.m_hyperMask), m_metaMask(other.m_metaMask),
-          m_lockField(other.m_lockField) {
+          m_modeSwitchMask(other.m_modeSwitchMask), m_lockField(other.m_lockField) {
         other.m_keymap = nullptr;
     }
 
@@ -48,16 +49,17 @@ namespace HyprSwhkd {
         if (this != &other) {
             if (m_keymap)
                 xkb_keymap_unref(m_keymap);
-            m_keymap       = other.m_keymap;
-            other.m_keymap = nullptr;
-            m_layout       = other.m_layout;
-            m_modIndices   = other.m_modIndices;
-            m_keycodeMods  = std::move(other.m_keycodeMods);
-            m_altMask      = other.m_altMask;
-            m_superMask    = other.m_superMask;
-            m_hyperMask    = other.m_hyperMask;
-            m_metaMask     = other.m_metaMask;
-            m_lockField    = other.m_lockField;
+            m_keymap         = other.m_keymap;
+            other.m_keymap   = nullptr;
+            m_layout         = other.m_layout;
+            m_modIndices     = other.m_modIndices;
+            m_keycodeMods    = std::move(other.m_keycodeMods);
+            m_altMask        = other.m_altMask;
+            m_superMask      = other.m_superMask;
+            m_hyperMask      = other.m_hyperMask;
+            m_metaMask       = other.m_metaMask;
+            m_modeSwitchMask = other.m_modeSwitchMask;
+            m_lockField      = other.m_lockField;
         }
         return *this;
     }
@@ -83,7 +85,7 @@ namespace HyprSwhkd {
     uint16_t CXkbKeymapLookup::mapXkbModsToBitfield(xkb_mod_mask_t xkbMask) const {
         uint16_t out = kModNone;
         for (size_t i = 0; i < m_modIndices.size(); ++i) {
-            if (m_modIndices[i] != XKB_MOD_INVALID && (xkbMask & (1u << m_modIndices[i])) != 0)
+            if (m_modIndices[i] != XKB_MOD_INVALID && m_modIndices[i] < 32u && (xkbMask & (1u << m_modIndices[i])) != 0)
                 out |= static_cast<uint16_t>(1u << i);
         }
         return out;
@@ -97,32 +99,34 @@ namespace HyprSwhkd {
         const xkb_keycode_t minKc = xkb_keymap_min_keycode(m_keymap);
         const xkb_keycode_t maxKc = xkb_keymap_max_keycode(m_keymap);
 
-        // Determine exact modifier mask triggered by each keycode by querying a fresh XKB state.
-        for (uint32_t kc = minKc; kc <= maxKc; ++kc) {
-            if (!xkb_keymap_key_get_name(m_keymap, kc))
-                continue;
-            xkb_state* st = xkb_state_new(m_keymap);
-            if (!st)
-                break;
-            xkb_state_update_key(st, kc, XKB_KEY_DOWN);
-            const xkb_mod_mask_t mask =
-                xkb_state_serialize_mods(st, static_cast<xkb_state_component>(XKB_STATE_MODS_DEPRESSED | XKB_STATE_MODS_LATCHED | XKB_STATE_MODS_LOCKED));
-            xkb_state_unref(st);
+        // Determine exact modifier mask triggered by each keycode on active layout m_layout.
+        if (xkb_state* st = xkb_state_new(m_keymap)) {
+            for (uint32_t kc = minKc; kc <= maxKc; ++kc) {
+                if (!xkb_keymap_key_get_name(m_keymap, kc))
+                    continue;
+                xkb_state_update_mask(st, 0, 0, 0, 0, 0, m_layout);
+                xkb_state_update_key(st, kc, XKB_KEY_DOWN);
+                const xkb_mod_mask_t mask =
+                    xkb_state_serialize_mods(st, static_cast<xkb_state_component>(XKB_STATE_MODS_DEPRESSED | XKB_STATE_MODS_LATCHED | XKB_STATE_MODS_LOCKED));
 
-            const uint16_t bits = mapXkbModsToBitfield(mask);
-            if (bits != kModNone)
-                m_keycodeMods[kc] = bits;
+                const uint16_t bits = mapXkbModsToBitfield(mask);
+                if (bits != kModNone)
+                    m_keycodeMods[kc] = bits;
+            }
+            xkb_state_unref(st);
         }
 
-        const uint16_t alt   = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Alt_L) | modfieldFromKeysym(XKB_KEY_Alt_R));
-        const uint16_t super = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Super_L) | modfieldFromKeysym(XKB_KEY_Super_R));
-        const uint16_t hyper = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Hyper_L) | modfieldFromKeysym(XKB_KEY_Hyper_R));
-        const uint16_t meta  = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Meta_L) | modfieldFromKeysym(XKB_KEY_Meta_R));
+        const uint16_t alt        = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Alt_L) | modfieldFromKeysym(XKB_KEY_Alt_R));
+        const uint16_t super      = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Super_L) | modfieldFromKeysym(XKB_KEY_Super_R));
+        const uint16_t hyper      = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Hyper_L) | modfieldFromKeysym(XKB_KEY_Hyper_R));
+        const uint16_t meta       = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Meta_L) | modfieldFromKeysym(XKB_KEY_Meta_R));
+        const uint16_t modeSwitch = static_cast<uint16_t>(modfieldFromKeysym(XKB_KEY_Mode_switch) | modfieldFromKeysym(XKB_KEY_ISO_Level3_Shift));
 
-        m_altMask   = (alt != kModNone) ? alt : kMod1;
-        m_superMask = (super != kModNone) ? super : kMod4;
-        m_hyperMask = (hyper != kModNone) ? hyper : kMod3;
-        m_metaMask  = (meta != kModNone) ? meta : kMod1;
+        m_altMask        = (alt != kModNone) ? alt : kMod1;
+        m_superMask      = (super != kModNone) ? super : kMod4;
+        m_hyperMask      = (hyper != kModNone) ? hyper : kMod3;
+        m_metaMask       = (meta != kModNone) ? meta : kMod1;
+        m_modeSwitchMask = (modeSwitch != kModNone) ? modeSwitch : kMod5;
 
         const uint16_t numLock    = modfieldFromKeysym(XKB_KEY_Num_Lock);
         const uint16_t scrollLock = modfieldFromKeysym(XKB_KEY_Scroll_Lock);
@@ -164,8 +168,8 @@ namespace HyprSwhkd {
             out |= m_hyperMask;
         if (spec.meta)
             out |= m_metaMask;
-        if ((out & kModAny) != 0)
-            return kModAny;
+        if (spec.modeSwitch)
+            out |= m_modeSwitchMask;
         return out;
     }
 
@@ -231,7 +235,27 @@ namespace HyprSwhkd {
                     if (!found)
                         continue;
 
-                    const uint16_t implicitMod = static_cast<uint16_t>(((col & 1u) ? kModShift : 0u) | ((col & 2u) ? kMod5 : 0u));
+                    uint16_t implicitMod = kModNone;
+                    if (col > 0) {
+                        std::array<xkb_mod_mask_t, 8> levelMasks{};
+                        const size_t nMasks = xkb_keymap_key_get_mods_for_level(m_keymap, kc, m_layout, col, levelMasks.data(), levelMasks.size());
+                        bool         foundNonLock = false;
+                        int          bestPop      = 99;
+                        for (size_t mi = 0; mi < nMasks; ++mi) {
+                            const uint16_t nonLock = static_cast<uint16_t>(mapXkbModsToBitfield(levelMasks[mi]) & ~m_lockField);
+                            if (nonLock == kModNone)
+                                continue;
+                            const int pop = std::popcount(nonLock);
+                            if (!foundNonLock || pop < bestPop) {
+                                implicitMod  = nonLock;
+                                bestPop      = pop;
+                                foundNonLock = true;
+                            }
+                        }
+                        if (!foundNonLock) {
+                            implicitMod = static_cast<uint16_t>(((col & 1u) ? kModShift : 0u) | ((col & 2u) ? m_modeSwitchMask : 0u));
+                        }
+                    }
                     const uint16_t explicitMod = static_cast<uint16_t>(modfield | implicitMod);
 
                     bool duplicate = false;
@@ -285,8 +309,8 @@ namespace HyprSwhkd {
             out |= kMod3;
         if (spec.meta)
             out |= kMod1;
-        if ((out & kModAny) != 0)
-            return kModAny;
+        if (spec.modeSwitch)
+            out |= kMod5;
         return out;
     }
 

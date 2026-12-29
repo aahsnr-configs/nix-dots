@@ -25,7 +25,8 @@ namespace HyprSwhkd {
     bool chainsInterfere(const Chain& a, const Chain& b);
 
     // Parses a single hotkey chain string into a Chain, expanding chord variants via xkb.
-    bool parseChainString(std::string_view chainStr, const IXkbLookup& xkb, Chain& outChain, std::string& outError);
+    bool parseChainString(std::string_view chainStr, const IXkbLookup& xkb, Chain& outChain, std::string& outError,
+                          std::vector<std::string>* outWarnings = nullptr);
 
     // Parses an hyprswhkdrc string (appending into outResult to support multiple config files).
     void parseConfigString(std::string_view content, std::string_view sourceName, const IXkbLookup& xkb, ParseResult& outResult);

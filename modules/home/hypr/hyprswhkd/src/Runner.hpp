@@ -44,7 +44,9 @@ namespace HyprSwhkd {
             uint64_t syncSeq = 0;
         };
 
-        using WatchFdFn  = std::function<void(int pidfd, pid_t pid, bool isSync, uint64_t syncSeq)>;
+        static constexpr size_t kMaxSyncQueue = 256;
+
+        using WatchFdFn  = std::function<bool(int pidfd, pid_t pid, bool isSync, uint64_t syncSeq)>;
         using SyncDoneFn = std::function<void(uint64_t syncSeq)>;
 
         CCommandRunner() = default;
@@ -61,6 +63,7 @@ namespace HyprSwhkd {
 
         bool hasRedirFile() const { return m_redirFd >= 0; }
         bool isSyncBusy() const { return m_syncActivePid > 0; }
+        bool hasUnwatchedChildren() const;
 
         // Enqueues/launches a command. Async commands spawn immediately; sync commands run strictly
         // one-at-a-time in FIFO order. Returns true on launch/enqueue.
@@ -69,20 +72,29 @@ namespace HyprSwhkd {
         // Must be called when a watched pidfd becomes readable (child exited).
         void onChildExited(pid_t pid, int pidfd, bool isSync, uint64_t syncSeq);
 
-        // Polls any tracked children non-blockingly (useful in standalone tests and shutdown).
+        // Polls any tracked children non-blockingly (for standalone callers without a pidfd watcher).
         void reapFinishedNonBlocking();
+
+        // Polls ONLY unwatched fallback children (pidfd < 0), never closing watched pidfds owned by an event loop.
+        void reapUnwatchedNonBlocking();
 
         // Closes all tracked pidfds and clears queued sync commands.
         void reset();
 
       private:
+        enum class SpawnOutcome : uint8_t {
+            Running = 0,
+            ExitedImmediately,
+            Failed,
+        };
+
         struct PendingSync {
             std::string command;
             uint64_t    seq = 0;
         };
 
-        bool spawnNow(const std::string& command, bool isSync, uint64_t syncSeq);
-        void pumpSyncQueue();
+        SpawnOutcome spawnNow(const std::string& command, bool isSync, uint64_t syncSeq);
+        void         pumpSyncQueue();
 
         std::string                 m_shell;
         pid_t                       m_hyprswhkdPid      = 0;

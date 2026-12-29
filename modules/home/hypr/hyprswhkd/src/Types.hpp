@@ -53,6 +53,7 @@ namespace HyprSwhkd {
         bool     super      = false;
         bool     hyper      = false;
         bool     meta       = false;
+        bool     modeSwitch = false;
 
         void clear() {
             staticMask = kModNone;
@@ -60,6 +61,7 @@ namespace HyprSwhkd {
             super      = false;
             hyper      = false;
             meta       = false;
+            modeSwitch = false;
         }
     };
 
@@ -152,7 +154,12 @@ namespace HyprSwhkd {
             std::string out;
             out.reserve(payload.size() + 2);
             out.push_back(prefix);
-            out.append(payload);
+            for (const char ch : payload) {
+                if (ch == '\n' || ch == '\r' || ch == '\0')
+                    out.push_back(' ');
+                else
+                    out.push_back(ch);
+            }
             out.push_back('\n');
             return out;
         }
@@ -172,15 +179,16 @@ namespace HyprSwhkd {
     };
 
     struct MatchResult {
-        bool                          grabbedByEngine = false;
-        bool                          swallowEvent    = false;
-        bool                          replayEvent     = false;
+        bool                          grabbedByEngine  = false;
+        bool                          swallowEvent     = false;
+        bool                          replayEvent      = false;
         std::optional<MatchedCommand> command;
         std::vector<StatusEvent>      statusEvents;
-        bool                          armTimeout    = false;
-        bool                          disarmTimeout = false;
-        bool                          allowRepeat   = false;
-        bool                          stopRepeat    = false;
+        bool                          armTimeout       = false;
+        bool                          disarmTimeout    = false;
+        bool                          allowRepeat      = false;
+        bool                          stopRepeat       = false;
+        xkb_keysym_t                  matchedRawKeysym = XKB_KEY_NoSymbol;
     };
 
 } // namespace HyprSwhkd

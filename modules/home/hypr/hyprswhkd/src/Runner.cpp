@@ -4,6 +4,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <errno.h>
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/stat.h>
@@ -23,6 +24,14 @@ namespace HyprSwhkd {
             (void)pid;
             return -1;
 #endif
+        }
+
+        pid_t waitpidNoIntr(pid_t pid, int* status, int options) {
+            pid_t w = -1;
+            do {
+                w = waitpid(pid, status, options);
+            } while (w < 0 && errno == EINTR);
+            return w;
         }
 
         bool isSafeUnquotedChar(unsigned char ch) {
@@ -50,7 +59,7 @@ namespace HyprSwhkd {
                             closed = true;
                             break;
                         }
-                        if (input[i] == '\0')
+                        if (input[i] == '\0' || input[i] == '\n' || input[i] == '\r')
                             return false;
                         tok.push_back(input[i++]);
                     }
@@ -92,6 +101,8 @@ namespace HyprSwhkd {
             return std::nullopt;
 
         if (tokens[1] == "eval" && tokens.size() == 3) {
+            if (tokens[2].empty())
+                return std::nullopt;
             return FastPathCommand{.kind = FastPathKind::Eval, .payload = std::move(tokens[2])};
         }
 
@@ -135,8 +146,18 @@ namespace HyprSwhkd {
         closeRedirFile();
         if (path.empty())
             return true;
-        m_redirFd = open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-        return m_redirFd >= 0;
+        int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR);
+        if (fd < 0)
+            return false;
+        if (fd <= STDERR_FILENO) {
+            const int moved = fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+            close(fd);
+            if (moved < 0)
+                return false;
+            fd = moved;
+        }
+        m_redirFd = fd;
+        return true;
     }
 
     void CCommandRunner::closeRedirFile() {
@@ -151,41 +172,64 @@ namespace HyprSwhkd {
         m_syncDoneFn = std::move(syncDoneFn);
     }
 
+    bool CCommandRunner::hasUnwatchedChildren() const {
+        for (const auto& c : m_liveChildren) {
+            if (c.pidfd < 0)
+                return true;
+        }
+        return false;
+    }
+
     bool CCommandRunner::submit(const std::string& command, bool sync, uint64_t syncSeq) {
-        if (command.empty())
+        if (command.empty()) {
+            if (sync && m_syncDoneFn)
+                m_syncDoneFn(syncSeq);
             return false;
+        }
 
         if (!sync)
-            return spawnNow(command, false, 0);
+            return spawnNow(command, false, 0) != SpawnOutcome::Failed;
 
         if (m_syncActivePid > 0) {
+            if (m_syncQueue.size() >= kMaxSyncQueue) {
+                if (m_syncDoneFn)
+                    m_syncDoneFn(syncSeq);
+                return false;
+            }
             m_syncQueue.push_back(PendingSync{.command = command, .seq = syncSeq});
             return true;
         }
-        return spawnNow(command, true, syncSeq);
+        const SpawnOutcome outcome = spawnNow(command, true, syncSeq);
+        if (outcome == SpawnOutcome::ExitedImmediately)
+            pumpSyncQueue();
+        return outcome != SpawnOutcome::Failed;
     }
 
-    bool CCommandRunner::spawnNow(const std::string& command, bool isSync, uint64_t syncSeq) {
+    CCommandRunner::SpawnOutcome CCommandRunner::spawnNow(const std::string& command, bool isSync, uint64_t syncSeq) {
         const std::string shellPath = resolveShellPath(m_shell);
 
-        // Build clean envp with HYPRSWHKD_PID injected without mutating global environ (thread-safe).
+        // Build clean envp without mutating global environ (thread-safe).
+        // Inject HYPRSWHKD_PID ONLY when an explicit companion proxy PID (> 0) is set;
+        // never expose the Hyprland compositor's own PID.
         std::vector<std::string> envStorage;
-        const pid_t              effectivePid = (m_hyprswhkdPid > 0) ? m_hyprswhkdPid : getpid();
-        const std::string        pidEntry     = "HYPRSWHKD_PID=" + std::to_string(effectivePid);
-        bool                     replacedPid  = false;
+        const bool               injectPid = (m_hyprswhkdPid > 0);
+        const std::string        pidEntry  = injectPid ? ("HYPRSWHKD_PID=" + std::to_string(m_hyprswhkdPid)) : std::string{};
+        bool                     pushedPid = false;
 
         constexpr std::string_view kPidPrefix = "HYPRSWHKD_PID=";
         if (environ != nullptr) {
             for (char** ep = environ; *ep != nullptr; ++ep) {
                 if (std::strncmp(*ep, kPidPrefix.data(), kPidPrefix.size()) == 0) {
-                    envStorage.push_back(pidEntry);
-                    replacedPid = true;
+                    if (injectPid && !pushedPid) {
+                        envStorage.push_back(pidEntry);
+                        pushedPid = true;
+                    }
                 } else {
                     envStorage.emplace_back(*ep);
                 }
             }
         }
-        if (!replacedPid)
+        if (injectPid && !pushedPid)
             envStorage.push_back(pidEntry);
 
         std::vector<char*> envp;
@@ -211,7 +255,13 @@ namespace HyprSwhkd {
         sigset_t emptyMask;
         sigemptyset(&emptyMask);
         posix_spawnattr_setsigmask(&attr, &emptyMask);
-        short flags = POSIX_SPAWN_SETSIGMASK;
+
+        sigset_t defaultSigs;
+        sigemptyset(&defaultSigs);
+        sigaddset(&defaultSigs, SIGPIPE);
+        posix_spawnattr_setsigdefault(&attr, &defaultSigs);
+
+        short flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
 #ifdef POSIX_SPAWN_SETSID
         flags |= POSIX_SPAWN_SETSID;
 #endif
@@ -226,10 +276,10 @@ namespace HyprSwhkd {
         if (rc != 0 || childPid <= 0) {
             if (isSync && m_syncDoneFn)
                 m_syncDoneFn(syncSeq);
-            return false;
+            return SpawnOutcome::Failed;
         }
 
-        const int pidfd = openPidfd(childPid);
+        int pidfd = openPidfd(childPid);
         if (isSync)
             m_syncActivePid = childPid;
 
@@ -241,53 +291,58 @@ namespace HyprSwhkd {
                 .syncSeq = syncSeq,
             });
             if (m_watchFn) {
-                m_watchFn(pidfd, childPid, isSync, syncSeq);
-            }
-        } else {
-            // Child already exited before pidfd_open or pidfd unavailable -> reap non-blocking.
-            int status = 0;
-            if (waitpid(childPid, &status, WNOHANG) == childPid) {
-                if (isSync) {
-                    m_syncActivePid = -1;
-                    if (m_syncDoneFn)
-                        m_syncDoneFn(syncSeq);
-                    pumpSyncQueue();
+                if (!m_watchFn(pidfd, childPid, isSync, syncSeq)) {
+                    // Watcher registration failed: close pidfd and fall back to waitpid reaping.
+                    close(pidfd);
+                    pidfd = -1;
+                    m_liveChildren.pop_back();
+                } else {
+                    return SpawnOutcome::Running;
                 }
             } else {
-                m_liveChildren.push_back(SpawnedProcess{
-                    .pid     = childPid,
-                    .pidfd   = -1,
-                    .isSync  = isSync,
-                    .syncSeq = syncSeq,
-                });
+                return SpawnOutcome::Running;
             }
         }
 
-        return true;
+        // Child already exited before pidfd_open or pidfd/watch unavailable -> reap non-blocking.
+        int         status = 0;
+        const pid_t w      = waitpidNoIntr(childPid, &status, WNOHANG);
+        if (w == childPid || (w < 0 && errno == ECHILD)) {
+            if (isSync) {
+                m_syncActivePid = -1;
+                if (m_syncDoneFn)
+                    m_syncDoneFn(syncSeq);
+            }
+            return SpawnOutcome::ExitedImmediately;
+        }
+
+        m_liveChildren.push_back(SpawnedProcess{
+            .pid     = childPid,
+            .pidfd   = -1,
+            .isSync  = isSync,
+            .syncSeq = syncSeq,
+        });
+        return SpawnOutcome::Running;
     }
 
     void CCommandRunner::onChildExited(pid_t pid, int pidfd, bool isSync, uint64_t syncSeq) {
         int status = 0;
-        waitpid(pid, &status, WNOHANG);
+        (void)waitpidNoIntr(pid, &status, WNOHANG);
 
+        bool closedInList = false;
         for (auto it = m_liveChildren.begin(); it != m_liveChildren.end(); ++it) {
             if (it->pid == pid) {
-                if (it->pidfd >= 0)
+                if (it->pidfd >= 0) {
+                    if (it->pidfd == pidfd)
+                        closedInList = true;
                     close(it->pidfd);
+                }
                 m_liveChildren.erase(it);
                 break;
             }
         }
-        if (pidfd >= 0) {
-            // Ensure closed if not found in m_liveChildren.
-            bool stillTracked = false;
-            for (const auto& c : m_liveChildren) {
-                if (c.pidfd == pidfd)
-                    stillTracked = true;
-            }
-            if (!stillTracked)
-                (void)0; // Already closed above when found.
-        }
+        if (pidfd >= 0 && !closedInList)
+            close(pidfd);
 
         if (isSync && m_syncActivePid == pid) {
             m_syncActivePid = -1;
@@ -298,10 +353,13 @@ namespace HyprSwhkd {
     }
 
     void CCommandRunner::reapFinishedNonBlocking() {
-        bool needPump = false;
+        bool                  needPump = false;
+        std::vector<uint64_t> completedSyncSeqs;
+
         for (auto it = m_liveChildren.begin(); it != m_liveChildren.end();) {
-            int status = 0;
-            if (waitpid(it->pid, &status, WNOHANG) == it->pid) {
+            int         status = 0;
+            const pid_t w      = waitpidNoIntr(it->pid, &status, WNOHANG);
+            if (w == it->pid || (w < 0 && errno == ECHILD)) {
                 const bool     wasSync = it->isSync;
                 const uint64_t seq     = it->syncSeq;
                 if (it->pidfd >= 0)
@@ -311,11 +369,50 @@ namespace HyprSwhkd {
                     needPump        = true;
                 }
                 it = m_liveChildren.erase(it);
-                if (wasSync && m_syncDoneFn)
-                    m_syncDoneFn(seq);
+                if (wasSync)
+                    completedSyncSeqs.push_back(seq);
             } else {
                 ++it;
             }
+        }
+
+        for (const uint64_t seq : completedSyncSeqs) {
+            if (m_syncDoneFn)
+                m_syncDoneFn(seq);
+        }
+        if (needPump)
+            pumpSyncQueue();
+    }
+
+    void CCommandRunner::reapUnwatchedNonBlocking() {
+        bool                  needPump = false;
+        std::vector<uint64_t> completedSyncSeqs;
+
+        for (auto it = m_liveChildren.begin(); it != m_liveChildren.end();) {
+            if (it->pidfd >= 0) {
+                ++it;
+                continue;
+            }
+            int         status = 0;
+            const pid_t w      = waitpidNoIntr(it->pid, &status, WNOHANG);
+            if (w == it->pid || (w < 0 && errno == ECHILD)) {
+                const bool     wasSync = it->isSync;
+                const uint64_t seq     = it->syncSeq;
+                if (wasSync && m_syncActivePid == it->pid) {
+                    m_syncActivePid = -1;
+                    needPump        = true;
+                }
+                it = m_liveChildren.erase(it);
+                if (wasSync)
+                    completedSyncSeqs.push_back(seq);
+            } else {
+                ++it;
+            }
+        }
+
+        for (const uint64_t seq : completedSyncSeqs) {
+            if (m_syncDoneFn)
+                m_syncDoneFn(seq);
         }
         if (needPump)
             pumpSyncQueue();
@@ -325,8 +422,9 @@ namespace HyprSwhkd {
         while (m_syncActivePid < 0 && !m_syncQueue.empty()) {
             PendingSync next = std::move(m_syncQueue.front());
             m_syncQueue.pop_front();
-            if (!spawnNow(next.command, true, next.seq))
-                continue;
+            const SpawnOutcome outcome = spawnNow(next.command, true, next.seq);
+            if (outcome == SpawnOutcome::Running)
+                break;
         }
     }
 
@@ -335,7 +433,7 @@ namespace HyprSwhkd {
         m_syncActivePid = -1;
         for (auto& c : m_liveChildren) {
             int status = 0;
-            waitpid(c.pid, &status, WNOHANG);
+            (void)waitpidNoIntr(c.pid, &status, WNOHANG);
             if (c.pidfd >= 0)
                 close(c.pidfd);
         }

@@ -9,6 +9,7 @@
 namespace HyprSwhkd::Proto {
 
     constexpr size_t kMaxLineBytes = 65536;
+    constexpr int    kMaxJsonDepth = 32;
 
     struct AttachPayload {
         int                      pid = 0;
@@ -36,7 +37,7 @@ namespace HyprSwhkd::Proto {
     };
 
     struct Message {
-        std::string                  type; // "attach", "reload", "toggle_grab", "abort_chain", "detach", "sync_done", "exec", "ack"
+        std::string                  type; // "attach", "reload", "toggle_grab", "abort_chain", "detach", "shutdown", "replaced", "sync_done", "exec", "ack"
         std::optional<AttachPayload> attach;
         std::optional<ExecPayload>   exec;
         std::optional<AckPayload>    ack;
@@ -52,6 +53,10 @@ namespace HyprSwhkd::Proto {
     std::string encodeSimple(std::string_view type);
     std::string encodeAbortChain(bool emitTimeout);
     std::string encodeSyncDone(uint64_t seq);
+
+    inline bool isValidEncodedLine(std::string_view line) {
+        return !line.empty() && line.size() <= kMaxLineBytes + 1;
+    }
 
     std::optional<Message> decodeMessage(std::string_view line);
 

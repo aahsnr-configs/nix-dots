@@ -3,10 +3,29 @@
 #include <charconv>
 #include <cstdlib>
 #include <format>
+#include <limits>
 
 namespace HyprSwhkd::Proto {
 
     namespace {
+        void appendUtf8(std::string& out, uint32_t cp) {
+            if (cp < 0x80u) {
+                out.push_back(static_cast<char>(cp));
+            } else if (cp < 0x800u) {
+                out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+                out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+            } else if (cp < 0x10000u) {
+                out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+                out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+                out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+            } else if (cp <= 0x10FFFFu) {
+                out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+                out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+                out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+                out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+            }
+        }
+
         struct JsonCursor {
             std::string_view s;
             size_t           pos = 0;
@@ -25,6 +44,18 @@ namespace HyprSwhkd::Proto {
                 return false;
             }
 
+            bool parseHex4(uint32_t& out) {
+                if (pos + 4 > s.size())
+                    return false;
+                unsigned int val = 0;
+                const auto [ptr, ec] = std::from_chars(s.data() + pos, s.data() + pos + 4, val, 16);
+                if (ec != std::errc{} || ptr != s.data() + pos + 4)
+                    return false;
+                pos += 4;
+                out = val;
+                return true;
+            }
+
             std::optional<std::string> parseString() {
                 skipWs();
                 if (pos >= s.size() || s[pos] != '"')
@@ -32,10 +63,12 @@ namespace HyprSwhkd::Proto {
                 ++pos;
                 std::string out;
                 while (pos < s.size()) {
-                    const char ch = s[pos++];
-                    if (ch == '"')
+                    const unsigned char uch = static_cast<unsigned char>(s[pos++]);
+                    if (uch == '"')
                         return out;
-                    if (ch == '\\') {
+                    if (uch < 0x20u)
+                        return std::nullopt; // RFC 8259 forbids unescaped control bytes (including NUL).
+                    if (uch == '\\') {
                         if (pos >= s.size())
                             return std::nullopt;
                         const char esc = s[pos++];
@@ -49,29 +82,29 @@ namespace HyprSwhkd::Proto {
                             case 'r': out.push_back('\r'); break;
                             case 't': out.push_back('\t'); break;
                             case 'u': {
-                                if (pos + 4 > s.size())
+                                uint32_t cp = 0;
+                                if (!parseHex4(cp))
                                     return std::nullopt;
-                                unsigned int cp = 0;
-                                const auto [ptr, ec] = std::from_chars(s.data() + pos, s.data() + pos + 4, cp, 16);
-                                if (ec != std::errc{} || ptr != s.data() + pos + 4)
-                                    return std::nullopt;
-                                pos += 4;
-                                if (cp < 0x80) {
-                                    out.push_back(static_cast<char>(cp));
-                                } else if (cp < 0x800) {
-                                    out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-                                    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-                                } else {
-                                    out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-                                    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-                                    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                                if (cp == 0)
+                                    return std::nullopt; // Disallow embedded NUL injection into paths/commands.
+                                if (cp >= 0xDC00u && cp <= 0xDFFFu)
+                                    return std::nullopt; // Unpaired low surrogate.
+                                if (cp >= 0xD800u && cp <= 0xDBFFu) {
+                                    if (pos + 2 > s.size() || s[pos] != '\\' || s[pos + 1] != 'u')
+                                        return std::nullopt;
+                                    pos += 2;
+                                    uint32_t low = 0;
+                                    if (!parseHex4(low) || low < 0xDC00u || low > 0xDFFFu)
+                                        return std::nullopt;
+                                    cp = 0x10000u + (((cp - 0xD800u) << 10) | (low - 0xDC00u));
                                 }
+                                appendUtf8(out, cp);
                                 break;
                             }
                             default: return std::nullopt;
                         }
                     } else {
-                        out.push_back(ch);
+                        out.push_back(static_cast<char>(uch));
                     }
                 }
                 return std::nullopt;
@@ -91,6 +124,51 @@ namespace HyprSwhkd::Proto {
                 if (ec != std::errc{} || ptr != s.data() + pos)
                     return std::nullopt;
                 return val;
+            }
+
+            std::optional<uint64_t> parseUint64() {
+                skipWs();
+                const size_t start = pos;
+                while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9')
+                    ++pos;
+                if (pos == start)
+                    return std::nullopt;
+                uint64_t val = 0;
+                const auto [ptr, ec] = std::from_chars(s.data() + start, s.data() + pos, val);
+                if (ec != std::errc{} || ptr != s.data() + pos)
+                    return std::nullopt;
+                return val;
+            }
+
+            bool skipNumber() {
+                skipWs();
+                if (pos < s.size() && s[pos] == '-')
+                    ++pos;
+                if (pos >= s.size() || s[pos] < '0' || s[pos] > '9')
+                    return false;
+                if (s[pos] == '0') {
+                    ++pos;
+                } else {
+                    while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9')
+                        ++pos;
+                }
+                if (pos < s.size() && s[pos] == '.') {
+                    ++pos;
+                    if (pos >= s.size() || s[pos] < '0' || s[pos] > '9')
+                        return false;
+                    while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9')
+                        ++pos;
+                }
+                if (pos < s.size() && (s[pos] == 'e' || s[pos] == 'E')) {
+                    ++pos;
+                    if (pos < s.size() && (s[pos] == '+' || s[pos] == '-'))
+                        ++pos;
+                    if (pos >= s.size() || s[pos] < '0' || s[pos] > '9')
+                        return false;
+                    while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9')
+                        ++pos;
+                }
+                return true;
             }
 
             std::optional<bool> parseBool() {
@@ -125,7 +203,9 @@ namespace HyprSwhkd::Proto {
                 }
             }
 
-            bool skipValue() {
+            bool skipValue(int depth = 0) {
+                if (depth > kMaxJsonDepth)
+                    return false;
                 skipWs();
                 if (pos >= s.size())
                     return false;
@@ -139,13 +219,13 @@ namespace HyprSwhkd::Proto {
                     return true;
                 }
                 if (ch == '-' || (ch >= '0' && ch <= '9'))
-                    return parseInt().has_value();
+                    return skipNumber();
                 if (ch == '[') {
                     ++pos;
                     if (consume(']'))
                         return true;
                     while (true) {
-                        if (!skipValue())
+                        if (!skipValue(depth + 1))
                             return false;
                         if (consume(']'))
                             return true;
@@ -158,7 +238,7 @@ namespace HyprSwhkd::Proto {
                     if (consume('}'))
                         return true;
                     while (true) {
-                        if (!parseString() || !consume(':') || !skipValue())
+                        if (!parseString() || !consume(':') || !skipValue(depth + 1))
                             return false;
                         if (consume('}'))
                             return true;
@@ -169,25 +249,63 @@ namespace HyprSwhkd::Proto {
                 return false;
             }
         };
+
+        bool isSafeInstanceSignature(std::string_view his) {
+            if (his.empty() || his == "." || his == "..")
+                return false;
+            if (his.find('/') != std::string_view::npos || his.find('\0') != std::string_view::npos || his.find("..") != std::string_view::npos)
+                return false;
+            return true;
+        }
     } // namespace
 
     std::string jsonEscape(std::string_view input) {
         std::string out;
         out.reserve(input.size() + 8);
-        for (unsigned char ch : input) {
+        for (size_t i = 0; i < input.size();) {
+            const unsigned char ch = static_cast<unsigned char>(input[i]);
             switch (ch) {
-                case '"': out.append("\\\""); break;
-                case '\\': out.append("\\\\"); break;
-                case '\b': out.append("\\b"); break;
-                case '\f': out.append("\\f"); break;
-                case '\n': out.append("\\n"); break;
-                case '\r': out.append("\\r"); break;
-                case '\t': out.append("\\t"); break;
+                case '"': out.append("\\\""); ++i; break;
+                case '\\': out.append("\\\\"); ++i; break;
+                case '\b': out.append("\\b"); ++i; break;
+                case '\f': out.append("\\f"); ++i; break;
+                case '\n': out.append("\\n"); ++i; break;
+                case '\r': out.append("\\r"); ++i; break;
+                case '\t': out.append("\\t"); ++i; break;
                 default:
-                    if (ch < 0x20)
+                    if (ch < 0x20u) {
                         out.append(std::format("\\u{:04x}", ch));
-                    else
+                        ++i;
+                    } else if (ch < 0x80u) {
                         out.push_back(static_cast<char>(ch));
+                        ++i;
+                    } else {
+                        // Validate UTF-8 multibyte sequence; replace malformed bytes with U+FFFD.
+                        auto isCont = [&](size_t idx) -> bool {
+                            return idx < input.size() && (static_cast<unsigned char>(input[idx]) & 0xC0u) == 0x80u;
+                        };
+                        size_t   len = 0;
+                        uint32_t cp  = 0;
+                        if ((ch & 0xE0u) == 0xC0u && isCont(i + 1)) {
+                            cp  = ((ch & 0x1Fu) << 6) | (static_cast<unsigned char>(input[i + 1]) & 0x3Fu);
+                            len = (cp >= 0x80u) ? 2 : 0;
+                        } else if ((ch & 0xF0u) == 0xE0u && isCont(i + 1) && isCont(i + 2)) {
+                            cp  = ((ch & 0x0Fu) << 12) | ((static_cast<unsigned char>(input[i + 1]) & 0x3Fu) << 6) |
+                                  (static_cast<unsigned char>(input[i + 2]) & 0x3Fu);
+                            len = (cp >= 0x800u && !(cp >= 0xD800u && cp <= 0xDFFFu)) ? 3 : 0;
+                        } else if ((ch & 0xF8u) == 0xF0u && isCont(i + 1) && isCont(i + 2) && isCont(i + 3)) {
+                            cp  = ((ch & 0x07u) << 18) | ((static_cast<unsigned char>(input[i + 1]) & 0x3Fu) << 12) |
+                                  ((static_cast<unsigned char>(input[i + 2]) & 0x3Fu) << 6) | (static_cast<unsigned char>(input[i + 3]) & 0x3Fu);
+                            len = (cp >= 0x10000u && cp <= 0x10FFFFu) ? 4 : 0;
+                        }
+                        if (len > 0) {
+                            out.append(input.data() + i, len);
+                            i += len;
+                        } else {
+                            out.append("\xEF\xBF\xBD");
+                            ++i;
+                        }
+                    }
                     break;
             }
         }
@@ -246,6 +364,7 @@ namespace HyprSwhkd::Proto {
         AttachPayload attach;
         ExecPayload   exec;
         AckPayload    ack;
+        bool          hasCommand = false;
 
         if (!cur.consume('}')) {
             while (true) {
@@ -260,7 +379,7 @@ namespace HyprSwhkd::Proto {
                     msg.type = std::move(*v);
                 } else if (*key == "pid") {
                     auto v = cur.parseInt();
-                    if (!v)
+                    if (!v || *v <= 0 || *v > std::numeric_limits<int>::max())
                         return std::nullopt;
                     attach.pid = static_cast<int>(*v);
                 } else if (*key == "config_path") {
@@ -275,7 +394,7 @@ namespace HyprSwhkd::Proto {
                     attach.extraConfigs = std::move(*v);
                 } else if (*key == "timeout") {
                     auto v = cur.parseInt();
-                    if (!v)
+                    if (!v || *v < 0 || *v > 3600)
                         return std::nullopt;
                     attach.timeoutSec = static_cast<int>(*v);
                 } else if (*key == "abort_keysym") {
@@ -285,7 +404,7 @@ namespace HyprSwhkd::Proto {
                     attach.abortKeysymName = std::move(*v);
                 } else if (*key == "mapping_count") {
                     auto v = cur.parseInt();
-                    if (!v)
+                    if (!v || *v < -1 || *v > 100000)
                         return std::nullopt;
                     attach.mappingCount = static_cast<int>(*v);
                 } else if (*key == "status_fifo") {
@@ -304,16 +423,17 @@ namespace HyprSwhkd::Proto {
                         return std::nullopt;
                     attach.shell = std::move(*v);
                 } else if (*key == "seq") {
-                    auto v = cur.parseInt();
-                    if (!v || *v < 0)
+                    auto v = cur.parseUint64();
+                    if (!v)
                         return std::nullopt;
-                    msg.seq  = static_cast<uint64_t>(*v);
+                    msg.seq  = *v;
                     exec.seq = msg.seq;
                 } else if (*key == "command") {
                     auto v = cur.parseString();
                     if (!v)
                         return std::nullopt;
                     exec.command = std::move(*v);
+                    hasCommand   = true;
                 } else if (*key == "sync") {
                     auto v = cur.parseBool();
                     if (!v)
@@ -325,13 +445,13 @@ namespace HyprSwhkd::Proto {
                         return std::nullopt;
                     ack.ok = *v;
                 } else if (*key == "hotkeys") {
-                    auto v = cur.parseInt();
-                    if (!v || *v < 0)
+                    auto v = cur.parseUint64();
+                    if (!v || *v > std::numeric_limits<size_t>::max())
                         return std::nullopt;
                     ack.hotkeys = static_cast<size_t>(*v);
                 } else if (*key == "warnings") {
-                    auto v = cur.parseInt();
-                    if (!v || *v < 0)
+                    auto v = cur.parseUint64();
+                    if (!v || *v > std::numeric_limits<size_t>::max())
                         return std::nullopt;
                     ack.warnings = static_cast<size_t>(*v);
                 } else if (*key == "error") {
@@ -345,7 +465,7 @@ namespace HyprSwhkd::Proto {
                         return std::nullopt;
                     msg.emitTimeout = *v;
                 } else {
-                    if (!cur.skipValue())
+                    if (!cur.skipValue(0))
                         return std::nullopt;
                 }
 
@@ -356,25 +476,35 @@ namespace HyprSwhkd::Proto {
             }
         }
 
+        cur.skipWs();
+        if (cur.pos != cur.s.size())
+            return std::nullopt;
+
         if (msg.type.empty())
             return std::nullopt;
         if (msg.type == "attach")
             msg.attach = std::move(attach);
-        else if (msg.type == "exec")
+        else if (msg.type == "exec") {
+            if (!hasCommand)
+                return std::nullopt;
             msg.exec = std::move(exec);
-        else if (msg.type == "ack")
+        } else if (msg.type == "ack")
             msg.ack = std::move(ack);
 
         return msg;
     }
 
     std::optional<std::string> resolveSocketPath() {
-        if (const char* custom = std::getenv("HYPRSWHKD_SOCKET"); custom && *custom)
-            return std::string(custom);
+        if (const char* custom = std::getenv("HYPRSWHKD_SOCKET"); custom && *custom) {
+            const std::string_view sv(custom);
+            if (sv[0] != '/' || sv.find('\0') != std::string_view::npos)
+                return std::nullopt;
+            return std::string(sv);
+        }
 
         const char* runtimeDir = std::getenv("XDG_RUNTIME_DIR");
         const char* his        = std::getenv("HYPRLAND_INSTANCE_SIGNATURE");
-        if (!runtimeDir || !*runtimeDir || !his || !*his)
+        if (!runtimeDir || !*runtimeDir || runtimeDir[0] != '/' || !his || !isSafeInstanceSignature(his))
             return std::nullopt;
 
         return std::string(runtimeDir) + "/hypr/" + his + "/.hyprswhkd.sock";

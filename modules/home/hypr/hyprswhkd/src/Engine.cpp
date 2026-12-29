@@ -5,9 +5,10 @@
 namespace HyprSwhkd {
 
     namespace {
-        constexpr const char* kBeginChainMsg = "Begin chain";
-        constexpr const char* kEndChainMsg   = "End chain";
-        constexpr const char* kTimeoutMsg    = "Timeout reached";
+        constexpr const char* kBeginChainMsg    = "Begin chain";
+        constexpr const char* kEndChainMsg      = "End chain";
+        constexpr const char* kTimeoutMsg       = "Timeout reached";
+        constexpr size_t      kMaxProgressBytes = 768; // Matches baskerville/sxhkd 3 * MAXLEN cap.
 
         bool matchVariantMods(uint16_t expected, uint16_t actual) {
             if ((expected & kModAny) != 0) {
@@ -32,9 +33,13 @@ namespace HyprSwhkd {
     }
 
     void CHyprswhkdEngine::rebuildAbortChord(const IXkbLookup& xkb) {
+        const xkb_keysym_t sym = (m_cfg.abortKeysym != XKB_KEY_NoSymbol) ? m_cfg.abortKeysym : kEscapeKeysym;
+        char               nameBuf[64]{};
+        const int          n = xkb_keysym_get_name(sym, nameBuf, sizeof(nameBuf));
+
         m_abortChord                  = {};
-        m_abortChord.repr             = "Escape";
-        m_abortChord.rawKeysym        = m_cfg.abortKeysym;
+        m_abortChord.repr             = (n > 0) ? std::string(nameBuf, static_cast<size_t>(n)) : std::string("Escape");
+        m_abortChord.rawKeysym        = sym;
         m_abortChord.rawButton        = 0;
         m_abortChord.eventType        = EventType::KeyPress;
         m_abortChord.replayEvent      = false;
@@ -44,12 +49,16 @@ namespace HyprSwhkd {
     }
 
     void CHyprswhkdEngine::configure(const EngineConfig& cfg, const IXkbLookup& xkb) {
-        m_cfg       = cfg;
+        m_cfg = cfg;
+        if (m_cfg.abortKeysym == XKB_KEY_NoSymbol)
+            m_cfg.abortKeysym = kEscapeKeysym;
         m_lockField = xkb.lockField();
         rebuildAbortChord(xkb);
     }
 
-    void CHyprswhkdEngine::loadHotkeys(std::vector<Hotkey> hotkeys, const IXkbLookup& xkb) {
+    void CHyprswhkdEngine::loadHotkeys(std::vector<Hotkey> hotkeys, const IXkbLookup& xkb, std::vector<StatusEvent>* outEvents) {
+        if (m_chained && outEvents)
+            outEvents->push_back(StatusEvent{.prefix = 'E', .payload = kEndChainMsg});
         m_hotkeys   = std::move(hotkeys);
         m_lockField = xkb.lockField();
         m_chained   = false;
@@ -162,6 +171,30 @@ namespace HyprSwhkd {
         return events;
     }
 
+    bool CHyprswhkdEngine::wouldSwallowWheel(uint8_t x11Button, uint16_t rawModfield, bool sessionLocked) const {
+        if (!m_grabbed || sessionLocked || x11Button == 0)
+            return false;
+
+        const uint16_t modfield = static_cast<uint16_t>(rawModfield & ~m_lockField & kModStateMask);
+
+        auto chordSwallows = [&](const Chord& chord) -> bool {
+            if (chord.replayEvent)
+                return false;
+            return matchChord(chord, EventType::ButtonPress, XKB_KEY_NoSymbol, x11Button, modfield) ||
+                   matchChord(chord, EventType::ButtonRelease, XKB_KEY_NoSymbol, x11Button, modfield);
+        };
+
+        for (const auto& hk : m_hotkeys) {
+            if (hk.chain.empty())
+                continue;
+            if (chordSwallows(hk.chain.head()))
+                return true;
+            if (m_chained && !hk.chain.atHead() && chordSwallows(hk.chain.current()))
+                return true;
+        }
+        return false;
+    }
+
     Hotkey* CHyprswhkdEngine::findHotkeyRecursive(EventType evType, xkb_keysym_t keysym, uint8_t button, uint16_t modfield, bool& outReplay,
                                               std::vector<StatusEvent>& outEvents, bool& outArmTimeout, bool& outDisarmTimeout, int depth) {
         if (depth > 2)
@@ -170,7 +203,21 @@ namespace HyprSwhkd {
         int     numActive       = 0;
         int     numLocked       = 0;
         bool    progressEmitted = false;
+        bool    activeReplay    = false;
         Hotkey* result          = nullptr;
+
+        auto finalizeMatchedTail = [&](Hotkey* winning) -> Hotkey* {
+            outReplay = winning->chain.current().replayEvent;
+            if (m_chained && !m_locked) {
+                abortChainInternal(outEvents);
+                outDisarmTimeout = true;
+            } else if (!m_chained && numActive > 0) {
+                // Reset any earlier prefix chains that speculatively advanced before this leaf match.
+                for (auto& h : m_hotkeys)
+                    h.chain.reset();
+            }
+            return winning;
+        };
 
         for (auto& hk : m_hotkeys) {
             auto& c = hk.chain;
@@ -183,16 +230,13 @@ namespace HyprSwhkd {
                 if (!progressEmitted) {
                     progressEmitted = true;
                     if (!m_chained) {
-                        m_progress = c.current().repr;
-                    } else {
+                        m_progress = c.current().repr.substr(0, kMaxProgressBytes);
+                    } else if (m_progress.size() + 1 + c.current().repr.size() <= kMaxProgressBytes) {
                         m_progress.push_back(';');
                         m_progress.append(c.current().repr);
                     }
                     outEvents.push_back(StatusEvent{.prefix = 'H', .payload = m_progress});
                 }
-
-                if (c.current().replayEvent)
-                    outReplay = true;
 
                 if (c.current().lockChain) {
                     ++numLocked;
@@ -202,18 +246,17 @@ namespace HyprSwhkd {
 
                 if (c.atTail()) {
                     if (hk.cycle.has_value()) {
+                        const int period = std::max(1, hk.cycle->period);
                         const int delay  = hk.cycle->delay;
-                        hk.cycle->delay  = (delay == 0 ? hk.cycle->period - 1 : delay - 1);
+                        hk.cycle->delay  = (delay <= 0 ? period - 1 : delay - 1);
                         if (delay == 0)
                             result = &hk;
                         continue;
                     }
-                    if (m_chained && !m_locked) {
-                        abortChainInternal(outEvents);
-                        outDisarmTimeout = true;
-                    }
-                    return &hk;
+                    return finalizeMatchedTail(&hk);
                 } else {
+                    if (c.current().replayEvent)
+                        activeReplay = true;
                     ++c.stateIdx;
                     ++numActive;
                 }
@@ -226,12 +269,11 @@ namespace HyprSwhkd {
         }
 
         if (result != nullptr) {
-            if (m_chained && !m_locked) {
-                abortChainInternal(outEvents);
-                outDisarmTimeout = true;
-            }
-            return result;
+            return finalizeMatchedTail(result);
         }
+
+        if (activeReplay)
+            outReplay = true;
 
         if (numLocked > 0)
             m_locked = true;
@@ -266,7 +308,7 @@ namespace HyprSwhkd {
         const uint16_t modfield = static_cast<uint16_t>(ev.modfield & ~m_lockField & kModStateMask);
 
         // Security gate: while Wayland session lock is active, abort any chain and allow ONLY
-        // explicit single-chord top-level bindings whose keysym is in m_cfg.lockedKeysyms.
+        // unmodified single-chord top-level bindings whose keysym is explicitly in m_cfg.lockedKeysyms.
         if (sessionLocked) {
             if (m_chained) {
                 abortChainInternal(res.statusEvents);
@@ -276,22 +318,56 @@ namespace HyprSwhkd {
             if (ev.button != 0 || m_cfg.lockedKeysyms.empty())
                 return res;
 
+            Hotkey* matchedLocked        = nullptr;
+            bool    swallowLockedRelease = false;
+            bool    replayLockedRelease  = false;
+            const EventType relType      = matchingReleaseForPress(ev.eventType);
+
             for (auto& hk : m_hotkeys) {
                 if (hk.chain.chords.size() != 1)
                     continue;
                 const Chord& head = hk.chain.head();
-                if (!m_cfg.lockedKeysyms.contains(head.rawKeysym))
+                if (head.resolvedModfield != kModNone || !m_cfg.lockedKeysyms.contains(head.rawKeysym))
                     continue;
+
                 if (matchChord(head, ev.eventType, ev.keysym, 0, modfield)) {
-                    res.grabbedByEngine = true;
-                    res.replayEvent     = head.replayEvent;
-                    res.swallowEvent    = !head.replayEvent;
-                    res.statusEvents.push_back(StatusEvent{.prefix = 'H', .payload = head.repr});
-                    res.statusEvents.push_back(StatusEvent{.prefix = 'C', .payload = hk.command});
-                    res.command     = MatchedCommand{.command = hk.command, .sync = hk.sync};
-                    res.allowRepeat = !isReleaseEvent(ev.eventType);
-                    return res;
+                    if (hk.cycle.has_value()) {
+                        const int period = std::max(1, hk.cycle->period);
+                        const int delay  = hk.cycle->delay;
+                        hk.cycle->delay  = (delay <= 0 ? period - 1 : delay - 1);
+                        if (delay == 0 && !matchedLocked)
+                            matchedLocked = &hk;
+                        continue;
+                    }
+                    if (!matchedLocked) {
+                        matchedLocked = &hk;
+                        break;
+                    }
+                } else if (!isReleaseEvent(ev.eventType) && matchChord(head, relType, ev.keysym, 0, modfield)) {
+                    if (head.replayEvent)
+                        replayLockedRelease = true;
+                    else
+                        swallowLockedRelease = true;
                 }
+            }
+
+            if (matchedLocked != nullptr) {
+                const Chord& head    = matchedLocked->chain.head();
+                res.grabbedByEngine  = true;
+                res.replayEvent      = head.replayEvent;
+                res.swallowEvent     = !head.replayEvent;
+                res.matchedRawKeysym = head.rawKeysym;
+                res.statusEvents.push_back(StatusEvent{.prefix = 'H', .payload = head.repr});
+                res.statusEvents.push_back(StatusEvent{.prefix = 'C', .payload = matchedLocked->command});
+                res.command     = MatchedCommand{.command = matchedLocked->command, .sync = matchedLocked->sync};
+                res.allowRepeat = (ev.eventType == EventType::KeyPress);
+                return res;
+            }
+            if (swallowLockedRelease || replayLockedRelease) {
+                res.grabbedByEngine = true;
+                res.replayEvent     = replayLockedRelease && !swallowLockedRelease;
+                res.swallowEvent    = !res.replayEvent;
+                res.stopRepeat      = true;
             }
             return res;
         }
@@ -302,19 +378,22 @@ namespace HyprSwhkd {
             return res;
         }
 
-        res.grabbedByEngine = true;
-        bool    replay      = false;
-        Hotkey* matched     = findHotkeyRecursive(ev.eventType, ev.keysym, ev.button, modfield, replay, res.statusEvents, res.armTimeout, res.disarmTimeout, 0);
+        res.grabbedByEngine       = true;
+        const bool wasChained     = m_chained;
+        bool       replay         = false;
+        Hotkey*    matched        = findHotkeyRecursive(ev.eventType, ev.keysym, ev.button, modfield, replay, res.statusEvents, res.armTimeout, res.disarmTimeout, 0);
+        const bool chainChanged   = (m_chained != wasChained) || res.disarmTimeout;
 
         if (matched != nullptr) {
-            res.command = MatchedCommand{.command = matched->command, .sync = matched->sync};
+            res.command          = MatchedCommand{.command = matched->command, .sync = matched->sync};
+            res.matchedRawKeysym = matched->chain.chords.back().rawKeysym;
             res.statusEvents.push_back(StatusEvent{.prefix = 'C', .payload = matched->command});
             res.replayEvent  = replay;
             res.swallowEvent = !replay;
             // Repeat only press-bound leaf hotkeys (never @ release bindings, never non-tail prefix chords).
             res.allowRepeat = (ev.eventType == EventType::KeyPress);
         } else {
-            if (pendingReplay && !swallowPendingRelease && !m_chained) {
+            if (pendingReplay && !swallowPendingRelease && !chainChanged) {
                 res.replayEvent  = true;
                 res.swallowEvent = false;
             } else {

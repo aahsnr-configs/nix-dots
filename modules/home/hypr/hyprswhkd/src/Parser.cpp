@@ -2,25 +2,32 @@
 #include "KeysymTable.hpp"
 
 #include <cctype>
-#include <fstream>
-#include <sstream>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace HyprSwhkd {
 
     namespace {
-        constexpr char             kReleasePrefix = '@';
-        constexpr char             kReplayPrefix  = '~';
-        constexpr char             kStartComment  = '#';
-        constexpr char             kMagicInhibit  = '\\';
-        constexpr char             kPartialLine   = '\\';
-        constexpr char             kSyncChar      = ';';
-        constexpr char             kSeqBegin      = '{';
-        constexpr char             kSeqEnd        = '}';
-        constexpr char             kSeqNone       = '_';
-        constexpr std::string_view kGrpSep        = ":";
-        constexpr std::string_view kLnkSep        = ";:";
-        constexpr std::string_view kSymSep        = "+ ";
-        constexpr std::string_view kSeqSep        = ",";
+        constexpr char             kReleasePrefix      = '@';
+        constexpr char             kReplayPrefix       = '~';
+        constexpr char             kStartComment       = '#';
+        constexpr char             kMagicInhibit       = '\\';
+        constexpr char             kPartialLine        = '\\';
+        constexpr char             kSyncChar           = ';';
+        constexpr char             kSeqBegin           = '{';
+        constexpr char             kSeqEnd             = '}';
+        constexpr char             kSeqNone            = '_';
+        constexpr std::string_view kGrpSep             = ":";
+        constexpr std::string_view kLnkSep             = ";:";
+        constexpr std::string_view kSymSep             = "+ ";
+        constexpr std::string_view kSeqSep             = ",";
+        constexpr size_t           kMaxConfigFileBytes = 4u * 1024u * 1024u;
+        constexpr size_t           kMaxRuleExpansions  = 4096;
+        constexpr size_t           kMaxTotalHotkeys    = 16384;
 
         struct Chunk {
             std::string text;
@@ -32,19 +39,36 @@ namespace HyprSwhkd {
             int         rangeMax   = 0;
         };
 
+        struct ChunkDiagnostics {
+            bool hasEmptyBraces     = false;
+            bool hasUnclosedBrace   = false;
+            bool hasStrayCloseBrace = false;
+            bool hasNestedBrace     = false;
+        };
+
+        bool isAsciiSpace(unsigned char c) {
+            return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
+        }
+
+        // UTF-8 safe graph check: treats all non-ASCII UTF-8 bytes (>= 0x80) as graphic characters,
+        // preventing silent truncation of UTF-8 commands/labels ending in accented letters or icons.
+        bool isGraphByte(unsigned char c) {
+            return c >= 0x80u || (c > 0x20u && c < 0x7fu);
+        }
+
         std::string_view trimGraph(std::string_view sv) {
             size_t start = 0;
-            while (start < sv.size() && !std::isgraph(static_cast<unsigned char>(sv[start])))
+            while (start < sv.size() && !isGraphByte(static_cast<unsigned char>(sv[start])))
                 ++start;
             if (start == sv.size())
                 return {};
             size_t end = sv.size();
-            while (end > start && !std::isgraph(static_cast<unsigned char>(sv[end - 1])))
+            while (end > start && !isGraphByte(static_cast<unsigned char>(sv[end - 1])))
                 --end;
             return sv.substr(start, end - start);
         }
 
-        // Exact port of get_token() from baskerville/sxhkd src/parse.c.
+        // Exact port of get_token() from baskerville/sxhkd src/parse.c, recording ONLY trailing separators.
         size_t getToken(std::string& dst, std::string* ign, std::string_view src, size_t startPos, std::string_view sep) {
             dst.clear();
             if (ign)
@@ -68,7 +92,7 @@ namespace HyprSwhkd {
                     if (!dst.empty())
                         found = true;
                     do {
-                        if (ign)
+                        if (ign && found)
                             ign->push_back(src[i]);
                         ++i;
                     } while (i < src.size() && sep.find(src[i]) != std::string_view::npos);
@@ -81,12 +105,13 @@ namespace HyprSwhkd {
             return i;
         }
 
-        // Exact port of extract_chunks() from baskerville/sxhkd src/parse.c.
-        std::vector<Chunk> extractChunks(std::string_view s) {
+        // Exact port of extract_chunks() from baskerville/sxhkd src/parse.c with brace diagnostics.
+        std::vector<Chunk> extractChunks(std::string_view s, ChunkDiagnostics* diag = nullptr) {
             std::vector<Chunk> chunks;
             chunks.emplace_back();
 
             bool inhibit = false;
+            bool inBrace = false;
             for (size_t i = 0; i < s.size(); ++i) {
                 const char ch = s[i];
                 Chunk&     c  = chunks.back();
@@ -100,19 +125,29 @@ namespace HyprSwhkd {
                     if ((next != kMagicInhibit || c.sequence) && next != kSeqBegin && next != kSeqEnd)
                         c.text.push_back(ch);
                 } else if (ch == kSeqBegin) {
+                    if (inBrace && diag)
+                        diag->hasNestedBrace = true;
                     if (!c.text.empty()) {
                         chunks.emplace_back();
                     }
                     chunks.back().sequence = true;
+                    inBrace                = true;
                 } else if (ch == kSeqEnd) {
+                    if (!inBrace && diag)
+                        diag->hasStrayCloseBrace = true;
+                    if (inBrace && c.sequence && c.text.empty() && diag)
+                        diag->hasEmptyBraces = true;
                     if (!c.text.empty()) {
                         chunks.emplace_back();
                     }
                     chunks.back().sequence = false;
+                    inBrace                = false;
                 } else {
                     c.text.push_back(ch);
                 }
             }
+            if (inBrace && diag)
+                diag->hasUnclosedBrace = true;
             return chunks;
         }
 
@@ -212,13 +247,128 @@ namespace HyprSwhkd {
             return hk;
         }
 
-        void processHotkeyEntry(std::string_view hotkeyString, std::string_view commandString, std::string_view sourceFile, size_t sourceLine,
-                                const IXkbLookup& xkb, ParseResult& outResult) {
-            std::vector<Chunk> hkChunks = extractChunks(hotkeyString);
-            std::vector<Chunk> cmChunks = extractChunks(commandString);
+        struct InterferenceIndex {
+            std::unordered_map<uint64_t, std::vector<size_t>> buckets;
 
-            const bool  hkConst = isConstantChunks(hkChunks);
-            const bool  cmConst = isConstantChunks(cmChunks);
+            static uint64_t makeKey(EventType ev, uint8_t button, xkb_keysym_t sym) {
+                return (static_cast<uint64_t>(ev) << 40) | (static_cast<uint64_t>(button) << 32) | static_cast<uint64_t>(sym);
+            }
+
+            void seed(const std::vector<Hotkey>& existing) {
+                buckets.clear();
+                for (size_t i = 0; i < existing.size(); ++i)
+                    add(i, existing[i].chain);
+            }
+
+            void add(size_t idx, const Chain& chain) {
+                if (chain.empty())
+                    return;
+                for (const auto& v : chain.head().variants) {
+                    auto& vec = buckets[makeKey(v.eventType, v.button, v.keysym)];
+                    if (vec.empty() || vec.back() != idx)
+                        vec.push_back(idx);
+                }
+            }
+
+            bool hasInterference(const Chain& candidate, const std::vector<Hotkey>& existing) const {
+                if (candidate.empty())
+                    return false;
+                std::unordered_set<size_t> seen;
+                for (const auto& v : candidate.head().variants) {
+                    const auto it = buckets.find(makeKey(v.eventType, v.button, v.keysym));
+                    if (it == buckets.end())
+                        continue;
+                    for (const size_t idx : it->second) {
+                        if (seen.insert(idx).second && chainsInterfere(existing[idx].chain, candidate))
+                            return true;
+                    }
+                }
+                return false;
+            }
+        };
+
+        bool hasAnySequenceChunk(const std::vector<Chunk>& chunks) {
+            for (const auto& c : chunks) {
+                if (c.sequence)
+                    return true;
+            }
+            return false;
+        }
+
+        void flushCycleRun(std::vector<Hotkey>& hotkeys, size_t runStartIdx, size_t runLen) {
+            if (runLen < 2 || runStartIdx + runLen > hotkeys.size())
+                return;
+            const int period = static_cast<int>(runLen);
+            for (size_t offset = 0; offset < runLen; ++offset) {
+                hotkeys[runStartIdx + offset].cycle = CycleState{
+                    .delay  = static_cast<int>(offset),
+                    .period = period,
+                };
+            }
+        }
+
+        void emitChunkDiagnostics(const ChunkDiagnostics& d, std::string_view kind, std::string_view sourceFile, size_t sourceLine, ParseResult& outResult) {
+            if (d.hasEmptyBraces) {
+                outResult.diagnostics.push_back(Diagnostic{
+                    .severity = Diagnostic::Severity::Error,
+                    .file     = std::string(sourceFile),
+                    .line     = sourceLine,
+                    .message  = "Empty brace sequence '{}' in " + std::string(kind) + " (escape literal braces as '\\{\\}').",
+                });
+            }
+            if (d.hasStrayCloseBrace) {
+                outResult.diagnostics.push_back(Diagnostic{
+                    .severity = Diagnostic::Severity::Warning,
+                    .file     = std::string(sourceFile),
+                    .line     = sourceLine,
+                    .message  = "Unmatched '}' in " + std::string(kind) + " (escape literal brace as '\\}').",
+                });
+            }
+            if (d.hasUnclosedBrace) {
+                outResult.diagnostics.push_back(Diagnostic{
+                    .severity = Diagnostic::Severity::Warning,
+                    .file     = std::string(sourceFile),
+                    .line     = sourceLine,
+                    .message  = "Unclosed '{' in " + std::string(kind) + " (escape literal brace as '\\{').",
+                });
+            }
+            if (d.hasNestedBrace) {
+                outResult.diagnostics.push_back(Diagnostic{
+                    .severity = Diagnostic::Severity::Warning,
+                    .file     = std::string(sourceFile),
+                    .line     = sourceLine,
+                    .message  = "Nested '{' inside brace sequence in " + std::string(kind) + ".",
+                });
+            }
+        }
+
+        void processHotkeyEntry(std::string_view hotkeyString, std::string_view commandString, std::string_view sourceFile, size_t sourceLine,
+                                const IXkbLookup& xkb, ParseResult& outResult, InterferenceIndex& index) {
+            ChunkDiagnostics   hkDiag{};
+            ChunkDiagnostics   cmDiag{};
+            std::vector<Chunk> hkChunks = extractChunks(hotkeyString, &hkDiag);
+            std::vector<Chunk> cmChunks = extractChunks(commandString, &cmDiag);
+
+            emitChunkDiagnostics(hkDiag, "hotkey", sourceFile, sourceLine, outResult);
+            emitChunkDiagnostics(cmDiag, "command", sourceFile, sourceLine, outResult);
+
+            if (hkDiag.hasEmptyBraces || cmDiag.hasEmptyBraces)
+                return;
+
+            const bool hkConst = isConstantChunks(hkChunks);
+            const bool cmConst = isConstantChunks(cmChunks);
+
+            // Detect stray '}' producing multiple constant chunks with zero sequence chunks.
+            if ((!hkConst && !hasAnySequenceChunk(hkChunks)) || (!cmConst && !hasAnySequenceChunk(cmChunks))) {
+                outResult.diagnostics.push_back(Diagnostic{
+                    .severity = Diagnostic::Severity::Error,
+                    .file     = std::string(sourceFile),
+                    .line     = sourceLine,
+                    .message  = "Malformed brace expression produced zero expansions for '" + std::string(hotkeyString) + "'.",
+                });
+                return;
+            }
+
             std::string hotkey  = hkConst ? hkChunks[0].text : std::string{};
             std::string command = cmConst ? cmChunks[0].text : std::string{};
 
@@ -226,34 +376,80 @@ namespace HyprSwhkd {
             bool cmOk = cmConst ? true : renderNext(cmChunks, command);
 
             std::string lastHotkey;
-            size_t      numSame = 0;
+            size_t      runStartIdx = outResult.hotkeys.size();
+            size_t      runLen      = 0;
+            size_t      expansions  = 0;
 
             while (hkOk && cmOk && (hkConst || !hotkey.empty()) && (cmConst || !command.empty())) {
-                Chain       chain;
-                std::string parseErr;
-                if (parseChainString(hotkey, xkb, chain, parseErr)) {
-                    const bool isSameAsPrevious = !lastHotkey.empty() && (hotkey == lastHotkey);
-                    Hotkey     hk               = makeHotkey(std::move(chain), command, hotkeyString, sourceFile, sourceLine);
+                if (expansions >= kMaxRuleExpansions) {
+                    outResult.diagnostics.push_back(Diagnostic{
+                        .severity = Diagnostic::Severity::Error,
+                        .file     = std::string(sourceFile),
+                        .line     = sourceLine,
+                        .message  = "Rule expansion limit (" + std::to_string(kMaxRuleExpansions) + ") exceeded for '" + std::string(hotkeyString) + "'.",
+                    });
+                    break;
+                }
+                if (outResult.hotkeys.size() >= kMaxTotalHotkeys) {
+                    outResult.diagnostics.push_back(Diagnostic{
+                        .severity = Diagnostic::Severity::Error,
+                        .file     = std::string(sourceFile),
+                        .line     = sourceLine,
+                        .message  = "Total hotkey limit (" + std::to_string(kMaxTotalHotkeys) + ") exceeded.",
+                    });
+                    break;
+                }
+                ++expansions;
 
-                    // Warn on hotkey interference (skip self-rule cycling duplicates where hotkey == lastHotkey).
-                    if (!isSameAsPrevious) {
-                        for (const auto& existing : outResult.hotkeys) {
-                            if (chainsInterfere(existing.chain, hk.chain)) {
+                Chain                    chain;
+                std::string              parseErr;
+                std::vector<std::string> chainWarnings;
+                if (parseChainString(hotkey, xkb, chain, parseErr, &chainWarnings)) {
+                    for (const auto& w : chainWarnings) {
+                        outResult.diagnostics.push_back(Diagnostic{
+                            .severity = Diagnostic::Severity::Warning,
+                            .file     = std::string(sourceFile),
+                            .line     = sourceLine,
+                            .message  = w + " (hotkey '" + hotkey + "' from '" + std::string(hotkeyString) + "').",
+                        });
+                    }
+
+                    Hotkey hk = makeHotkey(std::move(chain), command, hotkeyString, sourceFile, sourceLine);
+                    if (hk.sync && hk.command.empty()) {
+                        outResult.diagnostics.push_back(Diagnostic{
+                            .severity = Diagnostic::Severity::Error,
+                            .file     = std::string(sourceFile),
+                            .line     = sourceLine,
+                            .message  = "Empty synchronous ';' command for hotkey '" + hotkey + "'.",
+                        });
+                    } else {
+                        const bool isSameAsPrevious = !lastHotkey.empty() && (hotkey == lastHotkey) && runLen > 0;
+
+                        if (!isSameAsPrevious) {
+                            flushCycleRun(outResult.hotkeys, runStartIdx, runLen);
+                            runStartIdx = outResult.hotkeys.size();
+                            runLen      = 1;
+
+                            if (index.hasInterference(hk.chain, outResult.hotkeys)) {
                                 outResult.diagnostics.push_back(Diagnostic{
                                     .severity = Diagnostic::Severity::Warning,
                                     .file     = std::string(sourceFile),
                                     .line     = sourceLine,
                                     .message  = "Hotkey interference found and may not be matched: '" + hotkey + "' (from '" + std::string(hotkeyString) + "').",
                                 });
-                                break;
                             }
+                        } else {
+                            ++runLen;
                         }
-                    }
 
-                    outResult.hotkeys.push_back(std::move(hk));
-                    if (isSameAsPrevious)
-                        ++numSame;
+                        const size_t newIdx = outResult.hotkeys.size();
+                        outResult.hotkeys.push_back(std::move(hk));
+                        index.add(newIdx, outResult.hotkeys[newIdx].chain);
+                    }
                 } else {
+                    flushCycleRun(outResult.hotkeys, runStartIdx, runLen);
+                    runStartIdx = outResult.hotkeys.size();
+                    runLen      = 0;
                     outResult.diagnostics.push_back(Diagnostic{
                         .severity = Diagnostic::Severity::Error,
                         .file     = std::string(sourceFile),
@@ -272,12 +468,22 @@ namespace HyprSwhkd {
                     cmOk = renderNext(cmChunks, command);
             }
 
-            if (numSame > 0 && outResult.hotkeys.size() > numSame) {
-                const int period = static_cast<int>(numSame + 1);
-                int       delay  = static_cast<int>(numSame);
-                for (size_t idx = outResult.hotkeys.size(); idx-- > 0 && delay >= 0; --delay) {
-                    outResult.hotkeys[idx].cycle = CycleState{.delay = delay, .period = period};
-                }
+            flushCycleRun(outResult.hotkeys, runStartIdx, runLen);
+
+            if (!cmConst && cmOk && command.empty()) {
+                outResult.diagnostics.push_back(Diagnostic{
+                    .severity = Diagnostic::Severity::Warning,
+                    .file     = std::string(sourceFile),
+                    .line     = sourceLine,
+                    .message  = "Empty expanded command element stopped rule expansion for '" + std::string(hotkeyString) + "'.",
+                });
+            } else if (!hkConst && !cmConst && (hkOk != cmOk) && expansions < kMaxRuleExpansions && outResult.hotkeys.size() < kMaxTotalHotkeys) {
+                outResult.diagnostics.push_back(Diagnostic{
+                    .severity = Diagnostic::Severity::Warning,
+                    .file     = std::string(sourceFile),
+                    .line     = sourceLine,
+                    .message  = "Mismatched brace sequence counts between hotkey and command for '" + std::string(hotkeyString) + "'.",
+                });
             }
         }
     } // namespace
@@ -308,7 +514,7 @@ namespace HyprSwhkd {
             return true;
         }
         if (name == "mode_switch") {
-            spec.staticMask |= kMod5;
+            spec.modeSwitch = true;
             return true;
         }
         if (name == "mod1") {
@@ -349,7 +555,7 @@ namespace HyprSwhkd {
 
         std::vector<std::string> out;
         std::string              cur;
-        while (renderNext(chunks, cur)) {
+        while (out.size() < kMaxRuleExpansions && renderNext(chunks, cur)) {
             out.push_back(cur);
         }
         return out;
@@ -374,7 +580,8 @@ namespace HyprSwhkd {
         return i == a.chords.size() || j == b.chords.size();
     }
 
-    bool parseChainString(std::string_view chainStr, const IXkbLookup& xkb, Chain& outChain, std::string& outError) {
+    bool parseChainString(std::string_view chainStr, const IXkbLookup& xkb, Chain& outChain, std::string& outError,
+                          std::vector<std::string>* outWarnings) {
         outChain.chords.clear();
         outChain.stateIdx = 0;
 
@@ -388,15 +595,21 @@ namespace HyprSwhkd {
             chord.repr      = std::string(trimGraph(chordTok));
             chord.eventType = EventType::KeyPress;
 
-            size_t innerPos = getToken(nameTok, nullptr, chordTok, 0, kSymSep);
+            size_t keysymCount = 0;
+            size_t buttonCount = 0;
+            size_t innerPos    = getToken(nameTok, nullptr, chordTok, 0, kSymSep);
             while (!nameTok.empty()) {
-                size_t offset = 0;
-                // Accept documented `~@` as well as `@~` prefix order cleanly.
+                size_t offset     = 0;
+                bool   tokReplay  = false;
+                bool   tokRelease = false;
+                // Accept documented `~@` as well as `@~` per token (matching baskerville/sxhkd).
                 for (int pass = 0; pass < 2 && offset < nameTok.size(); ++pass) {
-                    if (nameTok[offset] == kReplayPrefix && !chord.replayEvent) {
+                    if (nameTok[offset] == kReplayPrefix && !tokReplay) {
+                        tokReplay         = true;
                         chord.replayEvent = true;
                         ++offset;
-                    } else if (nameTok[offset] == kReleasePrefix && chord.eventType == EventType::KeyPress) {
+                    } else if (nameTok[offset] == kReleasePrefix && !tokRelease) {
+                        tokRelease      = true;
                         chord.eventType = EventType::KeyRelease;
                         ++offset;
                     } else {
@@ -405,12 +618,27 @@ namespace HyprSwhkd {
                 }
 
                 const std::string_view nm = std::string_view(nameTok).substr(offset);
-                if (!parseModifierName(nm, chord.modSpec) && !parseKeysymName(nm, chord.rawKeysym) && !parseButtonName(nm, chord.rawButton)) {
+                if (parseModifierName(nm, chord.modSpec)) {
+                    // Modifier recorded.
+                } else if (parseKeysymName(nm, chord.rawKeysym)) {
+                    ++keysymCount;
+                } else if (parseButtonName(nm, chord.rawButton)) {
+                    ++buttonCount;
+                } else {
                     outError = "Unknown keysym name: '" + std::string(nm) + "'";
                     return false;
                 }
 
                 innerPos = getToken(nameTok, nullptr, chordTok, innerPos, kSymSep);
+            }
+
+            if (outWarnings) {
+                if (keysymCount > 1)
+                    outWarnings->push_back("Multiple keysyms specified in single chord (only last takes effect)");
+                if (buttonCount > 1)
+                    outWarnings->push_back("Multiple buttons specified in single chord (only last takes effect)");
+                if (keysymCount > 0 && buttonCount > 0)
+                    outWarnings->push_back("Both keysym and mouse button specified in single chord (button overrides keysym)");
             }
 
             if (ignoredSep.find(kGrpSep) != std::string::npos)
@@ -427,7 +655,11 @@ namespace HyprSwhkd {
             }
 
             chord.resolvedModfield = xkb.resolveModifierSpec(chord.modSpec);
-            chord.variants         = xkb.expandChord(chord);
+            if (outWarnings && (chord.resolvedModfield & kModAny) == 0 && (chord.resolvedModfield & xkb.lockField()) != 0) {
+                outWarnings->push_back("Explicit lock modifier (lock/mod2) is ignored at runtime and cannot match");
+            }
+
+            chord.variants = xkb.expandChord(chord);
             if (chord.variants.empty()) {
                 outError = "Failed to resolve chord: '" + chordTok + "'";
                 return false;
@@ -441,10 +673,43 @@ namespace HyprSwhkd {
             outError = "Empty hotkey chain";
             return false;
         }
+
+        // Trailing ':' on the final chord has no following chord to lock; ':' before a non-penultimate
+        // chord (e.g. `a : b ; c`) is unmatchable in baskerville/sxhkd semantics.
+        if (outChain.chords.back().lockChain) {
+            outChain.chords.back().lockChain = false;
+            if (outWarnings)
+                outWarnings->push_back("Trailing ':' without a following chord has no effect");
+        }
+        if (outWarnings && outChain.chords.size() >= 3) {
+            for (size_t i = 0; i + 2 < outChain.chords.size(); ++i) {
+                if (outChain.chords[i].lockChain)
+                    outWarnings->push_back("Lock operator ':' before a non-final chord cannot advance past intermediate chords");
+            }
+        }
         return true;
     }
 
     void parseConfigString(std::string_view content, std::string_view sourceName, const IXkbLookup& xkb, ParseResult& outResult) {
+        if (content.find('\0') != std::string_view::npos) {
+            outResult.diagnostics.push_back(Diagnostic{
+                .severity = Diagnostic::Severity::Error,
+                .file     = std::string(sourceName),
+                .line     = 0,
+                .message  = "Configuration file contains embedded NUL byte(s).",
+            });
+            return;
+        }
+
+        // Strip UTF-8 BOM if present so line 1 is not misclassified as a command line.
+        if (content.size() >= 3 && static_cast<unsigned char>(content[0]) == 0xEFu && static_cast<unsigned char>(content[1]) == 0xBBu &&
+            static_cast<unsigned char>(content[2]) == 0xBFu) {
+            content.remove_prefix(3);
+        }
+
+        InterferenceIndex index;
+        index.seed(outResult.hotkeys);
+
         std::string chainBuf;
         std::string cmdBuf;
         bool        chainCont    = false;
@@ -466,18 +731,21 @@ namespace HyprSwhkd {
             if (line.empty() || line[0] == kStartComment)
                 continue;
 
-            const char             first   = line[0];
+            const unsigned char    first   = static_cast<unsigned char>(line[0]);
             const std::string_view trimmed = trimGraph(line);
             if (trimmed.empty())
                 continue;
 
-            const bool isPartial = (trimmed.back() == kPartialLine);
-            const std::string_view piece = isPartial ? trimmed.substr(0, trimmed.size() - 1) : trimmed;
+            const bool             isPartial = (trimmed.back() == kPartialLine);
+            const std::string_view piece     = isPartial ? trimmed.substr(0, trimmed.size() - 1) : trimmed;
 
-            if (std::isgraph(static_cast<unsigned char>(first))) {
+            if (chainCont || !isAsciiSpace(first)) {
                 if (!chainCont) {
                     chainBuf.clear();
                     hotkeyLineNo = lineNo;
+                } else if (!chainBuf.empty() && !piece.empty() && !isAsciiSpace(static_cast<unsigned char>(chainBuf.back())) &&
+                           !isAsciiSpace(static_cast<unsigned char>(piece.front()))) {
+                    chainBuf.push_back(' ');
                 }
                 chainBuf.append(piece);
                 chainCont = isPartial;
@@ -488,7 +756,7 @@ namespace HyprSwhkd {
                 cmdBuf.append(piece);
                 cmdCont = isPartial;
                 if (!isPartial && !chainBuf.empty() && !cmdBuf.empty()) {
-                    processHotkeyEntry(chainBuf, cmdBuf, sourceName, hotkeyLineNo > 0 ? hotkeyLineNo : lineNo, xkb, outResult);
+                    processHotkeyEntry(chainBuf, cmdBuf, sourceName, hotkeyLineNo > 0 ? hotkeyLineNo : lineNo, xkb, outResult, index);
                     chainBuf.clear();
                     cmdBuf.clear();
                     chainCont = false;
@@ -498,8 +766,8 @@ namespace HyprSwhkd {
     }
 
     bool parseConfigFile(const std::string& path, const IXkbLookup& xkb, ParseResult& outResult) {
-        std::ifstream file(path);
-        if (!file.is_open()) {
+        const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) {
             outResult.fileOpenError = true;
             outResult.diagnostics.push_back(Diagnostic{
                 .severity = Diagnostic::Severity::Error,
@@ -510,9 +778,68 @@ namespace HyprSwhkd {
             return false;
         }
 
-        std::ostringstream ss;
-        ss << file.rdbuf();
-        parseConfigString(ss.str(), path, xkb, outResult);
+        struct stat st{};
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+            close(fd);
+            outResult.fileOpenError = true;
+            outResult.diagnostics.push_back(Diagnostic{
+                .severity = Diagnostic::Severity::Error,
+                .file     = path,
+                .line     = 0,
+                .message  = "Configuration path is not a regular file: '" + path + "'.",
+            });
+            return false;
+        }
+
+        if (st.st_size < 0 || static_cast<uint64_t>(st.st_size) > kMaxConfigFileBytes) {
+            close(fd);
+            outResult.fileOpenError = true;
+            outResult.diagnostics.push_back(Diagnostic{
+                .severity = Diagnostic::Severity::Error,
+                .file     = path,
+                .line     = 0,
+                .message  = "Configuration file exceeds maximum size (" + std::to_string(kMaxConfigFileBytes) + " bytes): '" + path + "'.",
+            });
+            return false;
+        }
+
+        std::string content;
+        content.reserve(static_cast<size_t>(st.st_size));
+        char buf[8192];
+        while (true) {
+            const ssize_t n = read(fd, buf, sizeof(buf));
+            if (n > 0) {
+                if (content.size() + static_cast<size_t>(n) > kMaxConfigFileBytes) {
+                    close(fd);
+                    outResult.fileOpenError = true;
+                    outResult.diagnostics.push_back(Diagnostic{
+                        .severity = Diagnostic::Severity::Error,
+                        .file     = path,
+                        .line     = 0,
+                        .message  = "Configuration file exceeded maximum size while reading: '" + path + "'.",
+                    });
+                    return false;
+                }
+                content.append(buf, static_cast<size_t>(n));
+                continue;
+            }
+            if (n == 0)
+                break;
+            if (errno == EINTR)
+                continue;
+            close(fd);
+            outResult.fileOpenError = true;
+            outResult.diagnostics.push_back(Diagnostic{
+                .severity = Diagnostic::Severity::Error,
+                .file     = path,
+                .line     = 0,
+                .message  = "Failed reading configuration file: '" + path + "'.",
+            });
+            return false;
+        }
+        close(fd);
+
+        parseConfigString(content, path, xkb, outResult);
         return true;
     }
 
