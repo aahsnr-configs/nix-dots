@@ -45,6 +45,7 @@
     // lib.optionalAttrs (cfg.plugins.enable && cfg.plugins.agyFast) {
       AGY_FAST_AUTO_UPDATE = "off";
       AGY_FAST_SPILL = "1";
+      AGY_FAST_SWARM_RULES = "off";
     }
     // lib.optionalAttrs (cfg.plugins.enable && cfg.plugins.rtk) {
       RTK_TELEMETRY_DISABLED = "1";

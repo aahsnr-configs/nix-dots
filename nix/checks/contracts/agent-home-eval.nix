@@ -186,12 +186,14 @@ in
   assert defaultCfg.home.sessionVariables.AGY_CLI_AUTO_COMPACT_OVERRIDE == "500K";
   assert defaultCfg.home.sessionVariables.AGY_FAST_AUTO_UPDATE == "off";
   assert defaultCfg.home.sessionVariables.AGY_FAST_SPILL == "1";
+  assert defaultCfg.home.sessionVariables.AGY_FAST_SWARM_RULES == "off";
   assert defaultCfg.home.sessionVariables.RTK_TELEMETRY_DISABLED == "1";
   assert defaultCfg.home.sessionVariables.LEAN_CTX_NO_UPDATE_CHECK == "1";
   assert defaultCfg.systemd.user.sessionVariables.AGY_CLI_DISABLE_AUTO_UPDATE == "true";
   assert defaultCfg.systemd.user.sessionVariables.AGY_CLI_AUTO_COMPACT_OVERRIDE == "500K";
   assert defaultCfg.systemd.user.sessionVariables.AGY_FAST_AUTO_UPDATE == "off";
   assert defaultCfg.systemd.user.sessionVariables.AGY_FAST_SPILL == "1";
+  assert defaultCfg.systemd.user.sessionVariables.AGY_FAST_SWARM_RULES == "off";
   assert defaultCfg.systemd.user.sessionVariables.RTK_TELEMETRY_DISABLED == "1";
   assert defaultCfg.systemd.user.sessionVariables.LEAN_CTX_NO_UPDATE_CHECK == "1";
   # Disabling desktop/cli/plugins suppresses corresponding packages and env vars.
@@ -200,6 +202,7 @@ in
   assert !(minimalDisabledCfg.home.sessionVariables ? AGY_CLI_AUTO_COMPACT_OVERRIDE);
   assert !(minimalDisabledCfg.home.sessionVariables ? AGY_FAST_AUTO_UPDATE);
   assert !(minimalDisabledCfg.home.sessionVariables ? AGY_FAST_SPILL);
+  assert !(minimalDisabledCfg.home.sessionVariables ? AGY_FAST_SWARM_RULES);
   assert !(minimalDisabledCfg.home.sessionVariables ? RTK_TELEMETRY_DISABLED);
   assert !(minimalDisabledCfg.home.sessionVariables ? LEAN_CTX_NO_UPDATE_CHECK);
   # Native HM programs.antigravity-cli with mutableSettings = true (for Hy4ri sandbox helper,
