@@ -417,7 +417,7 @@ in {
     # ── One-shot app, scratchpad & Noctalia chord chains ────────────────────────
 
     # Scratchpads (super + p ; ...)
-    super + p ; {t,n,y}
+    super + p ; {t,l,y}
         pypr-toggle {term,tuifm,yazi}
 
     # GUI apps (super + g ; ...)

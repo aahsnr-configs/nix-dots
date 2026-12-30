@@ -1,7 +1,8 @@
 # Unified Hyprland window focus/move/resize helper across all workspace layouts.
 # Plain-English summary:
-# - Workspaces 1-3 use `papyrus`, 4-6 use `papyrus-tree`, 7-8 use `master`, 9 uses `monocle`, and 10 uses `leftscroll`
-#   (sourced from `vars.nix` so workspace rules and dispatch logic never drift).
+# - All 6 persistent workspaces (1-6) default to `papyrus` (sourced from `vars.nix` so workspace rules
+#   and dispatch logic never drift), while still dispatching cleanly if toggled to `papyrus-tree`,
+#   `leftscroll`, `master`, or `monocle`.
 # - Exposes `unified_dispatch.active_layout()` and `unified_dispatch.dispatch(action, direction)`.
 {lib, ...}: let
   inherit (import ./vars.nix {inherit lib;}) inline lua workspaceLayouts;

@@ -63,7 +63,7 @@ in {
       };
       binds.scroll_event_delay = 120;
       gestures = {
-        workspace_swipe_create_new = true;
+        workspace_swipe_create_new = false;
         workspace_swipe_forever = false;
       };
       master.new_status = "master";
@@ -100,40 +100,225 @@ in {
       };
     };
 
+    # 24 distinct, smooth cubic ease-out Bezier curves (zero overshoot, cohesive envelope)
+    # paired with a uniform 1.85 ds (185 ms) animation cadence across every enabled node
+    # in Hyprland's AnimationTree (~35 ms faster than the previous ~222 ms baseline, matched
+    # by Papyrus `anim_duration_ms = 185`, Pyprland `hide_delay = 0.19`, Noctalia `speed = 1.08`,
+    # and Luciole `animNormal = 185`).
     curve = [
       {
         _args = [
-          "snappy"
+          "globalDefault"
           {
             type = "bezier";
-            points = [[0.12 0.96] [0.22 1.0]];
+            points = [[0.18 0.90] [0.28 1.0]];
           }
         ];
       }
       {
         _args = [
-          "snappyPop"
+          "winOpen"
           {
             type = "bezier";
-            points = [[0.08 0.92] [0.18 1.0]];
+            points = [[0.12 0.94] [0.20 1.0]];
           }
         ];
       }
       {
         _args = [
-          "snappyOut"
+          "winClose"
           {
             type = "bezier";
-            points = [[0.2 0.85] [0.35 1.0]];
+            points = [[0.22 0.86] [0.34 1.0]];
           }
         ];
       }
       {
         _args = [
-          "linear"
+          "winMove"
           {
             type = "bezier";
-            points = [[0 0] [1 1]];
+            points = [[0.14 0.93] [0.22 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "wsIn"
+          {
+            type = "bezier";
+            points = [[0.15 0.92] [0.24 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "wsOut"
+          {
+            type = "bezier";
+            points = [[0.19 0.89] [0.29 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "specialIn"
+          {
+            type = "bezier";
+            points = [[0.16 0.91] [0.26 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "specialOut"
+          {
+            type = "bezier";
+            points = [[0.21 0.87] [0.33 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "layerIn"
+          {
+            type = "bezier";
+            points = [[0.13 0.92] [0.23 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "layerOut"
+          {
+            type = "bezier";
+            points = [[0.24 0.85] [0.36 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeIn"
+          {
+            type = "bezier";
+            points = [[0.17 0.90] [0.27 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeOut"
+          {
+            type = "bezier";
+            points = [[0.23 0.86] [0.35 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeSwitch"
+          {
+            type = "bezier";
+            points = [[0.18 0.89] [0.28 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeShadow"
+          {
+            type = "bezier";
+            points = [[0.25 0.85] [0.37 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeGlow"
+          {
+            type = "bezier";
+            points = [[0.24 0.86] [0.36 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeDim"
+          {
+            type = "bezier";
+            points = [[0.26 0.84] [0.38 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeLayerIn"
+          {
+            type = "bezier";
+            points = [[0.16 0.90] [0.26 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeLayerOut"
+          {
+            type = "bezier";
+            points = [[0.23 0.85] [0.35 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadePopupIn"
+          {
+            type = "bezier";
+            points = [[0.14 0.91] [0.24 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadePopupOut"
+          {
+            type = "bezier";
+            points = [[0.21 0.86] [0.33 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "fadeDpms"
+          {
+            type = "bezier";
+            points = [[0.27 0.83] [0.39 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "borderGlide"
+          {
+            type = "bezier";
+            points = [[0.25 0.84] [0.37 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "zoomGlide"
+          {
+            type = "bezier";
+            points = [[0.15 0.93] [0.25 1.0]];
+          }
+        ];
+      }
+      {
+        _args = [
+          "monitorFade"
+          {
+            type = "bezier";
+            points = [[0.22 0.87] [0.34 1.0]];
           }
         ];
       }
@@ -141,95 +326,215 @@ in {
 
     animation = [
       {
+        leaf = "global";
+        enabled = true;
+        speed = 1.85;
+        bezier = "globalDefault";
+      }
+      {
         leaf = "windows";
         enabled = true;
-        speed = 2.7;
-        bezier = "snappyPop";
+        speed = 1.85;
+        bezier = "winOpen";
         style = "popin 85%";
       }
       {
         leaf = "windowsIn";
         enabled = true;
-        speed = 2.55;
-        bezier = "snappyPop";
+        speed = 1.85;
+        bezier = "winOpen";
         style = "popin 85%";
       }
       {
         leaf = "windowsOut";
         enabled = true;
-        speed = 1.95;
-        bezier = "snappyOut";
+        speed = 1.85;
+        bezier = "winClose";
         style = "popin 90%";
       }
       {
         leaf = "windowsMove";
         enabled = true;
-        speed = 2.55;
-        bezier = "snappy";
+        speed = 1.85;
+        bezier = "winMove";
         style = "slide";
       }
       {
         leaf = "layers";
         enabled = true;
-        speed = 2.1;
-        bezier = "snappyPop";
+        speed = 1.85;
+        bezier = "layerIn";
         style = "popin 92%";
       }
       {
         leaf = "layersIn";
         enabled = true;
-        speed = 2.1;
-        bezier = "snappyPop";
+        speed = 1.85;
+        bezier = "layerIn";
         style = "popin 92%";
       }
       {
         leaf = "layersOut";
         enabled = true;
-        speed = 1.65;
-        bezier = "snappyOut";
+        speed = 1.85;
+        bezier = "layerOut";
         style = "fade";
       }
       {
         leaf = "fade";
         enabled = true;
-        speed = 2.25;
-        bezier = "snappy";
+        speed = 1.85;
+        bezier = "fadeIn";
       }
       {
-        leaf = "fadeLayers";
+        leaf = "fadeIn";
         enabled = true;
-        speed = 1.95;
-        bezier = "snappy";
+        speed = 1.85;
+        bezier = "fadeIn";
+      }
+      {
+        leaf = "fadeOut";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadeOut";
       }
       {
         leaf = "fadeSwitch";
         enabled = true;
-        speed = 1.8;
-        bezier = "snappy";
+        speed = 1.85;
+        bezier = "fadeSwitch";
+      }
+      {
+        leaf = "fadeShadow";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadeShadow";
+      }
+      {
+        leaf = "fadeGlow";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadeGlow";
+      }
+      {
+        leaf = "fadeDim";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadeDim";
+      }
+      {
+        leaf = "fadeLayers";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadeLayerIn";
+      }
+      {
+        leaf = "fadeLayersIn";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadeLayerIn";
+      }
+      {
+        leaf = "fadeLayersOut";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadeLayerOut";
+      }
+      {
+        leaf = "fadePopups";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadePopupIn";
+      }
+      {
+        leaf = "fadePopupsIn";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadePopupIn";
+      }
+      {
+        leaf = "fadePopupsOut";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadePopupOut";
+      }
+      {
+        leaf = "fadeDpms";
+        enabled = true;
+        speed = 1.85;
+        bezier = "fadeDpms";
       }
       {
         leaf = "border";
         enabled = true;
-        speed = 1.5;
-        bezier = "linear";
+        speed = 1.85;
+        bezier = "borderGlide";
       }
       {
         leaf = "borderangle";
         enabled = false;
       }
       {
+        leaf = "shadowangle";
+        enabled = false;
+      }
+      {
+        leaf = "glowangle";
+        enabled = false;
+      }
+      {
         leaf = "workspaces";
         enabled = true;
-        speed = 3.15;
-        bezier = "snappy";
+        speed = 1.85;
+        bezier = "wsIn";
+        style = "slidevert";
+      }
+      {
+        leaf = "workspacesIn";
+        enabled = true;
+        speed = 1.85;
+        bezier = "wsIn";
+        style = "slidevert";
+      }
+      {
+        leaf = "workspacesOut";
+        enabled = true;
+        speed = 1.85;
+        bezier = "wsOut";
         style = "slidevert";
       }
       {
         leaf = "specialWorkspace";
         enabled = true;
-        speed = 2.7;
-        bezier = "snappy";
+        speed = 1.85;
+        bezier = "specialIn";
         style = "slidefadevert -20%";
+      }
+      {
+        leaf = "specialWorkspaceIn";
+        enabled = true;
+        speed = 1.85;
+        bezier = "specialIn";
+        style = "slidefadevert -20%";
+      }
+      {
+        leaf = "specialWorkspaceOut";
+        enabled = true;
+        speed = 1.85;
+        bezier = "specialOut";
+        style = "slidefadevert -20%";
+      }
+      {
+        leaf = "zoomFactor";
+        enabled = true;
+        speed = 1.85;
+        bezier = "zoomGlide";
+      }
+      {
+        leaf = "monitorAdded";
+        enabled = true;
+        speed = 1.85;
+        bezier = "monitorFade";
       }
     ];
 

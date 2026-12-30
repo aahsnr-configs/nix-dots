@@ -1,20 +1,23 @@
-# Hyprland workspace layout assignments (1-3 papyrus, 4-6 papyrus-tree, 7-8 master, 9 monocle, 10 leftscroll) and navigation bindings.
+# Hyprland persistent workspace definitions (6 workspaces, all defaulting to `papyrus` with abstract icons)
+# and workspace navigation bindings.
 # Plain-English summary:
-# - `Super+1..9` and `Super+0` (WS 10) jump to a workspace; `Super+Shift+1..9/0` move the focused window there.
-# - `Super+[` / `Super+]` and `Ctrl+Alt+Up/Down` step through occupied workspaces (opening a fresh empty one at the end).
+# - `Super+1..6` jump to a persistent workspace; `Super+Shift+1..6` move the focused window there.
+# - `Super+[` / `Super+]` and `Ctrl+Alt+Up/Down` cycle smoothly across the 6 persistent workspaces.
 {lib, ...}: let
-  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod workspaceLayouts;
+  inherit (import ./vars.nix {inherit lib;}) inline lua bind mainMod workspaceLayouts workspaceIcons;
+  workspaceIds = lib.range 1 6;
   workspaceNavigation = inline ''
     (function()
+      local MAX_WS = 6
       local function target(dir)
-        if dir < 0 then return "e-1" end
         local active = hl.get_active_workspace()
-        if not active or not active.id then return "e+1" end
-        local last = active.id
-        for _, ws in ipairs(hl.get_workspaces()) do
-          if ws.id and not ws.special and ws.id > last then last = ws.id end
+        if not active or not active.id or active.special then
+          return dir < 0 and "1" or "2"
         end
-        return last == active.id and active.windows > 0 and "emptyn" or "e+1"
+        local next_id = active.id + (dir < 0 and -1 or 1)
+        if next_id < 1 then next_id = MAX_WS end
+        if next_id > MAX_WS then next_id = 1 end
+        return tostring(next_id)
       end
       return {
         go = function(dir) return function() hl.dispatch(hl.dsp.focus({ workspace = target(dir) })) end end,
@@ -23,23 +26,24 @@
     end)()
   '';
   workspaceBindings =
-    (lib.concatMap
-      (n: [
-        (bind "${mainMod} + ${toString n}" (inline "hl.dsp.focus({ workspace = ${lua (toString n)} })"))
-        (bind "${mainMod} + SHIFT + ${toString n}" (inline "hl.dsp.window.move({ workspace = ${lua (toString n)} })"))
-      ])
-      (lib.range 1 9))
-    ++ [
-      (bind "${mainMod} + 0" (inline ''hl.dsp.focus({ workspace = "10" })''))
-      (bind "${mainMod} + SHIFT + 0" (inline ''hl.dsp.window.move({ workspace = "10" })''))
-    ];
+    lib.concatMap
+    (n: [
+      (bind "${mainMod} + ${toString n}" (inline "hl.dsp.focus({ workspace = ${lua (toString n)} })"))
+      (bind "${mainMod} + SHIFT + ${toString n}" (inline "hl.dsp.window.move({ workspace = ${lua (toString n)} })"))
+    ])
+    workspaceIds;
 in {
   wayland.windowManager.hyprland.settings = {
     workspace_rule =
-      (lib.mapAttrsToList (workspace: layout: {
-          inherit workspace layout;
+      (map (n: let
+          id = toString n;
+        in {
+          workspace = id;
+          layout = workspaceLayouts.${id};
+          persistent = true;
+          default_name = "${id}:${workspaceIcons.${id}}";
         })
-        workspaceLayouts)
+        workspaceIds)
       ++ [
         {
           workspace = "special:exposed";
