@@ -11,17 +11,17 @@ My NixOS and Home Manager flake for two `x86_64-linux` machines (`aevora` and `z
 
 ## What I run
 
-- **Desktop:** Hyprland (pinned to the latest upstream stable release tag from `github:hyprwm/Hyprland`, auto-bumped by weekly updates / `nix run .#update-hyprland`, never installed from `nixpkgs`; `papyrus` unified C++ plugin providing 2D scrolling, `papyrus-tree` hy3-parity recursive tree/tab/overview, and Niri-inspired `leftscroll`; `hyprswhkd` 1-1 `baskerville/sxhkd` v0.6.3 parity plugin + unprivileged companion `hyprswhkd` CLI/signal proxy; unified `modules/home/hypr/binds.nix`; plus `pyprland`) with Noctalia Shell v5 (including local `nixdots/keybinds` popup dashboard on `Super + /` and `/keys` launcher search), Noctalia Greeter, and Luciole (all tracking upstream git/cachix builds). Frosted glass blur across bar, dock, panels, lockscreen, and greeter; Stylix (`velvet-chrome`) for colors and `JetBrainsMono Nerd Font` across Noctalia.
+- **Desktop:** Hyprland (tracks upstream git `main` from `github:hyprwm/Hyprland` with `https://hyprland.cachix.org` binary caching, updated via `nix flake update`, never installed from `nixpkgs`; 6 persistent `papyrus` workspaces with unified 185 ms animations and per-event smooth Bezier curves; `papyrus` unified C++ plugin with 37% width-capped centered shrinking tabbed group bars, nested depth width/color step-down, and per-tab Stylix accents, `papyrus-tree` hy3-parity recursive tree/tab/overview, and Niri-inspired `leftscroll`; `hyprswhkd` 1-1 `baskerville/sxhkd` v0.6.3 parity plugin + unprivileged companion `hyprswhkd` CLI/signal proxy; unified `modules/home/hypr/binds.nix`; monitor-centered sign-in popups for Brave/Zen/Schizofox and website file-chooser dialogs; plus `pyprland` with compositor-native focus guard) with Noctalia Shell v5 (top bar with 6 abstract geometric workspace icons, macOS-style `global-menu`, compact `system-monitor`, host-balanced QoL capsules, and 25 flake-pinned community plugins — `agy`, `calculator`, `containers`, `crashes`, `default-apps`, `desktop-launcher`, `drive-health`, `eyecare`, `file-search`, `git_companion`, `home-drawer`, `global-menu`, `nix-monitor`, `nix-search`, `printers`, `todoist-manager`, `syncthing`, `system-monitor`, `tailscale`, `todoist`, `topgrade-wrapper`, `vpn-manager`, `vscode`, `web-launcher`, `web-search` — alongside official plugins and local `nixdots/keybinds` on `Super + /`; bottom dock with launcher button), Noctalia Greeter, and slim-toolbar Luciole (600×800 floating, height-clamped on smaller screens). Frosted glass blur across bar, dock, panels, lockscreen, greeter, and browsers (native chrome-only blur in Zen Browser; subtle opacity blur with video-site opaque exemptions in Brave and Schizofox); Stylix (`velvet-chrome`) for colors, Stylix-recolored Papirus icons/folders (with detached dark symbolic icons, preserving brand app logos), and exact `10.5 pt` (`14.0 px`) GTK/dconf `JetBrainsMono Nerd Font` alignment across Noctalia bar, dock, launcher, Settings, and Luciole.
 - **System & storage:** `nix-cachyos-kernel` LTO (`x86_64-v3`), Disko-managed LUKS2/LVM/Btrfs with ephemeral `tmpfs` root via `preservation`, plus Snapper and `beesd`.
 - **Security:** Enforcing AppArmor (`<abi/5.0>`), NixPak for GUI apps, Bubblewrap wrappers for CLI tools, `auditd`, `nftables` + DoT, ClamAV, and `agenix` for secrets.
-- **Dev & VM tools:** `emacs-igc-pgtk` (with `emacs-jupyter`), Nixvim, VS Code, CTAN-pinned TeX Live, Antigravity + OpenCode + pinned skills, QEMU/KVM, and rootless Podman/Distrobox. VirtualBox is left off by default to avoid local rebuilds.
+- **Dev & VM tools:** `emacs-igc-pgtk` (with `emacs-jupyter`), LazyVim-modeled Nixvim (Snacks, Blink, Noice, native LSP, DAP, Neotest, Stylix theming), VS Code, CTAN-pinned TeX Live, Antigravity + Kilo Code CLI + shared `mcp-nixos` + pinned skills, QEMU/KVM, and rootless Podman/Distrobox. VirtualBox is left off by default to avoid local rebuilds.
 
 ## Repo layout
 
 - [`flake.nix`](flake.nix) / [`flake.lock`](flake.lock): inputs, caches, hosts, checks, dev shell, helper apps
 - [`hosts/`](hosts/): per-machine configs, Disko specs, hardware configs, and `preservation` lists
 - [`modules/system/`](modules/system/): shared NixOS modules (kernel, storage, networking, security, gaming, `agenix`, greeter)
-- [`modules/home/`](modules/home/): Home Manager modules (`hypr`, `noctalia`, `emacs`, `nvim`, `vscode`, `texlive`, `antigravity`, `herdr`, `opencode`, `skills`, `nixpak`, `bwrap`, `git`, `scripts`)
+- [`modules/home/`](modules/home/): Home Manager modules (`hypr`, `noctalia`, `emacs`, `nvim`, `vscode`, `texlive`, `antigravity`, `herdr`, `kilocode`, `mcp`, `skills`, `nixpak`, `bwrap`, `git`, `scripts`)
 - [`pkgs/`](pkgs/) & [`overlays/`](overlays/): pinned overrides (`brave`, `brave-origin`, `vscode`) and update script
 - [`nix/`](nix/) & [`tests/`](tests/): host builder (`nix/lib/mkHost.nix`), checks (`nix/checks/`), cache audit (`nix/cache/`), eval tests
 - [`secrets.nix`](secrets.nix): `agenix` recipient keys
@@ -179,7 +179,6 @@ nix run .#test-hyprswhkd-runtime
 nix run .#closure-audit -- --host zephyrus
 nix run .#update-upstream-packages -- --status
 nix run .#update-texlive-packages -- --check
-nix run .#update-hyprland -- --check
 ```
 
 If a cache ever throws a 404 on a garbage-collected `.nar.zst`, clear the local narinfo sqlite cache and retry:

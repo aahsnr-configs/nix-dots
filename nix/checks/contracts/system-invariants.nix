@@ -14,9 +14,10 @@
   upstreamHyprcursor =
     (hyprlandPkgs.extend inputs.hyprland.overlays.hyprland-packages).hyprcursor;
   hyprlandOrig = (builtins.fromJSON (builtins.readFile ../../../flake.lock)).nodes.hyprland.original;
-  hyprlandRef = hyprlandOrig.ref or "";
   aevora = self.nixosConfigurations.aevora.config;
   zephyrus = self.nixosConfigurations.zephyrus.config;
+  aevoraPkgs = self.nixosConfigurations.aevora.pkgs;
+  zephyrusPkgs = self.nixosConfigurations.zephyrus.pkgs;
   aevoraHm = aevora.home-manager.users.ahsan;
   zephyrusHm = zephyrus.home-manager.users.ahsan;
   aevoraNoAa = aevora.specialisation.no-apparmor.configuration;
@@ -112,7 +113,39 @@
       ))
       > 1;
     zephyrusXdgUserDirsClean = !(lib.hasInfix "XDG_XDG_" zephyrusHm.xdg.configFile."user-dirs.dirs".text);
-    zephyrusNoOpencodeTuiWarning = !(lib.any (lib.hasInfix "programs.opencode.tui") zephyrusHm.warnings);
+    noOpencodeConfigured =
+      !aevoraHm.programs.opencode.enable
+      && !zephyrusHm.programs.opencode.enable
+      && !(lib.any (p: lib.hasPrefix "opencode" (p.pname or p.name or "")) aevoraHm.home.packages)
+      && !(lib.any (p: lib.hasPrefix "opencode" (p.pname or p.name or "")) zephyrusHm.home.packages);
+    antigravitySurgicalOverlayActive =
+      (aevoraPkgs ? antigravity)
+      && (aevoraPkgs ? antigravity-cli)
+      && !(aevoraPkgs ? antigravity-sdk)
+      && (zephyrusPkgs ? antigravity)
+      && (zephyrusPkgs ? antigravity-cli)
+      && !(zephyrusPkgs ? antigravity-sdk)
+      && aevoraHm.programs.antigravity-cli.package.outPath == aevoraPkgs.antigravity-cli.outPath
+      && zephyrusHm.programs.antigravity-cli.package.outPath == zephyrusPkgs.antigravity-cli.outPath
+      && !aevoraHm.programs.antigravity.enable
+      && !zephyrusHm.programs.antigravity.enable;
+    kilocodeAndMcpNixosWired =
+      aevoraHm.programs.mcp.enable
+      && zephyrusHm.programs.mcp.enable
+      && aevoraHm.programs.antigravity-cli.enableMcpIntegration
+      && zephyrusHm.programs.antigravity-cli.enableMcpIntegration
+      && (aevoraHm.programs.antigravity-cli.mcpServers ? nixos)
+      && (zephyrusHm.programs.antigravity-cli.mcpServers ? nixos)
+      && (aevoraHm.home.sessionVariables ? KILO_CONFIG)
+      && (zephyrusHm.home.sessionVariables ? KILO_CONFIG)
+      && lib.any (p: (p.pname or "") == "kilocode-cli") aevoraHm.home.packages
+      && lib.any (p: (p.pname or "") == "kilocode-cli") zephyrusHm.home.packages
+      && !(lib.any (p: (p.pname or "") == "mcp-nixos") aevoraHm.home.packages)
+      && !(lib.any (p: (p.pname or "") == "mcp-nixos") zephyrusHm.home.packages)
+      && lib.hasSuffix "/bin/uvx" aevoraHm.programs.mcp.servers.nixos.command
+      && lib.hasSuffix "/bin/uvx" zephyrusHm.programs.mcp.servers.nixos.command
+      && lib.any (p: (p.pname or "") == "pdfvision") aevoraHm.home.packages
+      && lib.any (p: (p.pname or "") == "pdfvision") zephyrusHm.home.packages;
     noStylixRiverWarning =
       !(lib.any (lib.hasInfix "stylix.targets.river.enable") aevoraHm.warnings)
       && !(lib.any (lib.hasInfix "stylix.targets.river.enable") zephyrusHm.warnings);
@@ -310,12 +343,157 @@
     usbValidTargetClean = failedOf usbValidCfg == [];
     usbValidDisablesEfiVars = usbValidCfg.boot.loader.efi.canTouchEfiVariables == false;
     usbInvalidTargetRejected = failedOf usbInvalidCfg != [];
-    hyprlandUpstreamReleaseOnly =
+    stylixPapirusRecolored =
+      aevora.stylix.icons.enable
+      && zephyrus.stylix.icons.enable
+      && aevora.stylix.icons.dark == "Papirus-Dark"
+      && zephyrus.stylix.icons.dark == "Papirus-Dark"
+      && lib.hasPrefix "papirus-icon-theme-stylix-" aevora.stylix.icons.package.name
+      && lib.hasPrefix "papirus-icon-theme-stylix-" zephyrus.stylix.icons.package.name
+      && aevoraHm.stylix.icons.package.outPath == aevora.stylix.icons.package.outPath
+      && zephyrusHm.stylix.icons.package.outPath == zephyrus.stylix.icons.package.outPath
+      && !(lib.any (p: (p.outPath or "") == aevoraPkgs.papirus-icon-theme.outPath) aevora.environment.systemPackages)
+      && !(lib.any (p: (p.outPath or "") == zephyrusPkgs.papirus-icon-theme.outPath) zephyrus.environment.systemPackages)
+      && !(lib.any (p: (p.outPath or "") == aevoraPkgs.papirus-icon-theme.outPath) aevoraHm.home.packages)
+      && !(lib.any (p: (p.outPath or "") == zephyrusPkgs.papirus-icon-theme.outPath) zephyrusHm.home.packages);
+    noctaliaBarPluginsAndFonts = let
+      expectedPlugins = [
+        "noctalia/bongocat"
+        "noctalia/notes"
+        "noctalia/screen_recorder"
+        "noctalia/timer"
+        "noctalia/bitwarden"
+        "nixdots/keybinds"
+        "nicomaure/agy"
+        "yuuto/calculator"
+        "davinci13/containers"
+        "umedbazarov/crashes"
+        "thaer99ob/default-apps"
+        "yocraft/desktop-launcher"
+        "gustav0ar/drive-health"
+        "apex077/eyecare"
+        "nightwatch75/file-search"
+        "tphilippot/git_companion"
+        "anddevel/home-drawer"
+        "amancode22/global-menu"
+        "avivbintangaringga/nix-monitor"
+        "knyrps/nix-search"
+        "andrewdems/printers"
+        "snowballons/todoist-manager"
+        "rylos/syncthing"
+        "tmelik/system-monitor"
+        "davemhammer/tailscale"
+        "turja-roy/todoist"
+        "nightwatch75/topgrade-wrapper"
+        "andrewdems/vpn-manager"
+        "3dprogramin/vscode"
+        "yocraft/web-launcher"
+        "notfinaldev/web-search"
+      ];
+      checkHost = cfg: hm: let
+        ns = hm.programs.noctalia.settings;
+      in
+        ns.bar.default.position
+        == "top"
+        && ns.dock.position == "bottom"
+        && ns.dock.launcher_position == "start"
+        && ns.widget.workspaces.label_source == "name"
+        && ns.widget.workspaces.max_label_chars == 1
+        && ns.widget.workspaces.hide_when_empty == false
+        && ns.plugins.auto_update == "none"
+        && builtins.all (src: (src.kind or "") == "path") ns.plugins.source
+        && ns.plugins.enabled == expectedPlugins
+        && !(builtins.elem "ayagmar/headroom" ns.plugins.enabled)
+        && !(builtins.elem "rxtsel/portctl" ns.plugins.enabled)
+        && ns.shell.launcher.providers."yocraft/web-launcher:web-launcher".prefix == "links"
+        && ns.shell.launcher.providers."notfinaldev/web-search:search".prefix == "web"
+        && hm.gtk.font.size == 10.5
+        && (hm.dconf.settings."org/gnome/desktop/interface".font-name or "")
+        == "${hm.stylix.fonts.sansSerif.name} 10.5"
+        && cfg.stylix.fonts.sizes.applications == 11;
+    in
+      checkHost aevora aevoraHm && checkHost zephyrus zephyrusHm;
+    lucioleFloatingSlimAndBinds = let
+      checkHost = cfg: hm: let
+        luciolePkg = hm.programs.luciole.package;
+        portalMatch = builtins.filter (p: (p.outPath or "") == luciolePkg.outPath) cfg.xdg.portal.extraPortals;
+        rules = hm.wayland.windowManager.hyprland.settings.window_rule;
+        findRule = name: builtins.head (builtins.filter (r: (r.name or "") == name) rules);
+        floatingRule = findRule "luciole_floating";
+        chooserRule = findRule "luciole_chooser";
+        hyprswhkdrc = builtins.unsafeDiscardStringContext hm.xdg.configFile."hyprswhkd/hyprswhkdrc".text;
+      in
+        hm.programs.luciole.enable
+        && (hm.programs.luciole.settings.browser.use_ssd or false) == true
+        && builtins.length portalMatch == 1
+        && floatingRule.match.class == "^(dev\\.noctalia\\.luciole)$"
+        && floatingRule.float == true
+        && floatingRule.center == true
+        && floatingRule.size == "600 min(800,(monitor_h-80))"
+        && chooserRule.match.class == "^(dev\\.noctalia\\.luciole-chooser)$"
+        && chooserRule.float == true
+        && chooserRule.center == true
+        && chooserRule.size == "600 min(800,(monitor_h-80))"
+        && lib.hasInfix "luciole" hyprswhkdrc
+        && !(lib.hasInfix "nautilus" (lib.toLower hyprswhkdrc));
+    in
+      checkHost aevora aevoraHm && checkHost zephyrus zephyrusHm;
+    browserPopupsAndFilePickersCentered = let
+      checkHost = hm: let
+        rules = hm.wayland.windowManager.hyprland.settings.window_rule;
+        findRule = name: builtins.head (builtins.filter (r: (r.name or "") == name) rules);
+        signinRule = findRule "browser_signin_popup";
+        chooserRule = findRule "luciole_chooser";
+        portalGtkRule = findRule "xdg_desktop_portal_gtk";
+        hyprLua = builtins.unsafeDiscardStringContext hm.xdg.configFile."hypr/hyprland.lua".text;
+      in
+        signinRule.float
+        == true
+        && signinRule.center == true
+        && signinRule.size == "550 min(720,(monitor_h-80))"
+        && lib.hasInfix "brave" signinRule.match.initial_class
+        && lib.hasInfix "zen" signinRule.match.initial_class
+        && lib.hasInfix "schizofox" signinRule.match.initial_class
+        && chooserRule.float == true
+        && chooserRule.center == true
+        && portalGtkRule.float == true
+        && portalGtkRule.center == true
+        && portalGtkRule.size == "800 min(600,(monitor_h-80))"
+        && builtins.length (lib.splitString "browser_popup_center" hyprLua) > 1
+        && builtins.length (lib.splitString "is_pip_or_pinned" hyprLua) > 1;
+    in
+      checkHost aevoraHm && checkHost zephyrusHm;
+    browserBlurWired = let
+      checkHost = hm: let
+        zenProfile = hm.programs.zen-browser.profiles.default;
+        rules = hm.wayland.windowManager.hyprland.settings.window_rule;
+        findRule = name: builtins.head (builtins.filter (r: (r.name or "") == name) rules);
+        blurRule = findRule "browser_blur_opacity";
+        videoRule = findRule "browser_video_opaque";
+      in
+        (zenProfile.settings."zen.widget.linux.transparency" or false)
+        == true
+        && (zenProfile.settings."widget.transparent-windows" or false) == true
+        && (zenProfile.settings."browser.tabs.allow_transparent_browser" or true) == false
+        && lib.hasInfix "--zen-main-browser-background-toolbar: rgba(" zenProfile.userChrome
+        && blurRule.opacity == "0.93 0.88 1.0"
+        && lib.hasInfix "brave" blurRule.match.class
+        && lib.hasInfix "schizofox" blurRule.match.class
+        && !(lib.hasInfix "zen" blurRule.match.class)
+        && videoRule.opaque == true
+        && lib.hasInfix "YouTube" videoRule.match.title;
+    in
+      checkHost aevoraHm && checkHost zephyrusHm;
+    hyprlandUpstreamGitFlake =
       (hyprlandOrig.owner or "")
       == "hyprwm"
       && (hyprlandOrig.repo or "") == "Hyprland"
-      && builtins.match "^v[0-9]+\\.[0-9]+\\.[0-9]+$" hyprlandRef != null
-      && lib.hasPrefix (lib.removePrefix "v" hyprlandRef) upstreamHyprland.version
+      && !(hyprlandOrig ? ref)
+      && lib.hasInfix "+date=" upstreamHyprland.version
+      && builtins.elem "https://hyprland.cachix.org" aevoraSubs
+      && builtins.elem "https://hyprland.cachix.org" zephyrusSubs
+      && builtins.elem "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc=" aevoraKeys
+      && builtins.elem "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc=" zephyrusKeys
       && aevora.programs.hyprland.package.outPath == upstreamHyprland.outPath
       && zephyrus.programs.hyprland.package.outPath == upstreamHyprland.outPath
       && aevora.programs.hyprland.package.outPath != pkgs.hyprland.outPath
