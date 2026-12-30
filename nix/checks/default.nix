@@ -87,6 +87,7 @@ in {
     (configsAndPolicies)
     openssh-config
     chrony-config
+    topgrade-config
     nftables-aevora
     nftables-zephyrus
     udev-verify

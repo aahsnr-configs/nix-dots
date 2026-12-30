@@ -185,6 +185,35 @@ in {
       echo "CHRONY_CONFIG_OK (aevora + zephyrus)" > "$out"
     '';
 
+  # Validate generated Home Manager `topgrade.toml` against the pinned `topgrade` binary's
+  # strict serde schema (catches removed keys like v18 `no_self_update` and deprecated step names
+  # even though `topgrade --dry-run` exits 0 on config parse errors).
+  topgrade-config =
+    pkgs.runCommandLocal "check-topgrade-config" {
+      nativeBuildInputs = [pkgs.topgrade];
+    } ''
+      set -euo pipefail
+      export HOME="$TMPDIR/home"
+      export XDG_DATA_HOME="$TMPDIR/data"
+      mkdir -p "$HOME" "$XDG_DATA_HOME"
+
+      check_topgrade() {
+        local host="$1"
+        local cfg="$2"
+        local output
+        output="$(topgrade --config "$cfg" --dry-run --no-ask-retry --only custom_commands 2>&1)"
+        if [ -n "$output" ]; then
+          echo "ERROR: [$host] topgrade rejected or warned on generated config ($cfg):" >&2
+          printf '%s\n' "$output" >&2
+          exit 1
+        fi
+      }
+
+      check_topgrade aevora "${aevoraHm.xdg.configFile."topgrade.toml".source}"
+      check_topgrade zephyrus "${zephyrusHm.xdg.configFile."topgrade.toml".source}"
+      echo "TOPGRADE_CONFIG_OK (aevora + zephyrus: $(topgrade --version))" > "$out"
+    '';
+
   # Built-in NixOS nftables sandbox validator (runs real `nft -c` inside Linux Kernel Library!).
   nftables-aevora = checkNftables "aevora" aevoraCfg;
   nftables-zephyrus = checkNftables "zephyrus" zephyrusCfg;
