@@ -323,7 +323,132 @@ in {
       grep -q "EMACS_BATCH_OK" "$out"
     '';
 
-  nixvim-headless =
+  nixvim-headless = let
+    checkLua = pkgs.writeText "check-nixvim-nvchad.lua" ''
+      assert(vim.g.base46_cache ~= nil, "vim.g.base46_cache missing")
+      assert(vim.uv.fs_stat(vim.g.base46_cache .. "defaults") ~= nil, "base46 defaults cache missing")
+      assert(vim.uv.fs_stat(vim.g.base46_cache .. "statusline") ~= nil, "base46 statusline cache missing")
+      for _, cache_name in ipairs({
+        "dap",
+        "diffview",
+        "flash",
+        "grug_far",
+        "neotest",
+        "nvshades",
+        "render-markdown",
+        "todo",
+        "trouble",
+        "rainbowdelimiters",
+        "snacks",
+        "tiny-inline-diagnostic",
+        "vim-illuminate",
+      }) do
+        assert(vim.uv.fs_stat(vim.g.base46_cache .. cache_name) ~= nil, "base46 cache missing: " .. cache_name)
+      end
+      assert(require("nvconfig").base46.theme == "stylix", "expected nvconfig.base46.theme == 'stylix'")
+
+      local themes = require("nvchad.utils").list_themes()
+      assert(vim.tbl_contains(themes, "stylix"), "expected 'stylix' in nvchad.utils.list_themes()")
+
+      local modules = {
+        "base46",
+        "nvchad",
+        "nvchad.tabufline",
+        "nvchad.term",
+        "nvchad.nvdash",
+        "nvchad.blink",
+        "nvim-tree",
+        "telescope",
+        "blink.cmp",
+        "luasnip",
+        "conform",
+        "gitsigns",
+        "ibl",
+        "which-key",
+        "nvim-autopairs",
+        "dap",
+        "neotest",
+        "trouble",
+        "aerial",
+        "todo-comments",
+        "grug-far",
+        "diffview",
+        "flash",
+        "treesitter-context",
+        "mini.ai",
+        "mini.surround",
+        "ts-comments",
+        "nvim-ts-autotag",
+        "refactoring",
+        "overseer",
+        "dropbar",
+        "persistence",
+        "harpoon",
+        "fidget",
+        "snacks",
+        "illuminate",
+        "rainbow-delimiters",
+        "tiny-inline-diagnostic",
+        "treesj",
+        "yanky",
+        "guess-indent",
+        "cloak",
+        "dial.map",
+        "zen-mode",
+        "smart-splits",
+        "mini.move",
+        "venv-selector",
+        "neogen",
+        "iron.core",
+        "luasnip-latex-snippets",
+        "nabla",
+        "blink-cmp-latex",
+        "render-markdown",
+        "img-clip",
+        "otter",
+        "twilight",
+        "blink-cmp-spell",
+        "blink-emoji",
+      }
+      for _, mod in ipairs(modules) do
+        local ok, err = pcall(require, mod)
+        assert(ok, "failed to load module '" .. mod .. "': " .. tostring(err))
+      end
+
+      assert(vim.o.fillchars:find("eob: ", 1, true) ~= nil, "expected fillchars to contain 'eob: '")
+      assert(vim.g.mapleader == " ", "expected mapleader == ' '")
+      assert(vim.g.vimtex_view_method == "zathura_simple", "expected vimtex_view_method == 'zathura_simple'")
+      assert(vim.g.vimtex_view_zathura_check_libsynctex == 0, "expected vimtex_view_zathura_check_libsynctex == 0")
+
+      vim.cmd("enew")
+      vim.bo.filetype = "tex"
+      local tex_buf = vim.api.nvim_get_current_buf()
+      assert(vim.wo.conceallevel == 2, "expected tex conceallevel == 2")
+      assert(vim.wo.wrap == true, "expected tex wrap == true")
+      assert(vim.wo.spell == true, "expected tex spell == true")
+      assert(vim.treesitter.highlighter.active[tex_buf] == nil, "expected treesitter highlighter inactive on tex buffer")
+
+      assert(vim.g.bullets_set_mappings == 0, "expected bullets_set_mappings == 0")
+      vim.cmd("enew")
+      vim.bo.filetype = "markdown"
+      assert(vim.wo.wrap == true, "expected markdown wrap == true")
+      assert(vim.wo.linebreak == true, "expected markdown linebreak == true")
+      assert(vim.wo.conceallevel == 2, "expected markdown conceallevel == 2")
+      assert(vim.wo.spell == true, "expected markdown spell == true")
+
+      assert(require("telescope").extensions.manix ~= nil, "expected telescope manix extension loaded")
+      local nixd_cfg = vim.lsp.config.nixd
+      assert(
+        nixd_cfg ~= nil
+          and nixd_cfg.settings ~= nil
+          and nixd_cfg.settings.nixd ~= nil
+          and nixd_cfg.settings.nixd.options ~= nil
+          and nixd_cfg.settings.nixd.options.nixos.expr:find("aevora", 1, true) ~= nil,
+        "expected nixd nixos options expr configured for aevora"
+      )
+      print("NIXVIM_HEADLESS_OK")
+    '';
+  in
     pkgs.runCommand "check-nixvim-headless" {
       nativeBuildInputs = [aevoraHm.programs.nixvim.build.package pkgs.gnugrep];
     } ''
@@ -333,8 +458,13 @@ in {
       export XDG_DATA_HOME="$HOME/.local/share"
       export XDG_STATE_HOME="$HOME/.local/state"
       export XDG_CACHE_HOME="$HOME/.cache"
-      mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
-      nvim --headless +'lua print("NIXVIM_HEADLESS_OK")' +qall 2>&1 | tee "$out"
+      mkdir -p "$XDG_CONFIG_HOME/nvim/lua/themes" "$XDG_CONFIG_HOME/nvim/queries/nix" \
+        "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+      ln -s "${aevoraHm.xdg.configFile."nvim/init.lua".source}" "$XDG_CONFIG_HOME/nvim/init.lua"
+      ln -s "${aevoraHm.xdg.configFile."nvim/lua/chadrc.lua".source}" "$XDG_CONFIG_HOME/nvim/lua/chadrc.lua"
+      ln -s "${aevoraHm.xdg.configFile."nvim/lua/themes/stylix.lua".source}" "$XDG_CONFIG_HOME/nvim/lua/themes/stylix.lua"
+      ln -s "${aevoraHm.xdg.configFile."nvim/queries/nix/injections.scm".source}" "$XDG_CONFIG_HOME/nvim/queries/nix/injections.scm"
+      nvim --headless +"luafile ${checkLua}" +qall 2>&1 | tee "$out"
       if grep -qE "Error detected while processing|^E[0-9]+:" "$out"; then
         echo "ERROR: Neovim reported startup errors during headless check!" >&2
         exit 1
