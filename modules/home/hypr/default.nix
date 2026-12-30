@@ -31,9 +31,16 @@ in {
 
   gtk = {
     enable = true;
+    # Align GTK/Pango system font (10.5 pt = 14.0 px at 96 DPI) with Noctalia's
+    # bar/dock/launcher body size so Noctalia Settings and Luciole render at 1.0x
+    # while keeping integer stylix.fonts.sizes.applications = 11 for Qt/MangoHud.
+    font.size = lib.mkForce 10.5;
     gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
     gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
   };
+
+  dconf.settings."org/gnome/desktop/interface".font-name =
+    lib.mkForce "${config.stylix.fonts.sansSerif.name} 10.5";
 
   qt.enable = true;
 

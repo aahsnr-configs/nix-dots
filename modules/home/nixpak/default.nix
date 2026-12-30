@@ -20,6 +20,7 @@
   cursorPkg = config.stylix.cursor.package or pkgs.bibata-cursors;
   cursorName = config.stylix.cursor.name or "Bibata-Modern-Ice";
   cursorSize = toString (config.stylix.cursor.size or 24);
+  iconPkg = config.stylix.icons.package or pkgs.papirus-icon-theme;
   xdphPkg = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.xdg-desktop-portal-hyprland;
 
   rawMkNixPak = inputs.nixpak.lib.nixpak {
@@ -41,6 +42,7 @@
                   name = cursorName;
                   size = cursorSize;
                 };
+                icons.package = iconPkg;
               };
             }
           ];

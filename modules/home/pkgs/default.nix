@@ -1,4 +1,8 @@
-{pkgs, ...}: {
+{
+  config,
+  pkgs,
+  ...
+}: {
   # High-risk GUI apps (brave, brave-origin, obsidian, zoom, ferdium, ticktick,
   # appflowy, onlyoffice-desktopeditors, blender, transmission_4-gtk) are
   # wrapped in modules/home/nixpak/, and repomix is wrapped in modules/home/bwrap/.
@@ -14,7 +18,7 @@
     trash-cli
     adwaita-icon-theme
     hicolor-icon-theme
-    papirus-icon-theme
+    (config.stylix.icons.package or papirus-icon-theme)
     papers
     (pkgs.callPackage ./zotero.nix {})
   ];

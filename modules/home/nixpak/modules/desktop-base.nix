@@ -107,6 +107,12 @@ in {
         description = "Cursor size exposed inside NixPak sandboxes.";
       };
     };
+
+    icons.package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.papirus-icon-theme;
+      description = "Icon theme package exposed inside NixPak sandboxes.";
+    };
   };
 
   options.nixDots.primeEnvBwrap = lib.mkOption {
@@ -226,7 +232,7 @@ in {
           pkgs.shared-mime-info
           pkgs.adwaita-icon-theme
           pkgs.hicolor-icon-theme
-          pkgs.papirus-icon-theme
+          config.nixDots.icons.package
           pkgs.adw-gtk3
           config.nixDots.cursor.package
         ];
