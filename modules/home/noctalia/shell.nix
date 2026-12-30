@@ -106,6 +106,123 @@
   wallpaperDir = "${config.home.homeDirectory}/Pictures/Wallpapers";
   localPlugins = pkgs.callPackage ./plugins/keybinds {};
 
+  # Patch `umedbazarov/crashes/service.luau` to fix an upstream infinite-notification loop:
+  # 1. Baseline `seenUsec` on first run (`seenUsec == 0`) without firing notifications for
+  #    historical coredumps (matching the upstream comment).
+  # 2. Replace regex `gmatch`/`match` in the 30-row poll loop with O(N) `string.split`,
+  #    persist `seenUsec` before notifying, and cap notifications to 3 per poll so the
+  #    callback never trips Noctalia's 25 ms Luau CPU budget before `saveSeen()` runs.
+  patchCrashesScript = pkgs.writeText "patch-noctalia-crashes.py" ''
+    import sys
+
+    path = sys.argv[1]
+    src = open(path, encoding="utf-8").read()
+    old = "\n".join([
+        "        local list = {}",
+        "        local newestUsec = seenUsec",
+        r'        for line in (result.stdout or ""):gmatch("[^\n]+") do',
+        r'            local timeUsec, pid, sig, core, exe = line:match("^(%d+)\t(%d+)\t(%d+)\t([^\t]*)\t([^\t]*)$")',
+        "            if timeUsec ~= nil then",
+        "                timeUsec = tonumber(timeUsec)",
+        '                local name = exe:match("([^/]+)$") or "unknown"',
+        '                if name == "" or name == "-" or name == "." or name == ".." then',
+        '                    name = "unknown"',
+        "                end",
+        "                local entry = {",
+        "                    pid = pid,",
+        "                    timeUsec = timeUsec,",
+        '                    timeLabel = os.date("%d.%m %H:%M", math.floor(timeUsec / 1000000)),',
+        '                    sigName = SIG_NAMES[tonumber(sig)] or ("signal " .. sig),',
+        "                    exe = exe,",
+        "                    name = name,",
+        '                    core = core == "present",',
+        "                    muted = mutes[name] == true,",
+        "                }",
+        "                -- Newest first for the panel.",
+        "                table.insert(list, 1, entry)",
+        "                if timeUsec > seenUsec and mutes[name] ~= true then",
+        "                    notifyNew(entry)",
+        "                end",
+        "                if timeUsec > newestUsec then",
+        "                    newestUsec = timeUsec",
+        "                end",
+        "            end",
+        "        end",
+        "",
+        "        crashes = list",
+        "        if newestUsec > seenUsec then",
+        "            seenUsec = newestUsec",
+        "            saveSeen()",
+        "        end",
+    ])
+    assert old in src, "expected upstream crashes poll loop not found in service.luau"
+    new = "\n".join([
+        "        local list = {}",
+        "        local toNotify = {}",
+        "        local hadBaseline = seenUsec > 0",
+        "        local newestUsec = seenUsec",
+        r'        for _, line in ipairs(string.split(result.stdout or "", "\n")) do',
+        '            if line ~= "" then',
+        r'                local parts = string.split(line, "\t")',
+        "                local timeUsec = tonumber(parts[1])",
+        "                local pid = parts[2]",
+        "                local sig = parts[3]",
+        '                local core = parts[4] or ""',
+        '                local exe = parts[5] or ""',
+        "                if timeUsec ~= nil and pid ~= nil and sig ~= nil then",
+        '                    local exeParts = string.split(exe, "/")',
+        '                    local name = exeParts[#exeParts] or "unknown"',
+        '                    if name == "" or name == "-" or name == "." or name == ".." then',
+        '                        name = "unknown"',
+        "                    end",
+        "                    local entry = {",
+        "                        pid = pid,",
+        "                        timeUsec = timeUsec,",
+        '                        timeLabel = os.date("%d.%m %H:%M", math.floor(timeUsec / 1000000)),',
+        '                        sigName = SIG_NAMES[tonumber(sig)] or ("signal " .. sig),',
+        "                        exe = exe,",
+        "                        name = name,",
+        '                        core = core == "present",',
+        "                        muted = mutes[name] == true,",
+        "                    }",
+        "                    -- Newest first for the panel.",
+        "                    table.insert(list, 1, entry)",
+        "                    if hadBaseline and timeUsec > seenUsec and mutes[name] ~= true then",
+        "                        table.insert(toNotify, entry)",
+        "                    end",
+        "                    if timeUsec > newestUsec then",
+        "                        newestUsec = timeUsec",
+        "                    end",
+        "                end",
+        "            end",
+        "        end",
+        "",
+        "        crashes = list",
+        "        if newestUsec > seenUsec then",
+        "            seenUsec = newestUsec",
+        "            saveSeen()",
+        "        end",
+        "        local sent = 0",
+        "        for i = #toNotify, 1, -1 do",
+        "            if sent >= 3 then",
+        "                break",
+        "            end",
+        "            notifyNew(toNotify[i])",
+        "            sent += 1",
+        "        end",
+    ])
+    open(path, "w", encoding="utf-8").write(src.replace(old, new, 1))
+  '';
+
+  communityPlugins =
+    pkgs.runCommandLocal "noctalia-community-plugins-patched" {
+      nativeBuildInputs = [pkgs.python3];
+    } ''
+      cp -a ${inputs.noctalia-community-plugins} "$out"
+      chmod -R u+w "$out/crashes"
+      python3 ${patchCrashesScript} "$out/crashes/service.luau"
+    '';
+
   # Provide python3 with dbus-python, PyGObject, and GLib/Gio GI typelibs
   # exclusively on Noctalia's PATH for the `amancode22/global-menu` daemon.
   globalMenuPython = let
@@ -1024,7 +1141,7 @@ in {
           {
             name = "community";
             kind = "path";
-            location = "${inputs.noctalia-community-plugins}";
+            location = "${communityPlugins}";
             enabled = true;
           }
         ];
