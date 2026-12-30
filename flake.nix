@@ -94,10 +94,9 @@
       flake = false;
     };
 
-    # Pinned to the current upstream stable release tag (not `main`);
-    # intentionally omits `inputs.nixpkgs.follows` to preserve `hyprland.cachix.org` cache hits.
-    # Auto-bumped by `modules/system/nix/weekly-update.nix` and `nix run .#update-hyprland`.
-    hyprland.url = "github:hyprwm/Hyprland/v0.57.2";
+    # Tracks upstream Hyprland git `main`; intentionally omits `inputs.nixpkgs.follows`
+    # to preserve `hyprland.cachix.org` binary cache hits.
+    hyprland.url = "github:hyprwm/Hyprland";
 
     home-manager = {
       url = "github:nix-community/home-manager";
@@ -120,6 +119,11 @@
 
     noctalia-plugins = {
       url = "github:noctalia-dev/official-plugins";
+      flake = false;
+    };
+
+    noctalia-community-plugins = {
+      url = "github:noctalia-dev/community-plugins";
       flake = false;
     };
 
@@ -219,16 +223,6 @@
       ];
       text = ''
         exec python3 ${./pkgs/update.py} "$@"
-      '';
-    };
-    updateHyprlandRelease = pkgs.writeShellApplication {
-      name = "update-hyprland";
-      runtimeInputs = with pkgs; [
-        nix
-        python3
-      ];
-      text = ''
-        exec python3 ${./modules/system/hyprland/update-release.py} "$@"
       '';
     };
     hyprlandPkg = inputs.hyprland.packages.${system}.hyprland;
@@ -341,11 +335,6 @@
           type = "app";
           program = "${updateUpstreamPackages}/bin/update-upstream-packages";
           meta.description = "Update pkgs/lock.json automatically from the single-list pkgs/manifest.nix";
-        };
-        update-hyprland = {
-          type = "app";
-          program = "${updateHyprlandRelease}/bin/update-hyprland";
-          meta.description = "Update inputs.hyprland.url in flake.nix and flake.lock to the latest upstream Hyprland release tag";
         };
         test-papyrus-visual = {
           type = "app";

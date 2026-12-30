@@ -27,7 +27,6 @@
       pkgs.gnugrep
       pkgs.iproute2
       pkgs.libnotify
-      pkgs.python3
       pkgs.systemd
       pkgs.util-linux
     ];
@@ -105,13 +104,6 @@
           "NixOS Weekly Update Failed" \
           "Flake not found at $flake_path (resolved: $repo_dir)."
         exit 1
-      fi
-
-      # 0. Sync `inputs.hyprland.url` in flake.nix to the latest upstream stable release tag.
-      # Fail-soft if GitHub API is temporarily unavailable/rate-limited so the weekly update still runs.
-      if ! runuser -u "$target_user" -- env HOME="$user_home" \
-        python3 ${../hyprland/update-release.py} --repo "$repo_dir" --no-lock-update; then
-        echo "Warning: failed to check latest Hyprland release tag; keeping existing pin in flake.nix." >&2
       fi
 
       # 1. Update flake.lock as the repository owner so ownership and agenix GitHub tokens work cleanly.
