@@ -1,4 +1,4 @@
-# Pure evaluation suite for the strict-allowlist Agent Skills and OpenCode Home Manager modules.
+# Pure evaluation suite for the strict-allowlist Agent Skills and Kilo Code CLI Home Manager modules.
 # Imported by `checks.x86_64-linux.eval-skills-home` (zero IFD, zero overlays, zero network, zero VM).
 {flake}: let
   inherit (flake.inputs) home-manager nixpkgs;
@@ -18,8 +18,9 @@
       };
       modules =
         [
+          ../../../modules/home/mcp
           ../../../modules/home/skills
-          ../../../modules/home/opencode
+          ../../../modules/home/kilocode
           {
             home = {
               username = "ahsan";
@@ -43,7 +44,7 @@
           };
           approved.differential-review.agents = lib.mkForce ["antigravity"];
         };
-        nixDots.opencode.defaultSkillPolicy = "deny";
+        nixDots.kilocode.defaultSkillPolicy = "deny";
       }
     ]).config;
 
@@ -51,6 +52,13 @@
     (evalHm [
       {
         nixDots.skills.approved.differential-review.agents = lib.mkForce ["antigravity"];
+      }
+    ]).config;
+
+  immutableKiloCfg =
+    (evalHm [
+      {
+        nixDots.kilocode.mutableSettings = false;
       }
     ]).config;
 
@@ -67,7 +75,7 @@
         nixDots.skills.approved = lib.mkForce {
           nix-language = {
             source = "nix-skills";
-            agents = ["opencode"];
+            agents = ["kilo"];
             license = "MIT";
             reviewedRev = "f5c8e8b3b3255e323e5b84192d0b6ed2e79ef4f4";
           };
@@ -158,15 +166,19 @@
   strictManifest = builtins.fromJSON strictSplitCfg.home.file.".gemini/config/skills.json".text;
   emptyManifest = builtins.fromJSON emptyAntigravityCfg.home.file.".gemini/config/skills.json".text;
 
-  defaultOcPerms = defaultCfg.programs.opencode.settings.permissions;
-  strictOcPerms = strictSplitCfg.programs.opencode.settings.permissions;
-  askSplitOcPerms = askSplitCfg.programs.opencode.settings.permissions;
-  disabledOcPerms = disabledCfg.programs.opencode.settings.permissions;
+  defaultKiloData = defaultCfg.xdg.configFile."kilo/home-manager.json".source.passthru.data;
+  strictKiloData = strictSplitCfg.xdg.configFile."kilo/home-manager.json".source.passthru.data;
+  askSplitKiloData = askSplitCfg.xdg.configFile."kilo/home-manager.json".source.passthru.data;
+  disabledKiloData = disabledCfg.xdg.configFile."kilo/home-manager.json".source.passthru.data;
+
+  pkgNames = cfg: map (p: p.pname or p.name) cfg.home.packages;
+  hasPkg = cfg: name: builtins.elem name (pkgNames cfg);
 in
   # 1. Zero assertion failures across valid configurations.
   assert failedAssertions defaultCfg == [];
   assert failedAssertions strictSplitCfg == [];
   assert failedAssertions askSplitCfg == [];
+  assert failedAssertions immutableKiloCfg == [];
   assert failedAssertions symlinkTreeCfg == [];
   assert failedAssertions emptyAntigravityCfg == [];
   assert failedAssertions disabledCfg == [];
@@ -180,8 +192,9 @@ in
   assert symlinkTreeCfg.programs.agent-skills.skills.enable == [];
   assert defaultCfg.nixDots.skills.resolved.allIds == expectedApprovedSorted;
   assert defaultCfg.nixDots.skills.resolved.antigravityIds == expectedApprovedSorted;
-  assert defaultCfg.nixDots.skills.resolved.opencodeIds == expectedApprovedSorted;
-  assert defaultCfg.nixDots.skills.resolved.opencodeDeniedIds == [];
+  assert defaultCfg.nixDots.skills.resolved.kiloIds == expectedApprovedSorted;
+  assert defaultCfg.nixDots.skills.resolved.kiloDeniedIds == [];
+  assert !(defaultCfg.nixDots.skills.resolved ? opencodeIds);
   assert builtins.all (s: symlinkTreeCfg.programs.agent-skills.skills.explicit ? ${s}) expectedApprovedSorted;
   assert builtins.all (s: symlinkTreeCfg.programs.agent-skills.catalog ? ${s}) expectedApprovedSorted;
   assert builtins.all (s: !(builtins.elem s defaultCfg.nixDots.skills.resolved.allIds)) removedSkillIds;
@@ -202,62 +215,45 @@ in
   # 5. Activation hooks registered for stray-dir audit and backup cleanup.
   assert defaultCfg.home.activation ? agentSkillsAuditStrayDirs;
   assert defaultCfg.home.activation ? agentSkillsCleanHmBackups;
-  # 6. OpenCode 2 declarative config, shared `AGENTS.md`, systemd env, and v2 `permissions` allowlist.
-  assert defaultCfg.programs.opencode.enable;
-  assert defaultCfg.programs.opencode.package.pname == "opencode2";
-  assert defaultCfg.programs.opencode.mutableSettings;
-  assert defaultCfg.systemd.user.sessionVariables.OPENCODE_CONFIG == "${defaultCfg.xdg.configHome}/opencode/home-manager.json";
-  assert defaultCfg.xdg.configFile ? "opencode/AGENTS.md";
-  assert builtins.head defaultOcPerms
-  == {
-    action = "skill";
-    resource = "*";
-    effect = "ask";
-  };
-  assert builtins.tail defaultOcPerms
-  == map (id: {
-    action = "skill";
-    resource = id;
-    effect = "allow";
-  })
-  expectedApprovedSorted;
-  # 7. Strict split config: `deny` wildcard, opt-in kilo/claude, Antigravity-only skill excluded from OpenCode.
+  # 6. Kilo Code CLI declarative config, global `AGENTS.md`, `KILO_CONFIG`, `permission.skill`, and MCPs.
+  assert hasPkg defaultCfg "kilocode-cli";
+  assert hasPkg defaultCfg "pdfvision";
+  assert !(hasPkg defaultCfg "opencode2");
+  assert !defaultCfg.programs.opencode.enable;
+  assert defaultCfg.home.sessionVariables.KILO_CONFIG == "${defaultCfg.xdg.configHome}/kilo/home-manager.json";
+  assert defaultCfg.systemd.user.sessionVariables.KILO_CONFIG == "${defaultCfg.xdg.configHome}/kilo/home-manager.json";
+  assert defaultCfg.xdg.configFile ? "kilo/AGENTS.md";
+  assert !(defaultCfg.xdg.configFile ? "kilo/kilo.json");
+  assert immutableKiloCfg.xdg.configFile ? "kilo/kilo.json";
+  assert !(immutableKiloCfg.home.sessionVariables ? KILO_CONFIG);
+  assert defaultKiloData.permission.skill == ({"*" = "ask";} // lib.genAttrs expectedApprovedSorted (_: "allow"));
+  assert defaultKiloData.mcp.nixos.type == "local";
+  assert defaultKiloData.mcp.nixos.enabled == true;
+  assert lib.hasSuffix "/bin/uvx" (builtins.head defaultKiloData.mcp.nixos.command);
+  assert builtins.tail defaultKiloData.mcp.nixos.command == ["mcp-nixos"];
+  assert defaultKiloData.mcp.pdfvision.type == "local";
+  assert defaultKiloData.mcp.pdfvision.enabled == true;
+  # 7. Strict split config: `deny` wildcard, opt-in kilo/claude, Antigravity-only skill excluded from Kilo.
   assert strictSplitCfg.home.file ? ".kilo/skills";
   assert strictSplitCfg.home.file ? ".claude/skills";
   assert builtins.elem "differential-review" (builtins.head strictManifest.entries).include_only;
-  assert !(builtins.elem "differential-review" strictSplitCfg.nixDots.skills.resolved.opencodeIds);
-  assert builtins.head strictOcPerms
-  == {
-    action = "skill";
-    resource = "*";
-    effect = "deny";
-  };
-  assert !(builtins.any (p: p.resource == "differential-review" && p.effect == "allow") strictOcPerms);
-  # 8. Ask split config: Antigravity-only skill explicitly denied in OpenCode so it stays hidden.
-  assert builtins.elem {
-    action = "skill";
-    resource = "differential-review";
-    effect = "deny";
-  }
-  askSplitOcPerms;
+  assert !(builtins.elem "differential-review" strictSplitCfg.nixDots.skills.resolved.kiloIds);
+  assert strictKiloData.permission.skill."*" == "deny";
+  assert !(strictKiloData.permission.skill ? differential-review);
+  # 8. Ask split config: Antigravity-only skill explicitly denied in Kilo so it stays hidden.
+  assert askSplitKiloData.permission.skill."*" == "ask";
+  assert askSplitKiloData.permission.skill.differential-review == "deny";
   # 9. `symlink-tree` fallback delegates cleanly to `programs.agent-skills.targets.agents`.
   assert symlinkTreeCfg.programs.agent-skills.targets.agents.enable;
   assert symlinkTreeCfg.programs.agent-skills.targets.agents.structure == "symlink-tree";
   # 10. Empty Antigravity allowlist emits `entries = []` (never an empty `include_only`).
   assert emptyManifest.entries == [];
-  # 11. Disabled skills module omits manifest + `.agents/skills` and leaves OpenCode with zero `allow` rules.
+  # 11. Disabled skills module omits manifest + `.agents/skills` and leaves Kilo with zero `allow` rules.
   assert !disabledCfg.programs.agent-skills.enable;
   assert !(disabledCfg.home.file ? ".gemini/config/skills.json");
   assert !(disabledCfg.home.file ? ".agents/skills");
   assert disabledCfg.nixDots.skills.resolved.allIds == [];
-  assert disabledOcPerms
-  == [
-    {
-      action = "skill";
-      resource = "*";
-      effect = "ask";
-    }
-  ];
+  assert disabledKiloData.permission.skill == {"*" = "ask";};
   # 12. Negative assertions: bad rev, unknown source, empty agents, missing local SKILL.md.
   assert failsEval badRevCfg;
   assert failsEval unknownSourceCfg;

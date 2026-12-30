@@ -9,8 +9,7 @@
   pkgs,
   ...
 }: let
-  system = pkgs.stdenv.hostPlatform.system;
-  antigravityCli = inputs.antigravity-flake.packages.${system}.antigravity-cli;
+  antigravityCli = pkgs.antigravity-cli;
 
   # `pkgs.vscode` already injects Wayland Ozone + IME flags when `NIXOS_OZONE_WL=1`
   # and `WAYLAND_DISPLAY` are set; only pass `--disable-telemetry` here so headless CLI

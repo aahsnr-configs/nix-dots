@@ -1,11 +1,13 @@
 # Google Antigravity Home Manager module (Desktop App + CLI + MCP + rules + plugins).
 # Plain-English summary:
-# - Installs `antigravity` (`antigravity-app` Desktop Hub) and `antigravity-cli` (`agy`) from
-#   `Hy4ri/antigravity-flake` (both include `antigravity-nix-sandbox-setup` for NixOS sandbox paths).
-# - Uses Home Manager's native `programs.antigravity-cli` with `mutableSettings = true` so
-#   `~/.gemini/antigravity-cli/settings.json` and `~/.gemini/config/mcp_config.json` receive
-#   declarative Nix baselines while preserving runtime changes (`trustedWorkspaces`, `agy mcp`
-#   add/disable, permission grants, and `Hy4ri`'s automatic NixOS sandbox path updates).
+# - Installs `pkgs.antigravity` (`antigravity-app` Desktop Hub) and `pkgs.antigravity-cli` (`agy`)
+#   via the surgical `Hy4ri/antigravity-flake` overlays in `modules/system/nix/default.nix`
+#   (both include `antigravity-nix-sandbox-setup` for NixOS sandbox paths).
+# - Uses Home Manager's native `programs.antigravity-cli` with `mutableSettings = true` and
+#   `enableMcpIntegration = true` so `~/.gemini/antigravity-cli/settings.json` and
+#   `~/.gemini/config/mcp_config.json` receive declarative Nix baselines (including shared
+#   `programs.mcp.servers` like `mcp-nixos`) while preserving runtime changes (`trustedWorkspaces`,
+#   `agy mcp` add/disable, permission grants, and `Hy4ri`'s automatic NixOS sandbox path updates).
 # - Deploys 8 immutable core plugins in `./plugins.nix` as individual symlinks (keeping
 #   `~/.gemini/config/plugins/` writable for additional Marketplace plugins)
 #   and immutable `~/.gemini/AGENTS.md`.
@@ -13,14 +15,11 @@
 #   owns Desktop App UI state and OAuth 2.0 token refresh natively.
 {
   config,
-  inputs,
   lib,
   pkgs,
   ...
 }: let
   cfg = config.nixDots.antigravity;
-  system = pkgs.stdenv.hostPlatform.system;
-  antigravityPkgs = inputs.antigravity-flake.packages.${system};
   jsonFormat = pkgs.formats.json {};
 
   defaultCliSettings = {
@@ -32,7 +31,11 @@
     notifications = true;
   };
 
-  enableHmModule = cfg.cli.enable || cfg.rules.enable || (cfg.mcp.servers != {});
+  enableHmModule =
+    cfg.cli.enable
+    || cfg.rules.enable
+    || (cfg.mcp.servers != {})
+    || (cfg.mcp.enableIntegration && config.programs.mcp.enable);
 
   commonSessionVars =
     lib.optionalAttrs cfg.cli.enable {
@@ -80,8 +83,14 @@ in {
 
       autoCompactOverride = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
-        default = "500K";
+        default = "272K";
         description = "Value exported as `AGY_CLI_AUTO_COMPACT_OVERRIDE` when `cli.enable = true` (null disables).";
+      };
+
+      defaultModel = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Optional default model wired to `programs.antigravity-cli.defaultModel` (`$GEMINI_MODEL`).";
       };
 
       settings = lib.mkOption {
@@ -134,6 +143,15 @@ in {
     };
 
     mcp = {
+      enableIntegration = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Merge shared `programs.mcp.servers` into writable `~/.gemini/config/mcp_config.json`
+          via `programs.antigravity-cli.enableMcpIntegration`.
+        '';
+      };
+
       servers = lib.mkOption {
         inherit (jsonFormat) type;
         default = {};
@@ -196,7 +214,7 @@ in {
       pdfvision = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Enable the `pdfvision` PDF extraction MCP plugin.";
+        description = "Enable the `pdfvision` token-efficient PDF text/search/crop MCP plugin and routing rules.";
       };
 
       rtk = lib.mkOption {
@@ -216,9 +234,11 @@ in {
       enable = enableHmModule;
       package =
         if cfg.cli.enable
-        then antigravityPkgs.antigravity-cli
+        then pkgs.antigravity-cli
         else null;
       mutableSettings = true;
+      enableMcpIntegration = cfg.mcp.enableIntegration;
+      defaultModel = lib.mkIf (cfg.cli.enable && cfg.cli.defaultModel != null) cfg.cli.defaultModel;
       settings = lib.mkIf cfg.cli.enable (lib.recursiveUpdate defaultCliSettings cfg.cli.settings);
       permissions = lib.mkIf (cfg.cli.enable && cfg.cli.permissions != null) cfg.cli.permissions;
       mcpServers = lib.mkIf (cfg.mcp.servers != {}) cfg.mcp.servers;
@@ -230,7 +250,7 @@ in {
     home = {
       packages =
         lib.optional (cfg.desktop.enable || cfg.cli.enable) pkgs.libsecret
-        ++ lib.optional cfg.desktop.enable antigravityPkgs.antigravity
+        ++ lib.optional cfg.desktop.enable pkgs.antigravity
         ++ lib.optional (cfg.plugins.enable && (cfg.plugins.agyFast || cfg.plugins.agyMemory)) pkgs.nodejs;
       sessionVariables = commonSessionVars;
     };

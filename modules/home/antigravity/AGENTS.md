@@ -40,7 +40,9 @@ Always prefer **Keenable** and **Keenable SELECT** MCP tools over generic built-
 - **Batched ops:** Use `agy-fast` (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`). When truncated output states `Full output saved: <path>`, read that file before guessing.
 - **Direct file reads:** Prefer focused ranged reads (`StartLine`/`EndLine`) over dumping large files into context.
 - **Semantic / symbol / caller intelligence:** Use `lean-ctx_lean-ctx` exclusively for `ctx_compose`, `ctx_callgraph`, and `ctx_search(action="symbol"|"semantic")`.
-- **Context budget:** Antigravity CLI auto-compaction is set to `500K` (`AGY_CLI_AUTO_COMPACT_OVERRIDE=500K`).
+- **PDF ingestion (`pdfvision`):** Prefer `pdfvision_pdfvision` (`search_pdf`, `read_pdf`, `render_pdf`) for >3-page, searchable, or figure/table-cropped PDFs to avoid multi-page vision token bloat; use native `read_file(page_image)` for short 1–3 page purely visual/scanned PDFs.
+- **NixOS / Home Manager / Nixpkgs lookup:** Use the `nixos` MCP (`nix`, `nix_versions`) to verify live NixOS/Home Manager options, Nixpkgs packages, and version history before guessing.
+- **Context budget:** Antigravity CLI auto-compaction is set to `272K` (`AGY_CLI_AUTO_COMPACT_OVERRIDE=272K`).
 
 ## Skill Routing
 

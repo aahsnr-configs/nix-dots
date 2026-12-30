@@ -27,10 +27,12 @@
 - **Keep exact technical facts:** Quote commands, flags, file paths, versions, numbers, and error messages verbatim.
 - **Auto-clarity exception:** Switch to full, explicit sentences for destructive/irreversible actions, security warnings, and order-sensitive multi-step procedures, then return to concise replies.
 
-## Context Efficiency
+## Context & Tool Efficiency
 
 - **Direct file reads:** Prefer focused ranged reads over dumping large files into context.
 - **Scoped searches:** Narrow searches by path or pattern first, and batch independent read-only inspections where supported.
+- **PDF ingestion (`pdfvision`):** Use the `pdfvision` MCP (`read_pdf` document map, `search_pdf` server-side search, `render_pdf` cropped figures/tables) for multi-page or searchable PDFs to minimize token usage.
+- **NixOS / Home Manager / Nixpkgs lookup:** Use the `nixos` MCP (`nix`, `nix_versions`) to verify live NixOS/Home Manager options, Nixpkgs packages, and version history before guessing.
 
 ## Skill Routing
 

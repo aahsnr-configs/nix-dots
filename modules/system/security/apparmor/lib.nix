@@ -120,19 +120,25 @@
         ".gemini"
         ".codex"
         ".claude"
-        ".config/opencode"
+        ".config/kilo"
+        ".kilo"
+        ".local/share/kilo"
       ];
       denyRules = ''
         deny @{HOME}/.gemini/{,**} rwklmx,
         deny @{HOME}/.codex/{,**} rwklmx,
         deny @{HOME}/.claude/{,**} rwklmx,
-        deny @{HOME}/.config/opencode/{,**} rwklmx,
+        deny @{HOME}/.config/kilo/{,**} rwklmx,
+        deny @{HOME}/.kilo/{,**} rwklmx,
+        deny @{HOME}/.local/share/kilo/{,**} rwklmx,
       '';
       allowRules = ''
         owner @{HOME}/.gemini/{,**} rwk,
         owner @{HOME}/.codex/{,**} rwk,
         owner @{HOME}/.claude/{,**} rwk,
-        owner @{HOME}/.config/opencode/{,**} rwk,
+        owner @{HOME}/.config/kilo/{,**} rwk,
+        owner @{HOME}/.kilo/{,**} rwk,
+        owner @{HOME}/.local/share/kilo/{,**} rwk,
       '';
     };
 
@@ -173,7 +179,6 @@
         ".cache/.bun/bin"
         ".npm-global/bin"
         ".local/share/pnpm/bin"
-        ".opencode/bin"
         ".config/emacs/bin"
         ".config/fish"
         ".config/systemd/user"
@@ -196,7 +201,6 @@
         deny @{HOME}/.npm-global/bin/{,**} wklmx,
         deny @{HOME}/.local/share/pnpm/bin/{,**} wklmx,
         deny @{HOME}/.local/share/{dbus-1/services,applications,systemd/user}/{,**} wklmx,
-        deny @{HOME}/.opencode/bin/{,**} wklmx,
         deny @{HOME}/.config/emacs/bin/{,**} wklmx,
         deny @{HOME}/.config/{fish,systemd/user,autostart,hypr,direnv}/{,**} wklmx,
         deny @{HOME}/.{bashrc,bash_profile,profile,zshrc,zshenv,zprofile} wklmx,

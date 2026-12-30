@@ -144,11 +144,16 @@
     # - emacs-overlay.overlays.package: 8-hourly upstream MELPA / GNU ELPA / NonGNU ELPA package sets
     #   (Emacs itself comes from inputs.emacs-overlay.packages.<system>.emacs-igc-pgtk so it hits Cachix)
     # - nix-cachyos-kernel: pinned CachyOS BORE/sched_ext desktop kernel
+    # - antigravity-flake.overlays.{antigravity,antigravity-cli}: exposes `pkgs.antigravity`
+    #   (Desktop Hub) and `pkgs.antigravity-cli` (`agy`) cleanly on `nix flake update`
+    #   (intentionally omitting `antigravity-sdk` so global `python3` stays cached from nixpkgs)
     # (nixpkgs-wayland overlay intentionally omitted so grim/slurp/imv/wl-clipboard stay cached from nixpkgs)
     overlays = with inputs; [
       self.overlays.default
       emacs-overlay.overlays.package
       nix-cachyos-kernel.overlays.pinned
+      antigravity-flake.overlays.antigravity
+      antigravity-flake.overlays.antigravity-cli
     ];
 
     # hostPlatform = {

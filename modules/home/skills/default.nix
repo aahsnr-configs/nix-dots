@@ -4,9 +4,9 @@
 #   zero default packs: only skills explicitly listed in `modules/home/skills/approved.nix`
 #   (including any personal skills under `./local/`) are bundled and deployed.
 # - Deploys one canonical read-only store symlink at `~/.agents/skills` (natively read by
-#   OpenCode and other Agent Skills clients), wires Antigravity App + CLI + IDE via
+#   Kilo Code CLI and other Agent Skills clients), wires Antigravity App + CLI + IDE via
 #   `~/.gemini/config/skills.json` with an explicit `include_only` allowlist, and exports
-#   `nixDots.skills.resolved` so `modules/home/opencode/` generates matching v2 `permissions`.
+#   `nixDots.skills.resolved` so `modules/home/kilocode/` generates matching `permission.skill` rules.
 # - Audits unmanaged skill directories on activation (non-destructive warning) and cleans
 #   stale `*.hm-bak` entries inside enabled real skill directories.
 {
@@ -73,10 +73,10 @@
   antigravityIds = lib.optionals cfg.enable (
     sortedNames (lib.filterAttrs (_: e: builtins.elem "antigravity" e.agents) cfg.approved)
   );
-  opencodeIds = lib.optionals cfg.enable (
-    sortedNames (lib.filterAttrs (_: e: builtins.elem "opencode" e.agents) cfg.approved)
+  kiloIds = lib.optionals cfg.enable (
+    sortedNames (lib.filterAttrs (_: e: builtins.elem "kilo" e.agents) cfg.approved)
   );
-  opencodeDeniedIds = builtins.filter (id: !(builtins.elem id opencodeIds)) allIds;
+  kiloDeniedIds = builtins.filter (id: !(builtins.elem id kiloIds)) allIds;
 
   enabledTargetDests =
     lib.optional cfg.targets.agents.enable ".agents/skills"
@@ -196,7 +196,6 @@
       ".gemini/antigravity-cli/skills"
       ".gemini/skills"
       ".gemini/antigravity/skills"
-      ".config/opencode/skills"
     ]
     ++ lib.optional (!cfg.targets.kilo.enable) ".kilo/skills"
     ++ lib.optional (!cfg.targets.claude.enable) ".claude/skills";
@@ -233,7 +232,6 @@
       agents = lib.mkOption {
         type = lib.types.listOf (lib.types.enum [
           "antigravity"
-          "opencode"
           "kilo"
           "claude"
         ]);
@@ -266,7 +264,7 @@ in {
     enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Enable strict-allowlist declarative Agent Skills management for Antigravity and OpenCode.";
+      description = "Enable strict-allowlist declarative Agent Skills management for Antigravity and Kilo Code CLI.";
     };
 
     approved = lib.mkOption {
@@ -299,7 +297,7 @@ in {
       agents.enable = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Deploy canonical shared skill bundle to `~/.agents/skills` (natively read by OpenCode, etc.).";
+        description = "Deploy canonical shared skill bundle to `~/.agents/skills` (natively read by Kilo Code CLI, etc.).";
       };
 
       antigravityManifest.enable = lib.mkOption {
@@ -337,9 +335,9 @@ in {
       type = lib.types.attrsOf (lib.types.listOf lib.types.str);
       readOnly = true;
       default = {
-        inherit allIds antigravityIds opencodeIds opencodeDeniedIds;
+        inherit allIds antigravityIds kiloIds kiloDeniedIds;
       };
-      description = "Read-only sorted skill ID lists consumed by downstream modules (e.g. `modules/home/opencode/`).";
+      description = "Read-only sorted skill ID lists consumed by downstream modules (e.g. `modules/home/kilocode/`).";
     };
   };
 

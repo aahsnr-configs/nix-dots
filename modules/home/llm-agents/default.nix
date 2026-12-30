@@ -9,7 +9,6 @@
   packages = inputs.llm-agents-nix.packages.${pkgs.stdenv.hostPlatform.system};
 in {
   home.packages = with packages; [
-    kilocode-cli
     gemini-cli
     zcode
     plannotator

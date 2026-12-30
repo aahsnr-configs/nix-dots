@@ -6,8 +6,9 @@
 # - Wraps `agy-fast` and `agy-memory` to invoke Nix-pinned `${pkgs.nodejs}/bin/node`, shortens
 #   `keenable-select`'s MCP server key (`keenable-select` -> `select`), bundles `herdr`'s
 #   `PreInvocation` session-restore hook + `SKILL.md`, scopes `lean-ctx` strictly to MCP-only
-#   (`enabledTools`), isolates `rtk` as the sole `run_command` `PreToolUse` hook, and ships
-#   SVG logos so all 8 plugins pass `agy plugin validate --strict`.
+#   (`enabledTools`), ships `pdfvision` with token-saving PDF routing rules, isolates `rtk`
+#   as the sole `run_command` `PreToolUse` hook, and ships SVG logos so all 8 plugins pass
+#   `agy plugin validate --strict`.
 # - Cleans stale `*.hm-bak` entries inside `~/.gemini/config/plugins/` after link generation so
 #   Home Manager's `backupFileExtension = "hm-bak"` never causes Antigravity to load duplicates.
 {
@@ -231,14 +232,24 @@
     }
   ];
 
-  # pdfvision stdio MCP server exposed via its own plugin mcp_config.json.
+  # pdfvision stdio MCP server + token-saving routing rules.
+  pdfvisionRules = pkgs.writeText "pdfvision-AGENTS.md" ''
+    # pdfvision Routing Rules (Token-Efficient PDF Ingestion)
+
+    - For multi-page (>3 pages), text-heavy, searchable, or figure/table-cropped PDFs, prefer `pdfvision_pdfvision` over native `read_file`:
+      - Call `read_pdf` without `pages` first for a compact document map and per-page quality flags.
+      - Use `search_pdf` for server-side keyword/regex lookup across large PDFs instead of paginating full pages into context.
+      - Use `render_pdf(ref)` to crop only the target figure or table instead of loading full-page images (avoids vision token bloat and >150k image TTFT cliffs).
+    - Reserve native `read_file(DocumentOptions: { ContentLayers: ["page_image"] })` for short (1-3 page) purely visual/scanned PDFs or pages `pdfvision` flags as scanned/broken-font.
+  '';
+
   pdfvisionPlugin = pkgs.linkFarm "antigravity-plugin-pdfvision" [
     {
       name = "plugin.json";
       path = mkJsonFile "pdfvision-plugin.json" {
         name = "pdfvision";
         version = pdfvision.version or "0.0.0";
-        description = "PDF text, layout, search, and page image extraction MCP server for AI agents";
+        description = "Token-efficient PDF document map, server-side search, clean text, and cropped figure rendering MCP server";
         logo = "assets/logo.svg";
       };
     }
@@ -254,6 +265,10 @@
           args = ["mcp"];
         };
       };
+    }
+    {
+      name = "rules/AGENTS.md";
+      path = pdfvisionRules;
     }
   ];
 

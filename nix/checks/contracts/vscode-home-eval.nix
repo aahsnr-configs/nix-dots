@@ -7,6 +7,10 @@
   pkgs = import nixpkgs {
     inherit system;
     config.allowUnfree = true;
+    overlays = [
+      flake.inputs.antigravity-flake.overlays.antigravity
+      flake.inputs.antigravity-flake.overlays.antigravity-cli
+    ];
   };
 
   evalHm = extraModules:

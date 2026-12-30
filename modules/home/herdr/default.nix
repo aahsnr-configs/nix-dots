@@ -6,8 +6,7 @@
 #   theme tokens, Kitty-safe power-user keybindings, modal popups, custom sidebar/tab-bar
 #   chrome, worktree directory, and larger scrollback) while leaving `~/.config/herdr/`
 #   writable for `herdr.sock`, logs, and session state.
-# - Wires native Herdr integrations for OpenCode (v1 server hook + v2 TUI plugin +
-#   idempotent `~/.config/opencode/cli.json` registration) and Kilo Code CLI
+# - Wires native Herdr integration for Kilo Code CLI
 #   (`~/.config/kilo/plugin/herdr-agent-state.js`). Antigravity (`agy`) integration lives
 #   in `modules/home/antigravity/plugins.nix` as an atomic Antigravity plugin.
 {
@@ -289,12 +288,6 @@ in {
     };
 
     integrations = {
-      opencode.enable = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Deploy Herdr's OpenCode v1/v2 server and TUI plugins and register `./herdr-opencode` in `~/.config/opencode/cli.json`.";
-      };
-
       kilo.enable = lib.mkOption {
         type = lib.types.bool;
         default = true;
@@ -323,36 +316,8 @@ in {
       {
         "herdr/config.toml".source = mkTomlFile "herdr-config.toml" mergedSettings;
       }
-      // lib.optionalAttrs cfg.integrations.opencode.enable {
-        "opencode/plugins/herdr-agent-state.js".source = "${cfg.package}/share/herdr/integrations/opencode/herdr-agent-state.js";
-        "opencode/herdr-tui-session.js".source = "${cfg.package}/share/herdr/integrations/opencode/herdr-tui-session.js";
-        "opencode/herdr-opencode/tui.js".source = "${cfg.package}/share/herdr/integrations/opencode/tui.js";
-      }
       // lib.optionalAttrs cfg.integrations.kilo.enable {
         "kilo/plugin/herdr-agent-state.js".source = "${cfg.package}/share/herdr/integrations/kilo/herdr-agent-state.js";
       };
-
-    # Keep `~/.config/opencode/cli.json` writable for OpenCode v2 TUI preferences while
-    # idempotently ensuring `./herdr-opencode` is registered in `.plugins`.
-    home.activation.herdrOpencodeCliJson = lib.mkIf cfg.integrations.opencode.enable (
-      lib.hm.dag.entryAfter ["writeBoundary"] ''
-        opencode_dir="${config.xdg.configHome}/opencode"
-        cli_json="$opencode_dir/cli.json"
-        if [ -z "''${DRY_RUN:-}" ]; then
-          mkdir -p "$opencode_dir"
-          if [ ! -e "$cli_json" ]; then
-            printf '{\n  "plugins": ["./herdr-opencode"]\n}\n' > "$cli_json"
-          elif [ -w "$cli_json" ]; then
-            if tmp="$(mktemp "$opencode_dir/.cli.json.XXXXXX")" && \
-               ${lib.getExe pkgs.jq} '.plugins = ((.plugins // []) + ["./herdr-opencode"] | unique)' "$cli_json" > "$tmp"; then
-              mv "$tmp" "$cli_json"
-            else
-              rm -f "''${tmp:-}"
-              echo "warning: nixDots.herdr: skipped updating non-JSON $cli_json" >&2
-            fi
-          fi
-        fi
-      ''
-    );
   };
 }

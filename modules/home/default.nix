@@ -57,15 +57,16 @@
     ./hypr
     ./imv
     ./keyring
+    ./kilocode
     ./kitty
     ./lazygit
     ./llm-agents
+    ./mcp
     ./mpv
     ./network-manager-applet
     ./nixpak
     ./noctalia
     ./nvim
-    ./opencode
     ./pay-respects
     ./pixi
     ./pkgs

@@ -7,13 +7,13 @@ modules/home/skills/local/<skill-name>/SKILL.md
 ```
 
 **Strict allowlist rule:** Local skills are **NOT** auto-discovered or auto-enabled (`enableAll = false`).
-To activate a local skill for Antigravity and/or OpenCode:
+To activate a local skill for Antigravity and/or Kilo Code CLI:
 
 1. Add an explicit entry to [`../approved.nix`](../approved.nix) with:
    ```nix
    my-skill = {
      source = "local";
-     agents = ["antigravity" "opencode"];
+     agents = ["antigravity" "kilo"];
      license = "MIT";
      reviewedRev = "local";
      rationale = "Why this skill is approved globally.";
