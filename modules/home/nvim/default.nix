@@ -1,6 +1,6 @@
-# Home Manager entry point for Nixvim.
-# Submodules are loaded via `programs.nixvim.imports` so they stay scoped
-# inside `programs.nixvim` without repeating the prefix and have access to `lib.nixvim`.
+# Home Manager entry point for Nixvim modeled from scratch on LazyVim v16.1.0.
+# Submodules are loaded via `programs.nixvim.imports` so every file stays scoped
+# inside `programs.nixvim` with direct access to `lib.nixvim` and Stylix's Base16 palette.
 {
   inputs,
   pkgs,
@@ -20,24 +20,26 @@
     vimAlias = true;
     vimdiffAlias = true;
 
-    # Core CLI tools expected by Telescope and Kickstart workflows.
+    # Core CLI tools expected by LazyVim (Snacks picker/lazygit/image, Grug-Far, Treesitter).
     # Wayland clipboard (`wl-clipboard`) is provided automatically by Nixvim's `waylandSupport`.
     extraPackages = with pkgs; [
       fd
       git
+      lazygit
       ripgrep
+      tree-sitter
     ];
 
-    # Extension point: add new submodule files here as your config grows.
     imports = [
       ./options.nix
+      ./autocmds.nix
       ./keymaps.nix
+      ./ui.nix
+      ./editor.nix
+      ./coding.nix
       ./lsp.nix
-      ./markdown.nix
-      ./nvchad-ui.nix
-      ./plugins.nix
-      ./qol.nix
-      ./statusline.nix
+      ./lang.nix
+      ./dap-test.nix
     ];
   };
 }
