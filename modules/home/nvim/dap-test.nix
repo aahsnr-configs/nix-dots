@@ -1,5 +1,5 @@
-# LazyVim v16.1.0 debugging (nvim-dap, dap-ui, dap-virtual-text, dap-python, lldb-dap)
-# and testing (neotest with python, bash, and ctest adapters).
+# Debugging (nvim-dap, dap-ui, dap-virtual-text, dap-python, lldb-dap) and testing (neotest
+# with python, bash, and ctest adapters) layered on top of NvChad v2.5.
 {
   lib,
   pkgs,
@@ -83,14 +83,23 @@ in {
     };
 
     dap-virtual-text.enable = true;
-    dap-python.enable = true;
+    dap-python = {
+      enable = true;
+      testRunner = "pytest";
+    };
 
     neotest = {
       enable = true;
       adapters = {
         bash.enable = true;
         ctest.enable = true;
-        python.enable = true;
+        python = {
+          enable = true;
+          settings = {
+            dap.justMyCode = false;
+            runner = "pytest";
+          };
+        };
       };
       settings = {
         status.virtual_text = true;
@@ -105,7 +114,7 @@ in {
   };
 
   keymaps = [
-    # DAP (LazyVim `<leader>d*`)
+    # DAP (`<leader>d*`; `<leader>ds` is kept for NvChad's diagnostic loclist)
     {
       mode = "n";
       key = "<leader>dB";
@@ -186,7 +195,7 @@ in {
     }
     {
       mode = "n";
-      key = "<leader>ds";
+      key = "<leader>dS";
       action = mkRaw "function() require('dap').session() end";
       options.desc = "Session";
     }
@@ -213,6 +222,24 @@ in {
       key = "<leader>de";
       action = mkRaw "function() require('dapui').eval() end";
       options.desc = "Eval";
+    }
+    {
+      mode = "n";
+      key = "<leader>dm";
+      action = mkRaw "function() require('dap-python').test_method() end";
+      options.desc = "Debug Python Test Method";
+    }
+    {
+      mode = "n";
+      key = "<leader>dM";
+      action = mkRaw "function() require('dap-python').test_class() end";
+      options.desc = "Debug Python Test Class";
+    }
+    {
+      mode = "v";
+      key = "<leader>dv";
+      action = mkRaw "function() require('dap-python').debug_selection() end";
+      options.desc = "Debug Python Selection";
     }
 
     # Neotest (LazyVim `<leader>t*`)

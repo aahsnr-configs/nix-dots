@@ -1,6 +1,9 @@
-# LazyVim v16.1.0 LSP, formatting (conform.nvim), and linting (nvim-lint) layer.
-# Uses Neovim 0.12's native `vim.lsp.config` / `vim.lsp.enable` via Nixvim's `lsp.servers`.
+# NvChad v2.5 LSP and asynchronous linting layer using Neovim 0.12 native `vim.lsp.config` /
+# `vim.lsp.enable` via Nixvim's `lsp.servers` (no Mason; all servers and linters come from Nix).
 {
+  flakePath,
+  hostName,
+}: {
   lib,
   pkgs,
   ...
@@ -20,71 +23,18 @@ in {
       ];
     };
 
-    # Auto-injects SchemaStore JSON & YAML schemas into `lsp.servers.{jsonls,yamlls}`.
+    # Auto-inject SchemaStore JSON & YAML schemas into `lsp.servers.{jsonls,yamlls}`.
     schemastore = {
       enable = true;
       json.enable = true;
       yaml.enable = true;
     };
 
-    # LazyVim formatting via conform.nvim (respects `<leader>uf` / `<leader>uF` autoformat toggles).
-    conform-nvim = {
-      enable = true;
-      settings = {
-        notify_on_error = false;
-        default_format_opts = {
-          timeout_ms = 3000;
-          async = false;
-          quiet = false;
-          lsp_format = "fallback";
-        };
-        format_on_save = mkRaw ''
-          function(bufnr)
-            if vim.g.autoformat == false or vim.b[bufnr].autoformat == false then
-              return
-            end
-            return { timeout_ms = 1000, lsp_format = "fallback" }
-          end
-        '';
-        formatters_by_ft = {
-          bash = ["shfmt"];
-          c = ["clang_format"];
-          cpp = ["clang_format"];
-          css = ["prettier"];
-          html = ["prettier"];
-          javascript = ["prettier"];
-          json = ["prettier"];
-          jsonc = ["prettier"];
-          lua = ["stylua"];
-          markdown = ["prettier"];
-          nix = ["alejandra"];
-          python = ["ruff_organize_imports" "ruff_format"];
-          sh = ["shfmt"];
-          toml = ["taplo"];
-          typescript = ["prettier"];
-          typst = ["typstyle"];
-          yaml = ["prettier"];
-          "_" = ["trim_whitespace"];
-        };
-        formatters = {
-          alejandra.command = lib.getExe pkgs.alejandra;
-          clang_format.command = "${pkgs.clang-tools}/bin/clang-format";
-          prettier.command = lib.getExe pkgs.prettier;
-          ruff_format.command = lib.getExe pkgs.ruff;
-          ruff_organize_imports.command = lib.getExe pkgs.ruff;
-          shfmt.command = lib.getExe pkgs.shfmt;
-          stylua.command = lib.getExe pkgs.stylua;
-          taplo.command = lib.getExe pkgs.taplo;
-          typstyle.command = lib.getExe pkgs.typstyle;
-        };
-      };
-    };
-
-    # LazyVim asynchronous linting via nvim-lint.
     lint = {
       enable = true;
       lintersByFt = {
         bash = ["shellcheck"];
+        bats = ["shellcheck"];
         markdown = ["markdownlint-cli2"];
         nix = ["statix" "deadnix"];
         sh = ["shellcheck"];
@@ -112,7 +62,18 @@ in {
     inlayHints.enable = true;
 
     servers = {
-      nixd.enable = true;
+      nixd = {
+        enable = true;
+        config.settings.nixd = {
+          nixpkgs.expr = ''import (builtins.getFlake "${flakePath}").inputs.nixpkgs { }'';
+          formatting.command = [(lib.getExe pkgs.alejandra)];
+          options = {
+            nixos.expr = ''(builtins.getFlake "${flakePath}").nixosConfigurations.${hostName}.options'';
+            home_manager.expr = ''(builtins.getFlake "${flakePath}").nixosConfigurations.${hostName}.options.home-manager.users.type.getSubOptions []'';
+            nixvim.expr = ''(builtins.getFlake "${flakePath}").nixosConfigurations.${hostName}.options.home-manager.users.type.getSubOptions [].programs.nixvim.type.getSubOptions []'';
+          };
+        };
+      };
 
       lua_ls = {
         enable = true;
@@ -133,7 +94,18 @@ in {
         };
       };
 
-      bashls.enable = true;
+      bashls = {
+        enable = true;
+        config.settings.bashIde = {
+          globPattern = "*@(.sh|.inc|.bash|.command|.bats)";
+          shellcheckArguments = ["--external-sources"];
+          shfmt = {
+            binaryNextLine = true;
+            caseIndent = true;
+            spaceRedirect = true;
+          };
+        };
+      };
 
       jsonls = {
         enable = true;
@@ -195,7 +167,50 @@ in {
       };
 
       marksman.enable = true;
-      texlab.enable = true;
+      texlab = {
+        enable = true;
+        config.settings.texlab = {
+          auxDirectory = "build";
+          bibtexFormatter = "texlab";
+          latexFormatter = "tex-fmt";
+          chktex = {
+            onOpenAndSave = true;
+            onEdit = false;
+          };
+          build = {
+            executable = "latexmk";
+            args = [
+              "-lualatex"
+              "-interaction=nonstopmode"
+              "-synctex=1"
+              "-shell-escape"
+              "-outdir=build"
+              "%f"
+            ];
+            forwardSearchAfter = false;
+            onSave = false;
+          };
+          forwardSearch = {
+            executable = "zathura";
+            args = [
+              "--synctex-forward"
+              "%l:1:%f"
+              "%p"
+            ];
+          };
+        };
+      };
+      harper_ls = {
+        enable = true;
+        config.filetypes = [
+          "tex"
+          "plaintex"
+          "bib"
+          "markdown"
+          "typst"
+          "gitcommit"
+        ];
+      };
       tinymist = {
         enable = true;
         config.settings = {
@@ -204,104 +219,170 @@ in {
           semanticTokens = "disable";
         };
       };
+
+      vtsls = {
+        enable = true;
+        config.settings = {
+          complete_function_calls = true;
+          vtsls = {
+            enableMoveToFileCodeAction = true;
+            autoUseWorkspaceTsdk = true;
+            experimental.completion.enableServerSideFuzzyMatch = true;
+          };
+          typescript = {
+            updateImportsOnFileMove.enabled = "always";
+            suggest.completeFunctionCalls = true;
+            inlayHints = {
+              enumMemberValues.enabled = true;
+              functionLikeReturnTypes.enabled = true;
+              parameterNames.enabled = "literals";
+              parameterTypes.enabled = true;
+              propertyDeclarationTypes.enabled = true;
+              variableTypes.enabled = false;
+            };
+          };
+          javascript = {
+            updateImportsOnFileMove.enabled = "always";
+            inlayHints = {
+              enumMemberValues.enabled = true;
+              functionLikeReturnTypes.enabled = true;
+              parameterNames.enabled = "literals";
+              parameterTypes.enabled = true;
+            };
+          };
+        };
+      };
+
+      html.enable = true;
+      cssls.enable = true;
+      eslint = {
+        enable = true;
+        config.settings.workingDirectory.mode = "auto";
+      };
     };
 
-    # LazyVim buffer-local LSP keymaps attached on LspAttach.
+    # NvChad v2.5 `LspAttach` keymaps + Telescope references/implementations.
     keymaps = [
-      {
-        mode = "n";
-        key = "<leader>cl";
-        action = "<cmd>checkhealth vim.lsp<cr>";
-        options.desc = "Lsp Info";
-      }
-      {
-        mode = "n";
-        key = "gd";
-        action = mkRaw "function() Snacks.picker.lsp_definitions() end";
-        options.desc = "Goto Definition";
-      }
-      {
-        mode = "n";
-        key = "gr";
-        action = mkRaw "function() Snacks.picker.lsp_references() end";
-        options = {
-          desc = "References";
-          nowait = true;
-        };
-      }
-      {
-        mode = "n";
-        key = "gI";
-        action = mkRaw "function() Snacks.picker.lsp_implementations() end";
-        options.desc = "Goto Implementation";
-      }
-      {
-        mode = "n";
-        key = "gy";
-        action = mkRaw "function() Snacks.picker.lsp_type_definitions() end";
-        options.desc = "Goto T[y]pe Definition";
-      }
       {
         mode = "n";
         key = "gD";
         lspBufAction = "declaration";
-        options.desc = "Goto Declaration";
+        options.desc = "LSP Go to declaration";
+      }
+      {
+        mode = "n";
+        key = "gd";
+        lspBufAction = "definition";
+        options.desc = "LSP Go to definition";
+      }
+      {
+        mode = "n";
+        key = "<leader>wa";
+        lspBufAction = "add_workspace_folder";
+        options.desc = "LSP Add workspace folder";
+      }
+      {
+        mode = "n";
+        key = "<leader>wr";
+        lspBufAction = "remove_workspace_folder";
+        options.desc = "LSP Remove workspace folder";
+      }
+      {
+        mode = "n";
+        key = "<leader>wl";
+        action = mkRaw ''
+          function()
+            print(vim.inspect(vim.lsp.buf.list_workspace_folders()))
+          end
+        '';
+        options.desc = "LSP List workspace folders";
+      }
+      {
+        mode = "n";
+        key = "<leader>D";
+        lspBufAction = "type_definition";
+        options.desc = "LSP Go to type definition";
+      }
+      {
+        mode = "n";
+        key = "<leader>ra";
+        action = mkRaw "require('nvchad.lsp.renamer')";
+        options.desc = "LSP NvRenamer";
       }
       {
         mode = "n";
         key = "K";
         lspBufAction = "hover";
-        options.desc = "Hover";
+        options.desc = "LSP Hover";
       }
       {
         mode = "n";
-        key = "gK";
-        lspBufAction = "signature_help";
-        options.desc = "Signature Help";
+        key = "gr";
+        action = "<cmd>Telescope lsp_references<CR>";
+        options.desc = "LSP References";
       }
       {
-        mode = "i";
-        key = "<c-k>";
-        lspBufAction = "signature_help";
-        options.desc = "Signature Help";
+        mode = "n";
+        key = "gI";
+        action = "<cmd>Telescope lsp_implementations<CR>";
+        options.desc = "LSP Implementations";
       }
       {
         mode = ["n" "x"];
         key = "<leader>ca";
         lspBufAction = "code_action";
-        options.desc = "Code Action";
-      }
-      {
-        mode = ["n" "x"];
-        key = "<leader>cc";
-        action = mkRaw "vim.lsp.codelens.run";
-        options.desc = "Run Codelens";
+        options.desc = "LSP Code action";
       }
       {
         mode = "n";
-        key = "<leader>cC";
-        action = mkRaw "vim.lsp.codelens.refresh";
-        options.desc = "Refresh & Display Codelens";
-      }
-      {
-        mode = "n";
-        key = "<leader>cr";
-        action = mkRaw ''
-          function()
-            return ":IncRename " .. vim.fn.expand("<cword>")
-          end
-        '';
-        options = {
-          desc = "Rename (IncRename)";
-          expr = true;
-        };
-      }
-      {
-        mode = "n";
-        key = "<leader>cR";
-        action = mkRaw "function() Snacks.rename.rename_file() end";
-        options.desc = "Rename File";
+        key = "<leader>cl";
+        action = "<cmd>checkhealth vim.lsp<CR>";
+        options.desc = "LSP Info";
       }
     ];
   };
+
+  autoGroups.nvchad_web_lsp.clear = true;
+
+  autoCmd = [
+    {
+      desc = "ESLint fix-all buffer keymap";
+      group = "nvchad_web_lsp";
+      event = ["FileType"];
+      pattern = ["javascript" "javascriptreact" "typescript" "typescriptreact"];
+      callback = mkRaw ''
+        function(event)
+          vim.keymap.set("n", "<leader>cE", function()
+            if vim.fn.exists(":LspEslintFixAll") == 2 then
+              vim.cmd("LspEslintFixAll")
+            elseif vim.fn.exists(":EslintFixAll") == 2 then
+              vim.cmd("EslintFixAll")
+            end
+          end, {
+            buffer = event.buf,
+            desc = "ESLint Fix All",
+          })
+        end
+      '';
+    }
+  ];
+
+  extraConfigLua = ''
+    require("nvchad.lsp").diagnostic_config()
+    vim.diagnostic.config({ virtual_text = false })
+
+    vim.lsp.config("*", {
+      on_init = function(client, _)
+        if vim.fn.has("nvim-0.11") ~= 1 then
+          if client.supports_method("textDocument/semanticTokens") then
+            client.server_capabilities.semanticTokensProvider = nil
+          end
+        else
+          if client:supports_method("textDocument/semanticTokens") then
+            client.server_capabilities.semanticTokensProvider = nil
+          end
+        end
+      end,
+    })
+  '';
 }
