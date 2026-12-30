@@ -1,7 +1,8 @@
 # Noctalia desktop shell configuration (bar, dock, widgets, idle lock, notifications, launcher).
 # Plain-English summary:
-# - Manages the bottom horizontal panel, left auto-hiding dock, desktop clock/weather widgets,
-#   host-aware bento lockscreen, idle timers, nightlight, hot corners, backdrop, and Polkit agent.
+# - Manages the top horizontal panel, bottom auto-hiding dock (with launcher button), desktop
+#   clock/weather widgets, host-aware bento lockscreen, idle timers, nightlight, hot corners,
+#   backdrop, and Polkit agent.
 # - Runs via a systemd user service (`systemd.enable = true`) with `launch_apps_as_systemd_services = true`
 #   so Noctalia auto-restarts on crash/reload while apps launched from its dock/launcher survive in `app.slice`.
 # - Keeps Noctalia's config-file templating limited to Luciole so it never overwrites Home Manager symlinks.
@@ -105,6 +106,79 @@
   wallpaperDir = "${config.home.homeDirectory}/Pictures/Wallpapers";
   localPlugins = pkgs.callPackage ./plugins/keybinds {};
 
+  # Provide python3 with dbus-python, PyGObject, and GLib/Gio GI typelibs
+  # exclusively on Noctalia's PATH for the `amancode22/global-menu` daemon.
+  globalMenuPython = let
+    pyEnv = pkgs.python3.withPackages (ps: [
+      ps.dbus-python
+      ps.pygobject3
+    ]);
+  in
+    pkgs.writeShellScriptBin "python3" ''
+      export GI_TYPELIB_PATH="${lib.makeSearchPath "lib/girepository-1.0" [pkgs.glib.out pkgs.gobject-introspection.out]}''${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+      exec ${pyEnv}/bin/python3 "$@"
+    '';
+
+  # Route `nicomaure/agy` (which hardcodes `alacritty --class ... -T ... --working-directory ... -e agy`)
+  # into the user's Stylix-themed Kitty terminal without installing an extra terminal emulator.
+  alacrittyKittyShim = pkgs.writeShellApplication {
+    name = "alacritty";
+    runtimeInputs = [pkgs.kitty];
+    text = ''
+      args=()
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --class)
+            if [ "$#" -ge 2 ]; then
+              args+=(--class "$2")
+              shift 2
+            else
+              shift
+            fi
+            ;;
+          --class=*)
+            args+=(--class "''${1#--class=}")
+            shift
+            ;;
+          -T|--title)
+            if [ "$#" -ge 2 ]; then
+              args+=(--title "$2")
+              shift 2
+            else
+              shift
+            fi
+            ;;
+          --title=*)
+            args+=(--title "''${1#--title=}")
+            shift
+            ;;
+          --working-directory)
+            if [ "$#" -ge 2 ]; then
+              args+=(--directory "$2")
+              shift 2
+            else
+              shift
+            fi
+            ;;
+          --working-directory=*)
+            args+=(--directory "''${1#--working-directory=}")
+            shift
+            ;;
+          -e)
+            shift
+            args+=("$@")
+            break
+            ;;
+          *)
+            args+=("$1")
+            shift
+            ;;
+        esac
+      done
+      exec kitty "''${args[@]}"
+    '';
+  };
+
   pinnedApps =
     [
       "brave"
@@ -170,19 +244,39 @@ in {
     checkConfig = true;
     systemd.enable = true;
     extraPackages = [
+      globalMenuPython
+      alacrittyKittyShim
       pkgs.libnotify
       pkgs.ddcutil
       pkgs.gpu-screen-recorder
       pkgs.slurp
       pkgs.bitwarden-cli
+      pkgs.iproute2
+      pkgs.libcanberra-gtk3
+      pkgs.pulseaudio
+      pkgs.wtype
+      pkgs.fzf
+      pkgs.fd
+      pkgs.ncdu
+      pkgs.ripgrep
+      pkgs.jq
+      pkgs.nix-search-tv
+      pkgs.smartmontools
+      pkgs.gh
+      pkgs.sqlite
+      pkgs.zenity
+      pkgs.xdg-utils
+      pkgs.procps
+      pkgs.util-linux
+      pkgs.glib.bin
+      pkgs.tailscale
+      pkgs.syncthing
+      pkgs.topgrade
     ];
 
     settings = {
       accessibility = {
-        ui_scale =
-          if isLaptop
-          then 1.0
-          else 1.15;
+        ui_scale = 1.0;
         font_scale = 1.0;
         high_contrast = false;
       };
@@ -205,11 +299,11 @@ in {
         tint_intensity = 0.3;
       };
 
-      # Bottom horizontal bar with control-center shortcut on the right.
+      # Top horizontal bar with workspaces, active window, QoL widgets, and control-center shortcut.
       bar = {
         order = ["default"];
         default = {
-          position = "bottom";
+          position = "top";
           enabled = true;
           layer = "top";
           thickness = 36;
@@ -232,20 +326,38 @@ in {
           hover_highlight = true;
           show_tooltip = true;
           start = [
-            "launcher"
             "workspaces"
+            "global_menu"
             "tray"
           ];
           center = [
             "clock"
             "date"
+            "weather"
           ];
           end =
-            [
+            lib.optionals (!isLaptop) [
               "bongocat"
               "audio_visualizer"
+            ]
+            ++ [
               "media"
-              "weather"
+              "system_monitor"
+            ]
+            ++ lib.optionals (!isLaptop) [
+              "file_search"
+              "agy"
+              "calculator"
+              "nix_monitor"
+            ]
+            ++ [
+              "topgrade_wrapper"
+              "eyecare"
+              "vpn_manager"
+              "printers"
+              "clipboard"
+              "privacy"
+              "network"
               "notifications"
               "volume"
             ]
@@ -299,17 +411,153 @@ in {
         workspaces = {
           style = "regular";
           show_labels = true;
-          label_source = "id";
+          label_source = "name";
+          max_label_chars = 1;
           hide_when_empty = false;
-          active_pill_size = 2.2;
+          active_pill_size = 1.6;
           inactive_pill_size = 1.0;
           focused_color = "primary";
           occupied_color = "secondary";
           empty_color = "surface_container";
         };
 
+        global_menu = {
+          type = "amancode22/global-menu:menubar";
+          max_menus =
+            if isLaptop
+            then 4
+            else 8;
+          bar_max_width =
+            if isLaptop
+            then 240
+            else 440;
+        };
+
         tray = {
           drawer = true;
+        };
+
+        clipboard = {
+          type = "clipboard";
+          glyph = "clipboard-list";
+        };
+
+        privacy = {
+          type = "privacy";
+          hide_inactive = true;
+          icon_spacing = 4;
+        };
+
+        system_monitor = {
+          type = "tmelik/system-monitor:summary";
+          show_cpu_usage = true;
+          show_cpu_temperature = !isLaptop;
+          show_gpu_usage =
+            if isLaptop
+            then "off"
+            else "auto";
+          show_gpu_temperature = "off";
+          show_gpu_vram = "off";
+          show_ram = true;
+          show_swap = false;
+          show_disk = false;
+          show_download = false;
+          show_upload = false;
+          highlight_values = true;
+          activity_color = "primary";
+          critical_color = "error";
+          hide_unavailable = true;
+          show_separators = true;
+          show_tooltip = true;
+          show_cpu_details_in_tooltip = true;
+          show_top_processes = true;
+        };
+
+        file_search = {
+          type = "nightwatch75/file-search:file-search";
+          glyph = "search";
+        };
+
+        agy = {
+          type = "nicomaure/agy:bar";
+        };
+
+        calculator = {
+          type = "yuuto/calculator:bar";
+          show_bar_value = false;
+        };
+
+        nix_monitor = {
+          type = "avivbintangaringga/nix-monitor:nix-monitor";
+          show_text = false;
+          show_glyph = true;
+          colorize_glyph = true;
+          up_to_date_color = "tertiary";
+          checking_color = "secondary";
+          update_available_color = "error";
+          unknown_color = "on_surface";
+        };
+
+        topgrade_wrapper = {
+          type = "nightwatch75/topgrade-wrapper:topgrade-wrapper";
+          glyph = "package";
+          show_count = true;
+        };
+
+        eyecare = {
+          type = "apex077/eyecare:eyecare-widget";
+        };
+
+        vpn_manager = {
+          type = "andrewdems/vpn-manager:bar";
+        };
+
+        printers = {
+          type = "andrewdems/printers:printer";
+        };
+
+        # Pre-configured bar widgets for the remaining approved bar-capable plugins,
+        # ready to pin from Noctalia Settings without manual configuration.
+        containers = {
+          type = "davinci13/containers:bar";
+          hide_when_empty = true;
+        };
+
+        default_apps = {
+          type = "thaer99ob/default-apps:current";
+        };
+
+        drive_health = {
+          type = "gustav0ar/drive-health:summary";
+        };
+
+        git_companion = {
+          type = "tphilippot/git_companion:widget";
+        };
+
+        syncthing = {
+          type = "rylos/syncthing:bar";
+          show_pending = true;
+          icon_color = "on_surface";
+        };
+
+        tailscale = {
+          type = "davemhammer/tailscale:status";
+          show_counts = true;
+          hide_when_healthy = false;
+        };
+
+        todoist = {
+          type = "turja-roy/todoist:widget";
+        };
+
+        todoist_manager = {
+          type = "snowballons/todoist-manager:button";
+        };
+
+        vscode = {
+          type = "3dprogramin/vscode:button";
+          show_label = false;
         };
 
         clock = {
@@ -334,7 +582,7 @@ in {
 
         audio_visualizer = {
           type = "audio_visualizer";
-          width = 64;
+          width = 56;
           bands = 20;
           centered = true;
           show_when_idle = true;
@@ -360,7 +608,7 @@ in {
 
         network = {
           vpn_status = "replace";
-          show_label = true;
+          show_label = !isLaptop;
           show_vpn_label = false;
         };
 
@@ -476,10 +724,10 @@ in {
         };
       };
 
-      # Floating vertical dock on the left edge.
+      # Floating horizontal dock on the bottom edge with the application launcher button.
       dock = {
         enabled = true;
-        position = "left";
+        position = "bottom";
         icon_size = 40;
         layer = "overlay";
         background_opacity = lib.mkForce 0.72;
@@ -493,7 +741,7 @@ in {
         show_instance_count = true;
         margin_edge = 12;
         radius = 16;
-        launcher_position = "end";
+        launcher_position = "start";
         launcher_icon = "grid-dots";
         pinned = pinnedApps;
       };
@@ -692,8 +940,8 @@ in {
 
       osd = {
         enabled = true;
-        position = "bottom_center";
-        position_vertical = "bottom_center";
+        position = "top_center";
+        position_vertical = "top_center";
         orientation = "horizontal";
         background_opacity = lib.mkForce 0.76;
         hide_delay_ms = 1400;
@@ -724,8 +972,7 @@ in {
         };
       };
 
-      # Pin official plugins via flake.lock, bundle local custom plugins from the store,
-      # and retain the community git source.
+      # Pin official and community plugins via flake.lock, and bundle local custom plugins from the store.
       plugins = {
         auto_update = "none";
         enabled = [
@@ -735,6 +982,31 @@ in {
           "noctalia/timer"
           "noctalia/bitwarden"
           "nixdots/keybinds"
+          "nicomaure/agy"
+          "yuuto/calculator"
+          "davinci13/containers"
+          "umedbazarov/crashes"
+          "thaer99ob/default-apps"
+          "yocraft/desktop-launcher"
+          "gustav0ar/drive-health"
+          "apex077/eyecare"
+          "nightwatch75/file-search"
+          "tphilippot/git_companion"
+          "anddevel/home-drawer"
+          "amancode22/global-menu"
+          "avivbintangaringga/nix-monitor"
+          "knyrps/nix-search"
+          "andrewdems/printers"
+          "snowballons/todoist-manager"
+          "rylos/syncthing"
+          "tmelik/system-monitor"
+          "davemhammer/tailscale"
+          "turja-roy/todoist"
+          "nightwatch75/topgrade-wrapper"
+          "andrewdems/vpn-manager"
+          "3dprogramin/vscode"
+          "yocraft/web-launcher"
+          "notfinaldev/web-search"
         ];
         source = [
           {
@@ -751,11 +1023,37 @@ in {
           }
           {
             name = "community";
-            kind = "git";
-            location = "https://github.com/noctalia-dev/community-plugins";
+            kind = "path";
+            location = "${inputs.noctalia-community-plugins}";
             enabled = true;
           }
         ];
+      };
+
+      plugin_settings = {
+        "nicomaure/agy" = {
+          show_label = false;
+          project_dir = "~/Git";
+        };
+        "nightwatch75/file-search" = {
+          content_editor = "nvim";
+        };
+        "amancode22/global-menu" = {
+          show_app_name = true;
+          shortcut_menus = true;
+          fallback_menus = true;
+          highlight_color = "primary";
+          highlight_style = "tint";
+        };
+        "avivbintangaringga/nix-monitor" = {
+          branch = "nixos-unstable";
+        };
+        "andrewdems/printers" = {
+          show_when_idle = false;
+        };
+        "nightwatch75/topgrade-wrapper" = {
+          terminal = "kitty";
+        };
       };
 
       shell = {
@@ -777,7 +1075,7 @@ in {
         clipboard_auto_paste = "auto";
         animation = {
           enabled = true;
-          speed = 0.8;
+          speed = 1.08;
         };
         launcher = {
           layout = "full";
@@ -805,6 +1103,13 @@ in {
             };
             windows = {
               prefix = "win";
+            };
+            # Disambiguate web-launcher and web-search (both default to /web).
+            "yocraft/web-launcher:web-launcher" = {
+              prefix = "links";
+            };
+            "notfinaldev/web-search:search" = {
+              prefix = "web";
             };
           };
         };
@@ -845,7 +1150,7 @@ in {
           control_center_placement = "attached";
           wallpaper_placement = "attached";
           session_placement = "floating";
-          polkit_position = "bottom_center";
+          polkit_position = "top_center";
           session_position = "center";
         };
         session.actions = [

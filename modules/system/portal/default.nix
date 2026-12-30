@@ -4,12 +4,14 @@
   inputs,
   pkgs,
   ...
-}: {
+}: let
+  lucioleSlim = import ../../home/noctalia/luciole-package.nix {inherit inputs pkgs;};
+in {
   xdg.portal = {
     enable = true;
     xdgOpenUsePortal = true;
     extraPortals = [
-      inputs.luciole.packages.${pkgs.stdenv.hostPlatform.system}.default
+      lucioleSlim
       pkgs.xdg-desktop-portal-gtk
     ];
     config.common = {

@@ -68,10 +68,10 @@ in {
       icon = "layout-board";
       prefix = "";
       bindings = [
-        (hypr ["Super" "1–9 / 0"] "Switch to workspace 1–9 or 10")
-        (hypr ["Super" "Shift" "1–9 / 0"] "Move window to workspace 1–9 or 10")
-        (hypr ["Super" "["] "Previous workspace")
-        (hypr ["Super" "]"] "Next workspace (or new empty)")
+        (hypr ["Super" "1–6"] "Switch to workspace 1–6")
+        (hypr ["Super" "Shift" "1–6"] "Move window to workspace 1–6")
+        (hypr ["Super" "["] "Previous workspace (wraps 1–6)")
+        (hypr ["Super" "]"] "Next workspace (wraps 1–6)")
         (hypr ["Super" "Shift" "["] "Send window to previous workspace")
         (hypr ["Super" "Shift" "]"] "Send window to next workspace")
         (hypr ["Ctrl" "Alt" "Up / Down"] "Step workspace prev / next")
@@ -230,7 +230,7 @@ in {
         (hyprswhkd ["Super" "Shift" "Return"] "Toggle drop-down terminal")
         (hyprswhkd ["Super" "Ctrl" "B"] "Toggle Pyprland window expose")
         (chord ["Super" "P" ";" "T"] "Scratchpad: terminal")
-        (chord ["Super" "P" ";" "N"] "Scratchpad: Luciole file manager")
+        (chord ["Super" "P" ";" "L"] "Scratchpad: Luciole file manager")
         (chord ["Super" "P" ";" "Y"] "Scratchpad: Yazi")
         (chord ["Super" "G" ";" "B"] "Launch Brave browser")
         (chord ["Super" "G" ";" "F"] "Launch Luciole file manager")
