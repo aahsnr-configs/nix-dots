@@ -25,7 +25,8 @@
       notifications = true;
       padding = 0.04;
       exit_on_click = true;
-      anim_speed = 12.9;
+      anim_speed = 13.2;
+      anim_duration_ms = 185;
       show_indicators = true;
       jump_labels_keys = "asdfghjklqwertyuiopzxcvbnm";
       jump_font = config.stylix.fonts.sansSerif.name;
@@ -42,6 +43,9 @@
       tab_first_window = false;
       tabs = {
         height = 22;
+        width_ratio = 0.37;
+        center_bar = true;
+        nested_width_decay = 0.82;
         padding = 6;
         padding_horizontal = -1;
         padding_outer = true;
@@ -72,6 +76,7 @@
           locked = "rgba(${colors.base0A}55)";
           locked_border = "rgba(${colors.base0A}ee)";
           locked_text = "rgb(${colors.base07})";
+          consecutive_accents = "${colors.base0E},${colors.base0C},${colors.base0B},${colors.base0A},${colors.base09},${colors.base0F}";
         };
       };
       autotile = {

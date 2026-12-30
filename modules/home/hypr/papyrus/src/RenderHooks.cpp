@@ -24,6 +24,7 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -359,6 +360,35 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             const CHyprColor cLckBd  = cfgColor(g_state.cfg.tabsColLockedBorder, CHyprColor(0.93f, 0.83f, 0.62f, 0.93f));
             const CHyprColor cLckTxt = cfgColor(g_state.cfg.tabsColLockedText, CHyprColor(0.80f, 0.83f, 0.96f, 1.0f));
 
+            // Optional CSV hex RGB accents for consecutive tabs (childIndex >= 1), keeping tab 0 in primary color.
+            std::vector<CHyprColor> consecutiveAccents;
+            if (g_state.cfg.tabsColConsecutiveAccents) {
+                const std::string& rawCsv = g_state.cfg.tabsColConsecutiveAccents->value();
+                size_t             start  = 0;
+                while (start < rawCsv.size()) {
+                    const size_t comma = rawCsv.find(',', start);
+                    std::string  tok   = rawCsv.substr(start, comma == std::string::npos ? std::string::npos : (comma - start));
+                    // Trim whitespace and optional leading '#'
+                    tok.erase(0, tok.find_first_not_of(" \t\r\n#"));
+                    if (const size_t end = tok.find_last_not_of(" \t\r\n"); end != std::string::npos)
+                        tok.erase(end + 1);
+                    else
+                        tok.clear();
+                    if (tok.size() == 6 && std::ranges::all_of(tok, [](unsigned char c) { return std::isxdigit(c) != 0; })) {
+                        try {
+                            const uint32_t rgb = static_cast<uint32_t>(std::stoul(tok, nullptr, 16));
+                            const float    r   = static_cast<float>((rgb >> 16) & 0xFFu) / 255.0f;
+                            const float    g   = static_cast<float>((rgb >> 8) & 0xFFu) / 255.0f;
+                            const float    b   = static_cast<float>(rgb & 0xFFu) / 255.0f;
+                            consecutiveAccents.emplace_back(r, g, b, 1.0f);
+                        } catch (...) {}
+                    }
+                    if (comma == std::string::npos)
+                        break;
+                    start = comma + 1;
+                }
+            }
+
             for (const auto& bar : algo->tabBars()) {
                 if (pinnedOnly && !isTabBarPinned(algo->model(), bar))
                     continue;
@@ -396,8 +426,16 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         }
                     }
 
-                    CHyprColor fillCol   = cIna;
-                    CHyprColor borderCol = cInaBd;
+                    const size_t colorSlot = bar.tabDepth + seg.childIndex;
+                    const bool   useAccent = (colorSlot >= 1 && !consecutiveAccents.empty());
+                    const CHyprColor tabAccent = useAccent
+                        ? consecutiveAccents[(colorSlot - 1) % consecutiveAccents.size()]
+                        : cAct;
+                    // Slightly soften opacity on nested inner tab bars (depth >= 1) while preserving active/focused/inactive contrast.
+                    const float depthAlphaMul = (bar.tabDepth > 0) ? std::max(0.75f, 1.0f - 0.08f * sc<float>(bar.tabDepth)) : 1.0f;
+
+                    CHyprColor fillCol   = useAccent ? tabAccent.modifyA(cAct.a * 0.42f * depthAlphaMul) : cIna;
+                    CHyprColor borderCol = useAccent ? tabAccent.modifyA(cActBd.a * 0.45f * depthAlphaMul) : cInaBd;
                     CHyprColor textCol   = cInaTxt;
 
                     if (urgent) {
@@ -409,12 +447,18 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         borderCol = cLckBd;
                         textCol   = cLckTxt;
                     } else if (seg.active && bar.containerFocused && wsActive) {
-                        fillCol   = monFocused ? cAct : cAlt;
-                        borderCol = monFocused ? cActBd : cAltBd;
-                        textCol   = monFocused ? cActTxt : cAltTxt;
+                        if (monFocused) {
+                            fillCol   = useAccent ? tabAccent.modifyA(cAct.a * depthAlphaMul) : cAct;
+                            borderCol = useAccent ? tabAccent.modifyA(cActBd.a * depthAlphaMul) : cActBd;
+                            textCol   = cActTxt;
+                        } else {
+                            fillCol   = useAccent ? tabAccent.modifyA(cAct.a * 0.65f * depthAlphaMul) : cAlt;
+                            borderCol = useAccent ? tabAccent.modifyA(cActBd.a * 0.65f * depthAlphaMul) : cAltBd;
+                            textCol   = cAltTxt;
+                        }
                     } else if (seg.active) {
-                        fillCol   = cFoc;
-                        borderCol = cFocBd;
+                        fillCol   = useAccent ? tabAccent.modifyA(cAct.a * 0.70f * depthAlphaMul) : cFoc;
+                        borderCol = useAccent ? tabAccent.modifyA(cActBd.a * 0.72f * depthAlphaMul) : cFocBd;
                         textCol   = cFocTxt;
                     }
 
@@ -1485,12 +1529,13 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             const double refreshHz    = std::max(30.0, sc<double>(mon->m_refreshRate));
             const double minFirstStep = 0.5 / refreshHz;
             const double animSpeed    = g_state.cfg.animSpeed ? std::clamp(sc<double>(g_state.cfg.animSpeed->value()), 2.0, 100.0) : 24.0;
+            const int    animDurMs    = g_state.cfg.animDurationMs ? g_state.cfg.animDurationMs->value() : 0;
             const bool   animOn       = compositorAnimationsEnabled();
             bool         anyAnimating = false;
 
-            // Step Multi-Workspace Grid pop-in animation (~100ms snappy ease-out).
+            // Step Multi-Workspace Grid pop-in animation.
             if (g_state.grid.active && g_state.grid.monitorId == mon->m_id && g_state.grid.animating) {
-                const double gridDur = std::min(0.105, OverviewAnim::durationFromAnimSpeed(animSpeed, true));
+                const double gridDur = OverviewAnim::resolveDurationSec(animDurMs, animSpeed, false, true);
                 if (!animOn || gridDur <= 0.001) {
                     g_state.grid.curScale          = 1.0f;
                     g_state.grid.curAlpha          = 1.0f;
@@ -1507,7 +1552,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                         }
                     }
                     const double u = std::clamp(elapsed / gridDur, 0.0, 1.0);
-                    const double p = OverviewAnim::kCurveSnappy.eval(u);
+                    const double p = OverviewAnim::kCurveGridEnter.eval(u);
                     if (u >= 1.0) {
                         g_state.grid.curScale  = 1.0f;
                         g_state.grid.curAlpha  = 1.0f;
@@ -1568,7 +1613,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 st.startTranslate    = st.curTranslate;
                 st.animStart         = now;
                 st.animExiting       = exiting;
-                st.animDurationSec   = OverviewAnim::durationFromAnimSpeed(animSpeed, exiting);
+                st.animDurationSec   = OverviewAnim::resolveDurationSec(animDurMs, animSpeed, exiting, false);
                 st.firstFramePending = true;
                 st.animating         = true;
             }
@@ -1606,7 +1651,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
 
             const double u = std::clamp(elapsed / st.animDurationSec, 0.0, 1.0);
-            const double p = (st.animExiting ? OverviewAnim::kCurveSnappyOut : OverviewAnim::kCurveSnappy).eval(u);
+            const double p = (st.animExiting ? OverviewAnim::kCurveOverviewExit : OverviewAnim::kCurveOverviewEnter).eval(u);
 
             if (u >= 1.0 || (std::abs(sc<double>(st.targetScale) - sc<double>(st.curScale)) <= kScaleEpsilon &&
                              std::abs(st.targetTranslate.x - st.curTranslate.x) <= kTransEpsilon &&
@@ -1916,7 +1961,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         computeWorkspaceTargetTransform(ws, mon, st);
 
         const double animSpeed = g_state.cfg.animSpeed ? std::clamp(sc<double>(g_state.cfg.animSpeed->value()), 2.0, 100.0) : 24.0;
-        double       durSec    = OverviewAnim::durationFromAnimSpeed(animSpeed, exiting);
+        const int    animDurMs = g_state.cfg.animDurationMs ? g_state.cfg.animDurationMs->value() : 0;
+        double       durSec    = OverviewAnim::resolveDurationSec(animDurMs, animSpeed, exiting, false);
         if (wasAnim) {
             const double curDist  = std::abs(sc<double>(st.targetScale) - sc<double>(st.curScale));
             const double fullDist = std::max(std::abs(sc<double>(prevTgtS) - sc<double>(prevStartS)), std::abs(sc<double>(st.targetScale) - 1.0));

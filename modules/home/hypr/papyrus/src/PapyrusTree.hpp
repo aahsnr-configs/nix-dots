@@ -94,8 +94,11 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         eCollapsePolicy collapsePolicy        = eCollapsePolicy::KeepIfParentTabbed;
         double          groupInset            = 10.0;
         bool            tabFirstWindow        = false;
-        double          tabBarHeight          = 22.0;
-        double          tabBarPadding         = 6.0;
+        double          tabBarHeight           = 22.0;
+        double          tabBarWidthRatio       = 1.0;
+        bool            tabBarCenter           = false;
+        double          tabBarNestedWidthDecay = 0.82;
+        double          tabBarPadding          = 6.0;
         double          tabBarPaddingHoriz    = -1.0; // <0 uses tabBarPadding
         bool            tabBarPaddingOuter    = true;
         bool            autotileEnable        = false;
@@ -119,6 +122,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
     struct STabBarLayout {
         uint64_t                 groupNodeId      = 0;
         SRect                    barRect;
+        size_t                   tabDepth         = 0;
         bool                     locked           = false;
         bool                     containerFocused = false;
         std::vector<STabSegment> segments;
@@ -267,7 +271,8 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         void                             layoutRec(SNode* n, const SRect& box, bool gapL, bool gapR, bool gapT, bool gapB, const SGaps& innerGaps, bool hidden,
                                                    bool onFocusedPath, bool expandingToLeaf, const SNode* expandedCoverGroup,
                                                    const std::unordered_set<const SNode*>& expandPath, const STreeConfig& cfg,
-                                                   std::unordered_map<uint64_t, SPlacement>& outPlacements, std::vector<STabBarLayout>* outTabBars) const;
+                                                   std::unordered_map<uint64_t, SPlacement>& outPlacements, std::vector<STabBarLayout>* outTabBars,
+                                                   size_t tabDepth = 0) const;
     };
 
 } // namespace Papyrus

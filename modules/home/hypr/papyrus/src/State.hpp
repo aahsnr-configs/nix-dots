@@ -357,6 +357,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         SP<Config::Values::CFloatValue>  padding;
         SP<Config::Values::CBoolValue>   exitOnClick;
         SP<Config::Values::CFloatValue>  animSpeed;
+        SP<Config::Values::CIntValue>    animDurationMs;
         SP<Config::Values::CBoolValue>   showIndicators;
         SP<Config::Values::CStringValue> jumpKeys;
         SP<Config::Values::CStringValue> jumpFont;
@@ -373,6 +374,9 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         SP<Config::Values::CBoolValue>   tabFirstWindow;
 
         SP<Config::Values::CIntValue>    tabsHeight;
+        SP<Config::Values::CFloatValue>  tabsWidthRatio;
+        SP<Config::Values::CBoolValue>   tabsCenterBar;
+        SP<Config::Values::CFloatValue>  tabsNestedWidthDecay;
         SP<Config::Values::CIntValue>    tabsPadding;
         SP<Config::Values::CIntValue>    tabsPaddingHoriz;
         SP<Config::Values::CBoolValue>   tabsPaddingOuter;
@@ -403,6 +407,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         SP<Config::Values::CColorValue>  tabsColLocked;
         SP<Config::Values::CColorValue>  tabsColLockedBorder;
         SP<Config::Values::CColorValue>  tabsColLockedText;
+        SP<Config::Values::CStringValue> tabsColConsecutiveAccents;
 
         SP<Config::Values::CBoolValue>   autotileEnable;
         SP<Config::Values::CBoolValue>   autotileEphemeral;

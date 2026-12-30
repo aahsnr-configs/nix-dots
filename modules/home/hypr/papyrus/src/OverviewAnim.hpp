@@ -64,9 +64,15 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         }
     };
 
-    // Match Hyprland's native `snappy` and `snappyOut` curves in modules/home/hypr/settings.nix.
+    // Legacy curves kept for backwards compatibility alongside dedicated Overview & Grid curves.
     inline constexpr SCubicBezier kCurveSnappy{0.12, 0.96, 0.22, 1.0};
     inline constexpr SCubicBezier kCurveSnappyOut{0.20, 0.85, 0.35, 1.0};
+
+    // Distinct, smooth, zero-overshoot ease-out curves for Papyrus Overview & Workspace Grid,
+    // staying inside the same cohesive envelope as modules/home/hypr/settings.nix.
+    inline constexpr SCubicBezier kCurveOverviewEnter{0.13, 0.93, 0.23, 1.0};
+    inline constexpr SCubicBezier kCurveOverviewExit{0.20, 0.88, 0.32, 1.0};
+    inline constexpr SCubicBezier kCurveGridEnter{0.17, 0.91, 0.27, 1.0};
 
     // Strictly monotonic power curve anchored at (24.0 -> 125ms enter / 100ms exit)
     // spanning ~629ms at animSpeed=2.0 down to ~49ms at animSpeed=100.0 with zero flat dead zones.
@@ -76,6 +82,16 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
         const double clamped  = std::clamp(animSpeed, 2.0, 100.0);
         const double enterSec = 0.125 * std::pow(24.0 / clamped, 0.65);
         return exiting ? (enterSec * 0.80) : enterSec;
+    }
+
+    // When `durationMs > 0` (plugin:papyrus:anim_duration_ms), enforce an exact uniform duration
+    // across Overview enter, Overview exit, and Multi-Workspace Grid pop-in so Papyrus matches
+    // the Hyprland compositor cadence identically. When `<= 0`, fall back to `durationFromAnimSpeed`.
+    inline double resolveDurationSec(int durationMs, double animSpeed, bool exiting, bool isGrid) {
+        if (durationMs > 0)
+            return std::clamp(static_cast<double>(durationMs), 1.0, 2000.0) / 1000.0;
+        const double base = durationFromAnimSpeed(animSpeed, exiting || isGrid);
+        return isGrid ? std::min(0.105, base) : base;
     }
 
     inline double retargetDuration(double baseSec, double curDist, double fullDist) {

@@ -547,6 +547,12 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             c.tree.tabFirstWindow = g_state.cfg.tabFirstWindow->value();
         if (g_state.cfg.tabsHeight)
             c.tree.tabBarHeight = std::clamp(sc<double>(g_state.cfg.tabsHeight->value()), 6.0, 64.0);
+        if (g_state.cfg.tabsWidthRatio)
+            c.tree.tabBarWidthRatio = std::clamp(sc<double>(g_state.cfg.tabsWidthRatio->value()), 0.1, 1.0);
+        if (g_state.cfg.tabsCenterBar)
+            c.tree.tabBarCenter = g_state.cfg.tabsCenterBar->value();
+        if (g_state.cfg.tabsNestedWidthDecay)
+            c.tree.tabBarNestedWidthDecay = std::clamp(sc<double>(g_state.cfg.tabsNestedWidthDecay->value()), 0.5, 1.0);
         if (g_state.cfg.tabsPadding)
             c.tree.tabBarPadding = std::clamp(sc<double>(g_state.cfg.tabsPadding->value()), 0.0, 32.0);
         if (g_state.cfg.tabsPaddingHoriz)
@@ -1509,6 +1515,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     cfg.padding           = makeShared<Config::Values::CFloatValue>("plugin:papyrus:padding", "Overview outer padding fraction", 0.04f, Config::Values::SFloatValueOptions{.min = 0.0f, .max = 0.25f});
     cfg.exitOnClick       = makeShared<Config::Values::CBoolValue>("plugin:papyrus:exit_on_click", "Exit overview immediately on single click", false);
     cfg.animSpeed         = makeShared<Config::Values::CFloatValue>("plugin:papyrus:anim_speed", "Overview zoom animation speed (higher = snappier)", 24.0f, Config::Values::SFloatValueOptions{.min = 2.0f, .max = 100.0f});
+    cfg.animDurationMs    = makeShared<Config::Values::CIntValue>("plugin:papyrus:anim_duration_ms", "Optional exact uniform Overview/Grid animation duration in ms (0 = derive from anim_speed)", 0, Config::Values::SIntValueOptions{.min = 0, .max = 2000});
     cfg.showIndicators    = makeShared<Config::Values::CBoolValue>("plugin:papyrus:show_indicators", "Render top indicator bar, selection highlight, and trailmark dots", true);
     cfg.jumpKeys          = makeShared<Config::Values::CStringValue>("plugin:papyrus:jump_labels_keys", "Alphabet for on-canvas jump labels", "asdfghjklqwertyuiopzxcvbnm");
     cfg.jumpFont          = makeShared<Config::Values::CStringValue>("plugin:papyrus:jump_font", "Font family for jump badges and workspace headers", "Sans");
@@ -1525,6 +1532,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     cfg.tabFirstWindow     = makeShared<Config::Values::CBoolValue>("plugin:papyrus:tab_first_window", "Wrap first window on a workspace in a tab group", false);
 
     cfg.tabsHeight         = makeShared<Config::Values::CIntValue>("plugin:papyrus:tabs:height", "Tab bar height (px)", 22, Config::Values::SIntValueOptions{.min = 6, .max = 64});
+    cfg.tabsWidthRatio       = makeShared<Config::Values::CFloatValue>("plugin:papyrus:tabs:width_ratio", "Fraction of window width covered by the top tab bar", 1.0f, Config::Values::SFloatValueOptions{.min = 0.1f, .max = 1.0f});
+    cfg.tabsCenterBar        = makeShared<Config::Values::CBoolValue>("plugin:papyrus:tabs:center_bar", "Center the top tab bar horizontally when width_ratio < 1.0", true);
+    cfg.tabsNestedWidthDecay = makeShared<Config::Values::CFloatValue>("plugin:papyrus:tabs:nested_width_decay", "Width multiplier applied to each nested inner tab bar depth", 0.82f, Config::Values::SFloatValueOptions{.min = 0.5f, .max = 1.0f});
     cfg.tabsPadding        = makeShared<Config::Values::CIntValue>("plugin:papyrus:tabs:padding", "Vertical padding below tab bar (px)", 6, Config::Values::SIntValueOptions{.min = 0, .max = 32});
     cfg.tabsPaddingHoriz   = makeShared<Config::Values::CIntValue>("plugin:papyrus:tabs:padding_horizontal", "Horizontal gap between tabs (-1 uses padding)", -1, Config::Values::SIntValueOptions{.min = -1, .max = 32});
     cfg.tabsPaddingOuter   = makeShared<Config::Values::CBoolValue>("plugin:papyrus:tabs:padding_outer", "Add outer horizontal padding on tab bar edges", true);
@@ -1555,6 +1565,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     cfg.tabsColLocked             = makeShared<Config::Values::CColorValue>("plugin:papyrus:tabs:colors:locked", "Locked tab fill color", 0x55EED49F);
     cfg.tabsColLockedBorder       = makeShared<Config::Values::CColorValue>("plugin:papyrus:tabs:colors:locked_border", "Locked tab border color", 0xEEEED49F);
     cfg.tabsColLockedText         = makeShared<Config::Values::CColorValue>("plugin:papyrus:tabs:colors:locked_text", "Locked tab text color", 0xFFCAD3F5);
+    cfg.tabsColConsecutiveAccents = makeShared<Config::Values::CStringValue>("plugin:papyrus:tabs:colors:consecutive_accents", "CSV hex RGB accents for consecutive tabs (index >= 1)", "");
 
     cfg.autotileEnable        = makeShared<Config::Values::CBoolValue>("plugin:papyrus:autotile:enable", "Enable hy3-style autotiling splits", true);
     cfg.autotileEphemeral     = makeShared<Config::Values::CBoolValue>("plugin:papyrus:autotile:ephemeral_groups", "Make autotile-created groups ephemeral", true);
@@ -1594,6 +1605,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     regCfg(cfg.padding);
     regCfg(cfg.exitOnClick);
     regCfg(cfg.animSpeed);
+    regCfg(cfg.animDurationMs);
     regCfg(cfg.showIndicators);
     regCfg(cfg.jumpKeys);
     regCfg(cfg.jumpFont);
@@ -1607,6 +1619,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     regCfg(cfg.groupInset);
     regCfg(cfg.tabFirstWindow);
     regCfg(cfg.tabsHeight);
+    regCfg(cfg.tabsWidthRatio);
+    regCfg(cfg.tabsCenterBar);
+    regCfg(cfg.tabsNestedWidthDecay);
     regCfg(cfg.tabsPadding);
     regCfg(cfg.tabsPaddingHoriz);
     regCfg(cfg.tabsPaddingOuter);
@@ -1636,6 +1651,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     regCfg(cfg.tabsColLocked);
     regCfg(cfg.tabsColLockedBorder);
     regCfg(cfg.tabsColLockedText);
+    regCfg(cfg.tabsColConsecutiveAccents);
     regCfg(cfg.autotileEnable);
     regCfg(cfg.autotileEphemeral);
     regCfg(cfg.autotileTriggerW);

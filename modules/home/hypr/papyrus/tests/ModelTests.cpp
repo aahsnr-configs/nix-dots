@@ -342,6 +342,21 @@ namespace {
             CHECK_NEAR(p[3].rect.y, 28.0, 1.0, "active tab offset below 22+6 tab bar");
             CHECK_NEAR(m.lastTabBars[0].barRect.h, 22.0, 1.0, "tab bar height 22");
 
+            // Verify 37% centered width ratio scales barRect and keeps every segment within the 37% span.
+            const double fullBarX = m.lastTabBars[0].barRect.x;
+            const double fullBarW = m.lastTabBars[0].barRect.w;
+            m.cfg.tree.tabBarWidthRatio = 0.37;
+            m.cfg.tree.tabBarCenter     = true;
+            auto pRatio = m.computeDetailedPlacements(kArea, 4.0);
+            (void)pRatio;
+            CHECK(m.lastTabBars.size() == 1 && m.lastTabBars[0].segments.size() == 2, "37% tab bar keeps 2 segments");
+            CHECK_NEAR(m.lastTabBars[0].barRect.w, fullBarW * 0.37, 0.5, "tabBarWidthRatio=0.37 covers 37% of window width");
+            CHECK_NEAR(m.lastTabBars[0].barRect.x + m.lastTabBars[0].barRect.w * 0.5, fullBarX + fullBarW * 0.5, 0.5, "centered 37% tab bar aligns to window center");
+            CHECK(m.lastTabBars[0].segments[1].rect.x + m.lastTabBars[0].segments[1].rect.w <= m.lastTabBars[0].barRect.x + m.lastTabBars[0].barRect.w + 0.5,
+                  "all tab segments fit within 37% tab bar rect");
+            m.cfg.tree.tabBarWidthRatio = 1.0;
+            m.cfg.tree.tabBarCenter     = false;
+
             auto sw = m.focusTab("l", std::nullopt, true);
             CHECK(sw.has_value() && *sw == 2, "focusTab l switches to win 2");
             auto p2 = m.computeDetailedPlacements(kArea, 4.0);
@@ -349,6 +364,69 @@ namespace {
 
             auto left = m.focusDir("l");
             CHECK(left.has_value() && *left == 1, "focus l crosses from tabbed col2 to col1");
+        }});
+
+        // 17b. Centered 37% tab bar monotonic shrinking (wide & narrow) + nested tab bar width/depth decay
+        suites.push_back({"17b_tab_bar_shrinking_and_nested_decay", [] {
+            auto verifyShrinking = [](const SRect& box, const char* label) {
+                SModelConfig cfg;
+                cfg.tree.tabBarWidthRatio       = 0.37;
+                cfg.tree.tabBarCenter           = true;
+                cfg.tree.tabBarNestedWidthDecay = 0.82;
+                CPapyrusModel m(cfg, eWorkspaceMode::Tree);
+                m.insertWindow(1);
+                CHECK(m.changeGroup("tab"), "root switches to tabbed");
+
+                double prevSegW = 1e9;
+                for (uint64_t n = 1; n <= 20; ++n) {
+                    if (n > 1)
+                        m.insertWindow(n);
+                    auto p = m.computeDetailedPlacements(box, 0.0);
+                    (void)p;
+                    CHECK(m.lastTabBars.size() == 1, "single top-level tab bar");
+                    const auto& bar = m.lastTabBars[0];
+                    CHECK(bar.tabDepth == 0, "top-level tab bar has depth 0");
+                    CHECK_NEAR(bar.barRect.w, box.w * 0.37, 0.5, label);
+                    CHECK_NEAR(bar.barRect.x + bar.barRect.w * 0.5, box.x + box.w * 0.5, 0.5, "tab bar stays horizontally centered");
+                    CHECK(bar.segments.size() == n, "segment count matches tab count");
+                    const double segW = bar.segments[0].rect.w;
+                    CHECK(segW > 1.0, "segment width stays visible (>1px) even at 20 tabs");
+                    CHECK(segW < prevSegW, "segment width strictly shrinks as more tabs are added");
+                    prevSegW = segW;
+                    for (size_t i = 0; i < bar.segments.size(); ++i) {
+                        const auto& s = bar.segments[i];
+                        CHECK(s.childIndex == i, "segment childIndex sequential");
+                        CHECK(s.rect.x >= bar.barRect.x - 0.01 && s.rect.x + s.rect.w <= bar.barRect.x + bar.barRect.w + 0.01,
+                              "every segment stays strictly inside 37% barRect without overflow");
+                    }
+                }
+            };
+            verifyShrinking({0.0, 0.0, 1920.0, 1080.0}, "wide 1920px 37% tab bar");
+            verifyShrinking({0.0, 0.0, 320.0, 900.0}, "narrow 320px 37% tab bar");
+
+            // Nested tabbed containers step down in width and increment tabDepth while staying centered.
+            SModelConfig nestedCfg;
+            nestedCfg.tree.tabBarWidthRatio       = 0.37;
+            nestedCfg.tree.tabBarCenter           = true;
+            nestedCfg.tree.tabBarNestedWidthDecay = 0.82;
+            CPapyrusModel nm(nestedCfg, eWorkspaceMode::Tree);
+            nm.insertWindow(10);
+            nm.changeGroup("tab");
+            nm.insertWindow(11);
+            CHECK(nm.makeGroup("tab"), "depth-1 nested tab group created");
+            nm.insertWindow(12);
+            CHECK(nm.makeGroup("tab"), "depth-2 nested tab group created");
+            nm.insertWindow(13);
+            auto np = nm.computeDetailedPlacements({0.0, 0.0, 1920.0, 1080.0}, 0.0);
+            (void)np;
+            CHECK(nm.lastTabBars.size() == 3, "3 stacked nested tab bars emitted");
+            CHECK(nm.lastTabBars[0].tabDepth == 0 && nm.lastTabBars[1].tabDepth == 1 && nm.lastTabBars[2].tabDepth == 2,
+                  "nested tab bars track depth 0, 1, 2");
+            CHECK_NEAR(nm.lastTabBars[0].barRect.w, 1920.0 * 0.37, 0.5, "depth 0 width = 37%");
+            CHECK_NEAR(nm.lastTabBars[1].barRect.w, 1920.0 * 0.37 * 0.82, 0.5, "depth 1 width steps down by 0.82");
+            CHECK_NEAR(nm.lastTabBars[2].barRect.w, 1920.0 * 0.37 * 0.82 * 0.82, 0.5, "depth 2 width steps down by 0.82^2");
+            for (const auto& bar : nm.lastTabBars)
+                CHECK_NEAR(bar.barRect.x + bar.barRect.w * 0.5, 960.0, 0.5, "every nested tab bar remains horizontally centered");
         }});
 
         // 18. locktab prevents new windows from joining the locked tab container
@@ -894,6 +972,23 @@ namespace {
             }
             CHECK_NEAR(retargetDuration(0.125, 0.2, 1.0), 0.125 * 0.45, 1e-6, "retargetDuration floor 0.45x");
             CHECK_NEAR(retargetDuration(0.125, 0.8, 1.0), 0.125 * 0.8, 1e-6, "retargetDuration scales proportionally");
+
+            // Dedicated Overview Enter / Exit / Grid Enter curves: monotonic, smooth, zero overshoot, distinct.
+            const SCubicBezier extraCurves[] = {kCurveOverviewEnter, kCurveOverviewExit, kCurveGridEnter};
+            for (const auto& c : extraCurves) {
+                CHECK_NEAR(c.eval(0.0), 0.0, 1e-6, "extra curve eval(0) == 0");
+                CHECK_NEAR(c.eval(1.0), 1.0, 1e-6, "extra curve eval(1) == 1");
+                double prev = 0.0;
+                for (int i = 1; i <= 20; ++i) {
+                    const double y = c.eval(static_cast<double>(i) / 20.0);
+                    CHECK(y >= prev - 1e-6 && y <= 1.0 + 1e-6, "extra curve monotonic with zero overshoot");
+                    prev = y;
+                }
+            }
+            CHECK_NEAR(resolveDurationSec(185, 13.2, false, false), 0.185, 1e-6, "uniform 185ms overview enter");
+            CHECK_NEAR(resolveDurationSec(185, 13.2, true, false), 0.185, 1e-6, "uniform 185ms overview exit");
+            CHECK_NEAR(resolveDurationSec(185, 13.2, false, true), 0.185, 1e-6, "uniform 185ms grid enter");
+            CHECK_NEAR(resolveDurationSec(0, 24.0, true, false), 0.100, 1e-6, "durationMs=0 falls back to animSpeed");
         }});
     }
 

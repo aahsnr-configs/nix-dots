@@ -1142,7 +1142,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             }
         }
         layoutRec(root.get(), box, outerGapL, outerGapR, outerGapT, outerGapB, innerGaps, false, treeOnFocusedPath, false, expandedCoverGroup, expandPath, cfg, outPlacements,
-                  outTabBars);
+                  outTabBars, 0);
     }
 
     void CPapyrusTree::computePlacements(const SRect& box, bool outerGapL, bool outerGapR, bool outerGapT, bool outerGapB, const SGaps& innerGaps, const STreeConfig& cfg,
@@ -1411,7 +1411,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
 
     void CPapyrusTree::layoutRec(SNode* n, const SRect& box, bool gapL, bool gapR, bool gapT, bool gapB, const SGaps& innerGaps, bool hidden, bool onFocusedPath,
                                  bool expandingToLeaf, const SNode* expandedCoverGroup, const std::unordered_set<const SNode*>& expandPath, const STreeConfig& cfg,
-                                 std::unordered_map<uint64_t, SPlacement>& outPlacements, std::vector<STabBarLayout>* outTabBars) const {
+                                 std::unordered_map<uint64_t, SPlacement>& outPlacements, std::vector<STabBarLayout>* outTabBars, size_t tabDepth) const {
         if (!n)
             return;
         n->lastRect   = box;
@@ -1439,39 +1439,49 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
             for (size_t i = 0; i < n->children.size(); ++i) {
                 SNode* ch = n->children[i].get();
                 if (expandPath.contains(ch)) {
-                    layoutRec(ch, box, gapL, gapR, gapT, gapB, innerGaps, hidden, onFocusedPath, true, nullptr, expandPath, cfg, outPlacements, outTabBars);
+                    layoutRec(ch, box, gapL, gapR, gapT, gapB, innerGaps, hidden, onFocusedPath, true, nullptr, expandPath, cfg, outPlacements, outTabBars, tabDepth);
                 } else {
-                    layoutRec(ch, box, gapL, gapR, gapT, gapB, innerGaps, true, false, false, nullptr, expandPath, cfg, outPlacements, outTabBars);
+                    layoutRec(ch, box, gapL, gapR, gapT, gapB, innerGaps, true, false, false, nullptr, expandPath, cfg, outPlacements, outTabBars, tabDepth);
                 }
             }
             return;
         }
 
         if (n->isTabbed()) {
-            const double barH   = std::max(4.0, cfg.tabBarHeight);
-            const double padV   = std::max(0.0, cfg.tabBarPadding);
-            const double padH   = (cfg.tabBarPaddingHoriz >= 0.0) ? cfg.tabBarPaddingHoriz : padV;
-            const double barInL = gapL ? std::max(0.0, innerGaps.left) : 0.0;
-            const double barInR = gapR ? std::max(0.0, innerGaps.right) : 0.0;
-            const double barInT = gapT ? std::max(0.0, innerGaps.top) : 0.0;
-            const double barX   = box.x + barInL;
-            const double barY   = box.y + barInT;
-            const double barW   = std::max(8.0, box.w - barInL - barInR);
-            const double offY   = std::min(barInT + barH + padV, std::max(0.0, box.h - 24.0));
+            const double barH       = std::max(4.0, cfg.tabBarHeight);
+            const double padV       = std::max(0.0, cfg.tabBarPadding);
+            const double padH       = (cfg.tabBarPaddingHoriz >= 0.0) ? cfg.tabBarPaddingHoriz : padV;
+            const double barInL     = gapL ? std::max(0.0, innerGaps.left) : 0.0;
+            const double barInR     = gapR ? std::max(0.0, innerGaps.right) : 0.0;
+            const double barInT     = gapT ? std::max(0.0, innerGaps.top) : 0.0;
+            const double fullBarW   = std::max(8.0, box.w - barInL - barInR);
+            const double baseRatio  = std::clamp(cfg.tabBarWidthRatio, 0.1, 1.0);
+            const double depthDecay = std::clamp(cfg.tabBarNestedWidthDecay, 0.5, 1.0);
+            const double effRatio   = (tabDepth > 0) ? (baseRatio * std::pow(depthDecay, static_cast<double>(tabDepth))) : baseRatio;
+            const double barW       = std::min(fullBarW, std::max(std::min(fullBarW, 24.0), fullBarW * effRatio));
+            const double barX       = cfg.tabBarCenter ? (box.x + barInL + (fullBarW - barW) * 0.5) : (box.x + barInL);
+            const double barY       = box.y + barInT;
+            const double offY       = std::min(barInT + barH + padV, std::max(0.0, box.h - 24.0));
 
             if (!hidden && outTabBars != nullptr) {
                 STabBarLayout bar;
                 bar.groupNodeId      = n->nodeId;
                 bar.barRect          = {barX, barY, barW, barH};
+                bar.tabDepth         = tabDepth;
                 bar.locked           = n->locked;
                 bar.containerFocused = onFocusedPath;
 
-                const size_t cnt      = n->children.size();
-                const double outerPad = cfg.tabBarPaddingOuter ? padH : 0.0;
-                const double segGap   = (cnt > 1) ? padH * static_cast<double>(cnt - 1) : 0.0;
-                const double usableW  = std::max(4.0, barW - 2.0 * outerPad - segGap);
-                const double segW     = usableW / static_cast<double>(cnt);
-                double       curX     = barX + outerPad;
+                const size_t cnt         = n->children.size();
+                const double outerPad    = cfg.tabBarPaddingOuter ? padH : 0.0;
+                const double rawTotalPad = 2.0 * outerPad + ((cnt > 1) ? padH * static_cast<double>(cnt - 1) : 0.0);
+                const double maxTotalPad = std::max(0.0, barW * 0.35);
+                const double padScale    = (rawTotalPad > maxTotalPad && rawTotalPad > 0.0) ? (maxTotalPad / rawTotalPad) : 1.0;
+                const double effOuterPad = outerPad * padScale;
+                const double effGap      = padH * padScale;
+                const double segGap      = (cnt > 1) ? effGap * static_cast<double>(cnt - 1) : 0.0;
+                const double usableW     = std::max(0.0, barW - 2.0 * effOuterPad - segGap);
+                const double segW        = usableW / static_cast<double>(cnt);
+                double       curX        = barX + effOuterPad;
 
                 bar.segments.reserve(cnt);
                 for (size_t i = 0; i < cnt; ++i) {
@@ -1485,7 +1495,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                     seg.childLayout = ch->layout;
                     collectSubtreeWindows(ch, seg.subtreeWindowIds);
                     bar.segments.push_back(std::move(seg));
-                    curX += segW + padH;
+                    curX += segW + effGap;
                 }
                 outTabBars->push_back(std::move(bar));
             }
@@ -1495,7 +1505,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 const bool chActive = (i == focIdx);
                 const bool chHidden = hidden || !chActive;
                 layoutRec(n->children[i].get(), contentBox, gapL, gapR, false, gapB, innerGaps, chHidden, onFocusedPath && chActive, false, expandedCoverGroup, expandPath, cfg,
-                          outPlacements, outTabBars);
+                          outPlacements, outTabBars, tabDepth + 1);
             }
             return;
         }
@@ -1535,7 +1545,7 @@ namespace __attribute__((visibility("hidden"))) Papyrus {
                 cursor += span;
             }
 
-            layoutRec(n->children[i].get(), chRect, cL, cR, cT, cB, innerGaps, hidden, chFoc, false, expandedCoverGroup, expandPath, cfg, outPlacements, outTabBars);
+            layoutRec(n->children[i].get(), chRect, cL, cR, cT, cB, innerGaps, hidden, chFoc, false, expandedCoverGroup, expandPath, cfg, outPlacements, outTabBars, tabDepth);
         }
     }
 

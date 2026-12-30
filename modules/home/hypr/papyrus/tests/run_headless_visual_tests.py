@@ -718,8 +718,8 @@ def measure_top_border_thickness_px(
 
 
 def run_suite(plugin_so: Path, out_dir: Path, scale: float, tag: str, enable_animations: bool = False) -> list[str]:
-    hypr_bin = resolve_binary("PAPYRUS_HYPRLAND_BIN", "Hyprland", "/nix/store/*-hyprland-0.57*/bin/Hyprland", "Hyprland")
-    hyprctl_bin = resolve_binary("PAPYRUS_HYPRCTL_BIN", "hyprctl", "/nix/store/*-hyprland-0.57*/bin/hyprctl", "hyprctl")
+    hypr_bin = resolve_binary("PAPYRUS_HYPRLAND_BIN", "Hyprland", "/nix/store/*-hyprland-*/bin/Hyprland", "Hyprland")
+    hyprctl_bin = resolve_binary("PAPYRUS_HYPRCTL_BIN", "hyprctl", "/nix/store/*-hyprland-*/bin/hyprctl", "hyprctl")
     grim_bin = resolve_binary("PAPYRUS_GRIM_BIN", "grim", "/nix/store/*-grim-*/bin/grim", "grim")
     magick_bin = resolve_binary("PAPYRUS_MAGICK_BIN", "magick", "/nix/store/*-imagemagick-*/bin/magick", "magick")
 
